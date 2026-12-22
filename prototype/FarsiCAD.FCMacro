@@ -9,11 +9,14 @@ import FreeCAD as App
 import FreeCADGui as Gui
 
 try:
-    from PySide import QtCore, QtGui, QtWidgets
+    # PySide in some FreeCAD builds exposes widgets through QtGui.
+    import PySide
+    QtCore = PySide.QtCore
+    QtGui = PySide.QtGui
+    QtWidgets = getattr(PySide, "QtWidgets", QtGui)
 except ImportError:
-    # Compatibility fallback for some FreeCAD builds
-    from PySide2 import QtCore, QtGui
-    QtWidgets = QtGui
+    # PySide2 keeps widgets in a separate module.
+    from PySide2 import QtCore, QtGui, QtWidgets
 
 
 APP_NAME = "فارسی‌کد"
