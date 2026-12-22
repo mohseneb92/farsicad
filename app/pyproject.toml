@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "farsicad"
+version = "0.1.0"
+description = "Independent Persian mechanical CAD desktop application"
+requires-python = ">=3.10,<3.13"
+dependencies = ["PySide6==6.6.3"]
+
+[project.scripts]
+farsicad = "farsicad.main:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
