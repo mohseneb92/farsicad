@@ -36,6 +36,18 @@ class KernelAdapterTests(unittest.TestCase):
             self.assertGreater(target.stat().st_size, 100)
             self.assertIn("ISO-10303-21", target.read_text(errors="ignore"))
 
+    def test_boolean_pocket_rebuilds_final_solid(self):
+        doc = Document("Pocket boolean test")
+        base_sketch = doc.add_sketch_rectangle(40, 30)
+        pad = doc.add_extrude(base_sketch.id, 20)
+        pocket_sketch = doc.add_sketch_rectangle(10, 8)
+        pocket = doc.add_pocket(pocket_sketch.id, 6)
+        kernel = OpenCascadeKernel()
+        final_shapes = kernel.rebuild_document(doc)
+        self.assertEqual(len(final_shapes), 1)
+        self.assertFalse(final_shapes[0].IsNull())
+        self.assertTrue(kernel._Analyzer(final_shapes[0]).IsValid())
+
     def test_preview_backend_rejects_step_export(self):
         with self.assertRaises(RuntimeError):
             PreviewMeshKernel().export_step(Document(), "unused.step")
