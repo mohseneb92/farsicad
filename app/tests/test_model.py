@@ -28,6 +28,7 @@ class DocumentTests(unittest.TestCase):
         pocket = doc.add_pocket(cut_sketch.id, 6)
         self.assertEqual(pocket.kind, "pocket")
         self.assertEqual(pocket.target_id, pad.id)
+        self.assertEqual(pocket.parameters["base_top_z"], 10.0)
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "pocket.fcd"
             doc.save(path)
