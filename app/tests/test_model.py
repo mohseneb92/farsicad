@@ -20,6 +20,20 @@ class DocumentTests(unittest.TestCase):
     def test_mesh_topology(self):
         vertices,faces=box_mesh(1,2,3); self.assertEqual((len(vertices),len(faces)),(8,6))
         vertices,faces=extrude_mesh(square(4,6),10); self.assertEqual((len(vertices),len(faces)),(8,6))
+    def test_pocket_history_and_persistence(self):
+        doc = Document()
+        base_sketch = doc.add_sketch_rectangle(40, 30)
+        pad = doc.add_extrude(base_sketch.id, 20)
+        cut_sketch = doc.add_sketch_rectangle(10, 8)
+        pocket = doc.add_pocket(cut_sketch.id, 6)
+        self.assertEqual(pocket.kind, "pocket")
+        self.assertEqual(pocket.target_id, pad.id)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "pocket.fcd"
+            doc.save(path)
+            loaded = Document.load(path)
+            self.assertEqual(loaded.features[-1].target_id, pad.id)
+
     def test_invalid_dimensions(self):
         with self.assertRaises(ValueError): Document().add_box(0,2,3)
     def test_sketch_pad_and_dependency(self):
