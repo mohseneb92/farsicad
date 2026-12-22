@@ -23,7 +23,7 @@ jobs:
         working-directory: app
         run: python -m unittest discover -s tests -v
       - name: Build Windows executable
-        run: pyinstaller --noconfirm --clean --windowed --name FarsiCAD --paths app app/launcher.py
+        run: pyinstaller --noconfirm --clean --windowed --name FarsiCAD --paths app --collect-all OCP app/launcher.py
       - name: Upload portable build
         uses: actions/upload-artifact@v4
         with:
