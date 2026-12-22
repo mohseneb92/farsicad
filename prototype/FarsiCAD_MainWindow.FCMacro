@@ -642,25 +642,38 @@ def launch():
     action.triggered.connect(lambda: QtWidgets.QMessageBox.information(
         mw, APP_NAME, "فارسی‌کد — نمونه رابط اختصاصی CAD\nاین نسخه آزمایشی است و هنوز محصول مستقل نیست."))
 
+    menu.show()
     mw.setWindowTitle("فارسی‌کد | طراحی مکانیکی و صنعتی")
     mw.setLayoutDirection(enum(QtCore.Qt, "LeftToRight", "LayoutDirection"))
     mw.setStyleSheet("""
-        QMainWindow { background: #252a32; }
-        QToolBar { background: #e7e9ec; border: 0; spacing: 2px; }
-        QTabWidget::pane { border: 1px solid #b8bec7; background: #edf0f3; }
-        QTabBar::tab { background: #d9dde3; color: #202833; padding: 7px 18px; margin-left: 2px; }
-        QTabBar::tab:selected { background: #ffffff; border-top: 3px solid #e87524; }
-        QDockWidget { color: #f4f6f8; font-weight: bold; }
-        QDockWidget::title { background: #303b4b; padding: 7px; }
+        QMainWindow { background: #202a36; }
+        QMenuBar { background: #172536; color: #f4f7fb; padding: 4px 8px; border-bottom: 1px solid #34475d; }
+        QMenuBar::item { padding: 7px 13px; background: transparent; }
+        QMenuBar::item:selected { background: #344b63; border-radius: 3px; }
+        QMenu { background: #26384b; color: #f4f7fb; border: 1px solid #42566d; }
+        QMenu::item { padding: 7px 28px; }
+        QMenu::item:selected { background: #d96f27; color: white; }
+        QToolBar { background: #e9edf2; border: 0; spacing: 3px; padding: 3px 5px; }
+        QTabWidget::pane { border: 1px solid #bdc7d2; background: #e9edf2; top: -1px; }
+        QTabBar::tab { background: #d6dde6; color: #26384b; padding: 8px 20px; margin-left: 2px; min-width: 72px; }
+        QTabBar::tab:selected { background: #ffffff; color: #142b43; border-top: 3px solid #e87524; font-weight: bold; }
+        QDockWidget { color: #f4f7fb; font-weight: bold; }
+        QDockWidget::title { background: #26384b; padding: 8px 10px; border-bottom: 1px solid #3b5067; }
         QWidget#FarsiCAD_PropertyPanel, QWidget#FarsiCAD_FeatureTree {
-            background: #f3f5f7; color: #202833;
+            background: #f4f6f8; color: #243447;
         }
-        QLabel#PanelHeading { color: #24364b; font-size: 15px; font-weight: bold; }
-        QTreeWidget { background: #ffffff; color: #202833; border: 0; }
-        QTreeWidget::item:selected { background: #dce9f6; color: #142b43; }
-        QLineEdit { padding: 6px; border: 1px solid #b9c2cc; border-radius: 3px; }
-        QToolButton { color: #202833; background: transparent; border: 1px solid transparent; padding: 3px; }
+        QLabel#PanelHeading { color: #203b57; font-size: 15px; font-weight: bold; padding: 3px 0 7px 0; }
+        QTreeWidget { background: #ffffff; color: #243447; border: 1px solid #d5dce4; outline: 0; }
+        QTreeWidget::item { padding: 5px 3px; }
+        QTreeWidget::item:hover { background: #edf2f7; }
+        QTreeWidget::item:selected { background: #dce9f6; color: #142b43; border-left: 3px solid #e87524; }
+        QLineEdit, QDoubleSpinBox { padding: 7px; border: 1px solid #c2ccd7; border-radius: 3px; background: white; color: #243447; }
+        QLineEdit:focus, QDoubleSpinBox:focus { border: 1px solid #e87524; }
+        QToolButton { color: #243447; background: transparent; border: 1px solid transparent; padding: 4px; border-radius: 3px; }
         QToolButton:hover { background: #ffffff; border: 1px solid #e87524; }
+        QToolButton:pressed { background: #f8e7da; }
+        QStatusBar { background: #172536; color: #e8eef5; border-top: 1px solid #34475d; }
+        QStatusBar::item { border: 0; }
     """)
     refresh_tree()
     attach_observers()
