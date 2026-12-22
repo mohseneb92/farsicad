@@ -74,8 +74,10 @@ class Document:
         self._checkpoint()
         w, h = sketch.parameters["x"], sketch.parameters["y"]
         profile = [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
+        base_top_z = float(target.parameters.get("base_top_z", target.parameters["z"] / 2))
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "pocket", f"Pocket({sketch.name})",
-                          {"x": w, "y": h, "z": float(depth)}, True, sketch_id, profile, target.id)
+                          {"x": w, "y": h, "z": float(depth), "base_top_z": base_top_z},
+                          True, sketch_id, profile, target.id)
         self.features.append(feature)
         return feature
     def update_feature(self, feature_id: str, parameters: dict[str, float]) -> None:
