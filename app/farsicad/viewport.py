@@ -2,11 +2,12 @@ from __future__ import annotations
 from PySide6.QtCore import Qt, QPointF
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF, QBrush
 from PySide6.QtWidgets import QWidget
-from .model import Document, box_mesh, extrude_mesh
+from .model import Document
+from .kernel import create_kernel
 
 class Viewport(QWidget):
     def __init__(self, parent=None):
-        super().__init__(parent); self.document: Document | None = None; self.setMinimumSize(420,320)
+        super().__init__(parent); self.document: Document | None = None; self.kernel = create_kernel(); self.setMinimumSize(420,320)
     def set_document(self, document: Document):
         self.document=document; self.update()
     def _project(self,p,scale,cx,cy):
@@ -27,8 +28,8 @@ class Viewport(QWidget):
         scale=min(w,h)*.50/max(max_dim*2.8,1); offset=0
         palette=["#526b83","#38536d","#45627c","#5d7890","#344b62","#6b8498"]
         for feature in visible:
-            if feature.kind=="box": verts,faces=box_mesh(**feature.parameters)
-            else: verts,faces=extrude_mesh(feature.profile,feature.parameters["z"])
+            if feature.kind=="box": verts,faces=self.kernel.create_box(**feature.parameters)
+            else: verts,faces=self.kernel.extrude_profile(feature.profile,feature.parameters["z"])
             verts=[(x+offset,y,z) for x,y,z in verts]; offset+=feature.parameters["x"]*1.45
             projected=[self._project(v,scale,cx,cy) for v in verts]; draw=[]
             for i,face in enumerate(faces):
