@@ -1,6 +1,7 @@
 """Lightweight native parametric document model (no FreeCAD runtime required)."""
 from __future__ import annotations
 import json
+import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -31,7 +32,7 @@ class Document:
     def add_box(self, x: float, y: float, z: float) -> Feature:
         if min(x, y, z) <= 0: raise ValueError("ابعاد باید بزرگ‌تر از صفر باشند.")
         self._checkpoint()
-        f = Feature(f"feature-{len(self.features)+1}", "box", f"مکعب مستطیل {len(self.features)+1}", {"x": float(x), "y": float(y), "z": float(z)})
+        f = Feature(f"feature-{uuid.uuid4().hex[:12]}", "box", f"مکعب مستطیل {len(self.features)+1}", {"x": float(x), "y": float(y), "z": float(z)})
         self.features.append(f)
         return f
     def update_feature(self, feature_id: str, parameters: dict[str, float]) -> None:
