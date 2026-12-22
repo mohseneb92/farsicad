@@ -1,4 +1,4 @@
-"""Native parametric document model for FarsiCAD."""
+""""Native parametric document model for FarsiCAD."""
 from __future__ import annotations
 import json
 import uuid
@@ -15,6 +15,14 @@ class Feature:
     visible: bool = True
     source_id: str | None = None
     profile: list[tuple[float, float]] | None = None
+
+def _feature_from_dict(data: dict[str, Any]) -> Feature:
+    """Restore JSON arrays to the model's canonical tuple-based profile."""
+    values = dict(data)
+    profile = values.get("profile")
+    if profile is not None:
+        values["profile"] = [(float(point[0]), float(point[1])) for point in profile]
+    return Feature(**values)
 
 class Document:
     FORMAT = "FarsiCAD"
@@ -81,7 +89,7 @@ class Document:
         self._undo.append(self._state()); self._restore(self._redo.pop()); return True
     def _restore(self, state: dict[str, Any]) -> None:
         self.name = state["name"]
-        self.features = [Feature(**f) for f in state["features"]]
+        self.features = [_feature_from_dict(f) for f in state["features"]]
     def save(self, path: str | Path) -> None:
         target = Path(path)
         payload = {"format": self.FORMAT, "version": self.VERSION, **self._state()}
@@ -94,7 +102,7 @@ class Document:
         if payload.get("format") != cls.FORMAT or payload.get("version") != cls.VERSION:
             raise ValueError("قالب یا نسخه فایل فارسی‌کد پشتیبانی نمی‌شود.")
         doc = cls(payload.get("name", "قطعه"))
-        doc.features = [Feature(**f) for f in payload.get("features", [])]
+        doc.features = [_feature_from_dict(f) for f in payload.get("features", [])]
         doc.file_path = str(source)
         return doc
 
