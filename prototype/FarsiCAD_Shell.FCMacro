@@ -1,0 +1,172 @@
+# -*- coding: utf-8 -*-
+"""FarsiCAD custom-shell experiment. Run as a FreeCAD macro."""
+import FreeCAD as App
+import FreeCADGui as Gui
+
+try:
+    import PySide
+    QtCore = PySide.QtCore
+    QtGui = PySide.QtGui
+    QtWidgets = getattr(PySide, "QtWidgets", QtGui)
+except ImportError:
+    from PySide2 import QtCore, QtGui, QtWidgets
+
+APP = "فارسی‌کد"
+PANEL = "FarsiCAD_ShellPanel"
+BAR = "FarsiCAD_ShellToolbar"
+mw = Gui.getMainWindow()
+
+
+def status(msg):
+    mw.statusBar().showMessage(msg, 5000)
+    App.Console.PrintMessage("[FarsiCAD] " + msg + "\n")
+
+
+def new_project():
+    if App.ActiveDocument:
+        answer = QtWidgets.QMessageBox.question(
+            mw, APP, "یک پروژه باز است. پروژه جدید ایجاد شود؟",
+            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+            QtWidgets.QMessageBox.No)
+        if answer != QtWidgets.QMessageBox.Yes:
+            return
+    App.newDocument("FarsiCAD_Project")
+    status("پروژه جدید ایجاد شد.")
+
+
+def open_project():
+    path, _ = QtWidgets.QFileDialog.getOpenFileName(
+        mw, "باز کردن پروژه", "", "FreeCAD (*.FCStd);;همه فایل‌ها (*.*)")
+    if path:
+        Gui.open(path)
+        status("پروژه باز شد.")
+
+
+def save_project():
+    doc = App.ActiveDocument
+    if doc is None:
+        new_project()
+        doc = App.ActiveDocument
+    if doc is None:
+        return
+    path = doc.FileName
+    if not path:
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(
+            mw, "ذخیره پروژه", "FarsiCAD_Project.FCStd", "FreeCAD (*.FCStd)")
+        if not path:
+            return
+        if not path.lower().endswith(".fcstd"):
+            path += ".FCStd"
+        doc.saveAs(path)
+    else:
+        doc.save()
+    status("پروژه ذخیره شد.")
+
+
+def make_box():
+    if App.ActiveDocument is None:
+        App.newDocument("FarsiCAD_Project")
+    obj = App.ActiveDocument.addObject("Part::Box", "FarsiCAD_Box")
+    obj.Label = "مکعب آزمایشی"
+    obj.Length, obj.Width, obj.Height = 50, 30, 20
+    App.ActiveDocument.recompute()
+    Gui.activeDocument().activeView().viewAxonometric()
+    Gui.activeDocument().activeView().fitAll()
+    status("مکعب ۵۰ × ۳۰ × ۲۰ میلی‌متر ساخته شد.")
+
+
+def make_sketch():
+    if App.ActiveDocument is None:
+        App.newDocument("FarsiCAD_Project")
+    Gui.activateWorkbench("SketcherWorkbench")
+    Gui.runCommand("Sketcher_NewSketch")
+    status("برای شروع اسکچ، صفحه یا سطح را انتخاب کن.")
+
+
+class Panel(QtWidgets.QWidget):
+    def __init__(self, parent=None):
+        super(Panel, self).__init__(parent)
+        self.setObjectName(PANEL)
+        self.setLayoutDirection(QtCore.Qt.RightToLeft)
+        self.setMinimumWidth(225)
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(13, 13, 13, 13)
+        layout.setSpacing(9)
+        title = QtWidgets.QLabel("فارسی‌کد")
+        title.setStyleSheet("font-size:22px;font-weight:bold;color:#f4f7fb")
+        layout.addWidget(title)
+        sub = QtWidgets.QLabel("طراحی مکانیکی و صنعتی")
+        sub.setStyleSheet("color:#aebbd0")
+        layout.addWidget(sub)
+        rule = QtWidgets.QFrame()
+        rule.setFrameShape(QtWidgets.QFrame.HLine)
+        layout.addWidget(rule)
+        for label, fn in [
+            ("پروژه جدید", new_project),
+            ("باز کردن پروژه", open_project),
+            ("ذخیره پروژه", save_project),
+            ("ساخت مکعب آزمایشی", make_box),
+            ("شروع ترسیم دوبعدی", make_sketch),
+        ]:
+            btn = QtWidgets.QPushButton(label)
+            btn.setMinimumHeight(38)
+            btn.clicked.connect(fn)
+            layout.addWidget(btn)
+        layout.addStretch(1)
+        info = QtWidgets.QLabel("نمونه پوسته اختصاصی\nهسته مدل‌سازی: FreeCAD / Open CASCADE")
+        info.setWordWrap(True)
+        layout.addWidget(info)
+        self.setStyleSheet("""
+            QWidget {background:#172338;color:#e8edf5;font-family:sans-serif}
+            QPushButton {background:#263b59;color:white;border:1px solid #3d587b;
+              border-radius:5px;padding:9px;text-align:right}
+            QPushButton:hover {background:#315276;border-color:#e58a32}
+        """)
+
+
+def launch():
+    if mw is None:
+        raise RuntimeError("FreeCAD main window is not available")
+    # Hide, but do not delete, standard FreeCAD UI elements.
+    mw.menuBar().hide()
+    for item in mw.findChildren(QtWidgets.QToolBar):
+        if item.objectName() != BAR:
+            item.hide()
+    for item in mw.findChildren(QtWidgets.QDockWidget):
+        if item.objectName() != PANEL:
+            item.hide()
+
+    previous = mw.findChild(QtWidgets.QToolBar, BAR)
+    if previous:
+        mw.removeToolBar(previous)
+        previous.deleteLater()
+    toolbar = QtWidgets.QToolBar("FarsiCAD", mw)
+    toolbar.setObjectName(BAR)
+    toolbar.setMovable(False)
+    toolbar.setLayoutDirection(QtCore.Qt.RightToLeft)
+    mw.addToolBar(QtCore.Qt.TopToolBarArea, toolbar)
+    for label, fn in [
+        ("پروژه جدید", new_project), ("باز کردن", open_project),
+        ("ذخیره", save_project), ("مکعب آزمایشی", make_box),
+        ("اسکچ", make_sketch)
+    ]:
+        action = QtWidgets.QAction(label, mw)
+        action.triggered.connect(fn)
+        toolbar.addAction(action)
+
+    previous = mw.findChild(QtWidgets.QDockWidget, PANEL)
+    if previous:
+        mw.removeDockWidget(previous)
+        previous.deleteLater()
+    dock = QtWidgets.QDockWidget(APP, mw)
+    dock.setObjectName(PANEL)
+    dock.setFeatures(QtWidgets.QDockWidget.NoDockWidgetFeatures)
+    dock.setWidget(Panel(dock))
+    mw.addDockWidget(QtCore.Qt.RightDockWidgetArea, dock)
+    dock.show()
+    mw.setWindowTitle("فارسی‌کد | طراحی مکانیکی و صنعتی")
+    mw.show()
+    status("پوسته آزمایشی فارسی‌کد فعال شد. برای بازگشت، FreeCAD را دوباره اجرا کن.")
+
+
+launch()
