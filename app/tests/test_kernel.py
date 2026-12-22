@@ -1,6 +1,9 @@
+import tempfile
 import unittest
+from pathlib import Path
 
 from farsicad.kernel import OpenCascadeKernel, PreviewMeshKernel, create_kernel
+from farsicad.model import Document
 
 
 class KernelAdapterTests(unittest.TestCase):
@@ -19,6 +22,23 @@ class KernelAdapterTests(unittest.TestCase):
         kernel.extrude_profile(profile, 8)
         self.assertEqual(len(kernel.shapes), 2)
         self.assertFalse(kernel.shapes[-1].IsNull())
+
+    def test_step_export_from_parametric_document(self):
+        doc = Document("STEP export test")
+        sketch = doc.add_sketch_rectangle(40, 20)
+        doc.add_extrude(sketch.id, 15)
+        kernel = OpenCascadeKernel()
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "part.step"
+            result = kernel.export_step(doc, target)
+            self.assertEqual(result, str(target))
+            self.assertTrue(target.is_file())
+            self.assertGreater(target.stat().st_size, 100)
+            self.assertIn("ISO-10303-21", target.read_text(errors="ignore"))
+
+    def test_preview_backend_rejects_step_export(self):
+        with self.assertRaises(RuntimeError):
+            PreviewMeshKernel().export_step(Document(), "unused.step")
 
     def test_preview_backend_remains_available(self):
         kernel = PreviewMeshKernel()
