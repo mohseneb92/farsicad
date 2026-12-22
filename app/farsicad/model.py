@@ -15,6 +15,7 @@ class Feature:
     visible: bool = True
     source_id: str | None = None
     profile: list[tuple[float, float]] | None = None
+    target_id: str | None = None
 
 def _feature_from_dict(data: dict[str, Any]) -> Feature:
     """Restore JSON arrays to the model's canonical tuple-based profile."""
@@ -61,6 +62,22 @@ class Document:
         f = Feature(f"feature-{uuid.uuid4().hex[:12]}", "extrude", f"Pad({sketch.name})", {"x": w, "y": h, "z": float(depth)}, True, sketch_id, profile)
         self.features.append(f)
         return f
+    def add_pocket(self, sketch_id: str, depth: float) -> Feature:
+        sketch = self.get_feature(sketch_id)
+        if sketch.kind != "sketch_rectangle":
+            raise ValueError("برای Pocket باید یک اسکچ مستطیلی انتخاب شود.")
+        if depth <= 0:
+            raise ValueError("عمق Pocket باید بزرگ‌تر از صفر باشد.")
+        target = next((f for f in reversed(self.features) if f.kind in ("box", "extrude", "pocket")), None)
+        if target is None:
+            raise ValueError("ابتدا یک حجم سه‌بعدی بسازید.")
+        self._checkpoint()
+        w, h = sketch.parameters["x"], sketch.parameters["y"]
+        profile = [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
+        feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "pocket", f"Pocket({sketch.name})",
+                          {"x": w, "y": h, "z": float(depth)}, True, sketch_id, profile, target.id)
+        self.features.append(feature)
+        return feature
     def update_feature(self, feature_id: str, parameters: dict[str, float]) -> None:
         feature = self.get_feature(feature_id)
         if any(float(v) < 0 for v in parameters.values()): raise ValueError("مقادیر نمی‌توانند منفی باشند.")
