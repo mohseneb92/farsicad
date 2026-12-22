@@ -34,7 +34,7 @@ class MainWindow(QMainWindow):
         self._refresh_tree()
     def _build_menu(self):
         file_menu=self.menuBar().addMenu("فایل")
-        for title,slot in [("سند جدید",self.new_document),("باز کردن",self.open_document),("ذخیره",self.save_document),("ذخیره با نام",self.save_as)]:
+        for title,slot in [("سند جدید",self.new_document),("باز کردن",self.open_document),("ذخیره",self.save_document),("ذخیره با نام",self.save_as),("خروجی STEP",self.export_step)]:
             action=QAction(title,self); action.triggered.connect(slot); file_menu.addAction(action)
         edit=self.menuBar().addMenu("ویرایش")
         for title,slot,shortcut in [("واگرد",self.undo,"Ctrl+Z"),("ازنو",self.redo,"Ctrl+Y")]:
@@ -99,6 +99,16 @@ class MainWindow(QMainWindow):
         if path:
             if not path.lower().endswith(".fcd"): path += ".fcd"
             self.doc.save(path); self.statusBar().showMessage("پروژه ذخیره شد",3000)
+    def export_step(self):
+        path,_=QFileDialog.getSaveFileName(self,"خروجی مدل سه‌بعدی","","STEP (*.step *.stp)")
+        if not path: return
+        if not path.lower().endswith((".step",".stp")): path += ".step"
+        try:
+            self.viewport.kernel.export_step(self.doc,path)
+            self.statusBar().showMessage("فایل STEP با هندسه دقیق ذخیره شد",5000)
+            QMessageBox.information(self,"خروجی STEP","فایل STEP با موفقیت ساخته شد.")
+        except Exception as e:
+            QMessageBox.critical(self,"خطای خروجی STEP",str(e))
     def open_document(self):
         path,_=QFileDialog.getOpenFileName(self,"باز کردن پروژه","","FarsiCAD (*.fcd)")
         if path:
