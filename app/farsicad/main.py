@@ -1,0 +1,111 @@
+from __future__ import annotations
+import sys
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction, QFont
+from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,
+    QDockWidget,QTreeWidget,QTreeWidgetItem,QTabWidget,QToolBar,QPushButton,QDoubleSpinBox,
+    QFormLayout,QGroupBox,QFileDialog,QMessageBox,QStatusBar,QSplitter)
+from .model import Document
+from .viewport import Viewport
+
+STYLE = """
+QMainWindow,QWidget { background:#202a36; color:#e5edf5; font-family:'Segoe UI','Tahoma'; font-size:10pt; }
+QMenuBar,QMenu { background:#263545; color:#edf3f8; }
+QToolBar { background:#263545; border:0; spacing:6px; padding:7px; }
+QPushButton { background:#354b60; border:1px solid #526b80; border-radius:4px; padding:7px 12px; }
+QPushButton:hover { background:#42627d; }
+QPushButton:pressed { background:#e47732; }
+QTreeWidget,QTabWidget::pane { background:#263545; border:1px solid #3b4c5e; }
+QHeaderView::section { background:#314457; padding:5px; border:0; }
+QDoubleSpinBox { background:#17212c; border:1px solid #465a6d; padding:5px; }
+QStatusBar { background:#17212c; color:#aebdca; }
+QTabBar::tab { background:#2b3c4e; padding:9px 18px; margin-right:2px; }
+QTabBar::tab:selected { background:#e47732; color:white; }
+"""
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__(); self.doc=Document(); self.selected_id=None
+        self.setWindowTitle("فارسی‌کد | طراحی مکانیکی"); self.resize(1280,820); self.setMinimumSize(900,620)
+        self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self._build_menu(); self._build_command_manager(); self._build_panels()
+        self.viewport=Viewport(); self.viewport.set_document(self.doc); self.setCentralWidget(self.viewport)
+        self.setStatusBar(QStatusBar()); self.statusBar().showMessage("آماده | واحد: میلی‌متر")
+        self._refresh_tree()
+    def _build_menu(self):
+        file_menu=self.menuBar().addMenu("فایل")
+        for title,slot in [("سند جدید",self.new_document),("باز کردن",self.open_document),("ذخیره",self.save_document),("ذخیره با نام",self.save_as)]:
+            action=QAction(title,self); action.triggered.connect(slot); file_menu.addAction(action)
+        edit=self.menuBar().addMenu("ویرایش")
+        for title,slot,shortcut in [("واگرد",self.undo,"Ctrl+Z"),("ازنو",self.redo,"Ctrl+Y")]:
+            action=QAction(title,self); action.setShortcut(shortcut); action.triggered.connect(slot); edit.addAction(action)
+    def _build_command_manager(self):
+        tabs=QTabWidget(); tabs.setMaximumHeight(112)
+        home=QWidget(); row=QHBoxLayout(home); row.setAlignment(Qt.AlignmentFlag.AlignRight)
+        for label,fn in [("مکعب مستطیل",self.add_box),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
+            b=QPushButton(label); b.clicked.connect(fn); row.addWidget(b)
+        tabs.addTab(home,"مدل‌سازی")
+        sketch=QWidget(); sl=QHBoxLayout(sketch); sl.addWidget(QLabel("ابزارهای ترسیم دوبعدی در مرحله بعدی توسعه افزوده می‌شوند.")); tabs.addTab(sketch,"اسکچ")
+        view=QWidget(); vl=QHBoxLayout(view); vl.addWidget(QLabel("نمایش سه‌بعدی سبک")); fit=QPushButton("بازنمایی"); fit.clicked.connect(self.viewport.update); vl.addWidget(fit); tabs.addTab(view,"نمایش")
+        self.addToolBarBreak(); toolbar=QToolBar("CommandManager"); toolbar.addWidget(tabs); self.addToolBar(toolbar)
+    def _build_panels(self):
+        self.tree=QTreeWidget(); self.tree.setHeaderLabels(["درخت طراحی"]); self.tree.itemSelectionChanged.connect(self._tree_selection)
+        dock=QDockWidget("FeatureManager | درخت طراحی",self); dock.setWidget(self.tree); dock.setMinimumWidth(210); self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea,dock)
+        self.property_panel=QWidget(); layout=QVBoxLayout(self.property_panel)
+        self.property_title=QLabel("ویژگی انتخاب‌شده"); self.property_title.setStyleSheet("font-weight:bold;color:#f08a45;"); layout.addWidget(self.property_title)
+        group=QGroupBox("ابعاد (میلی‌متر)"); form=QFormLayout(group)
+        self.spin={}
+        for key,label in [("x","طول X"),("y","عرض Y"),("z","ارتفاع Z")]:
+            box=QDoubleSpinBox(); box.setRange(0.01,100000); box.setDecimals(2); box.setValue(50); self.spin[key]=box; form.addRow(label,box)
+        layout.addWidget(group); apply=QPushButton("اعمال تغییرات"); apply.clicked.connect(self.apply_properties); layout.addWidget(apply); layout.addStretch(1)
+        pdock=QDockWidget("PropertyManager | مشخصات",self); pdock.setWidget(self.property_panel); pdock.setMinimumWidth(220); self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea,pdock)
+    def _refresh_tree(self):
+        self.tree.clear(); root=QTreeWidgetItem(["قطعه اصلی"]); self.tree.addTopLevelItem(root)
+        for f in self.doc.features:
+            item=QTreeWidgetItem([f.name]); item.setData(0,Qt.ItemDataRole.UserRole,f.id); root.addChild(item)
+        root.setExpanded(True); self.viewport.set_document(self.doc)
+    def _tree_selection(self):
+        items=self.tree.selectedItems()
+        if not items: self.selected_id=None; return
+        self.selected_id=items[0].data(0,Qt.ItemDataRole.UserRole)
+        if self.selected_id:
+            f=self.doc.get_feature(self.selected_id); self.property_title.setText(f.name)
+            for k,v in f.parameters.items(): self.spin[k].setValue(v)
+    def add_box(self):
+        try: f=self.doc.add_box(50,50,50); self._refresh_tree(); self.statusBar().showMessage(f"{f.name} ساخته شد",4000)
+        except Exception as e: QMessageBox.warning(self,"خطا",str(e))
+    def edit_selected(self):
+        if not self.selected_id: QMessageBox.information(self,"انتخاب ویژگی","ابتدا یک ویژگی را از درخت انتخاب کنید."); return
+        self.apply_properties()
+    def apply_properties(self):
+        if not self.selected_id: return
+        try:
+            self.doc.update_feature(self.selected_id,{k:v.value() for k,v in self.spin.items()}); self._refresh_tree(); self.statusBar().showMessage("ویژگی بازسازی شد",3000)
+        except Exception as e: QMessageBox.warning(self,"خطا",str(e))
+    def delete_selected(self):
+        if not self.selected_id: return
+        self.doc._checkpoint(); self.doc.features=[f for f in self.doc.features if f.id!=self.selected_id]; self.selected_id=None; self._refresh_tree()
+    def undo(self):
+        if self.doc.undo(): self.selected_id=None; self._refresh_tree(); self.statusBar().showMessage("واگرد انجام شد",2500)
+    def redo(self):
+        if self.doc.redo(): self.selected_id=None; self._refresh_tree(); self.statusBar().showMessage("ازنو انجام شد",2500)
+    def new_document(self): self.doc=Document(); self.selected_id=None; self._refresh_tree()
+    def save_document(self):
+        if not self.doc.file_path: return self.save_as()
+        try: self.doc.save(self.doc.file_path); self.statusBar().showMessage("ذخیره شد",3000)
+        except Exception as e: QMessageBox.critical(self,"خطای ذخیره",str(e))
+    def save_as(self):
+        path,_=QFileDialog.getSaveFileName(self,"ذخیره پروژه","","FarsiCAD (*.fcd)")
+        if path:
+            if not path.lower().endswith(".fcd"): path += ".fcd"
+            self.doc.save(path); self.statusBar().showMessage("پروژه ذخیره شد",3000)
+    def open_document(self):
+        path,_=QFileDialog.getOpenFileName(self,"باز کردن پروژه","","FarsiCAD (*.fcd)")
+        if path:
+            try: self.doc=Document.load(path); self.selected_id=None; self._refresh_tree(); self.statusBar().showMessage("پروژه باز شد",3000)
+            except Exception as e: QMessageBox.critical(self,"خطای باز کردن",str(e))
+
+def main():
+    app=QApplication(sys.argv); app.setStyle("Fusion"); app.setFont(QFont("Segoe UI",10)); app.setStyleSheet(STYLE)
+    window=MainWindow(); window.show(); return app.exec()
+if __name__=="__main__": raise SystemExit(main())
