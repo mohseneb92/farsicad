@@ -71,6 +71,7 @@ class MainWindow(QMainWindow):
         if self.selected_id:
             f=self.doc.get_feature(self.selected_id); self.property_title.setText(f.name)
             for k,v in f.parameters.items(): self.spin[k].setValue(v)
+            if f.kind == "sketch_rectangle": self.spin["z"].setValue(10.0)
     def add_box(self):
         try: f=self.doc.add_box(50,50,50); self._refresh_tree(); self.statusBar().showMessage(f"{f.name} ساخته شد",4000)
         except Exception as e: QMessageBox.warning(self,"خطا",str(e))
