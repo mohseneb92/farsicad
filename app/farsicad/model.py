@@ -1,4 +1,4 @@
-"""Lightweight native parametric document model (no FreeCAD runtime required)."""
+"""Native parametric document model for FarsiCAD."""
 from __future__ import annotations
 import json
 import uuid
@@ -13,6 +13,8 @@ class Feature:
     name: str
     parameters: dict[str, float]
     visible: bool = True
+    source_id: str | None = None
+    profile: list[tuple[float, float]] | None = None
 
 class Document:
     FORMAT = "FarsiCAD"
@@ -35,11 +37,38 @@ class Document:
         f = Feature(f"feature-{uuid.uuid4().hex[:12]}", "box", f"مکعب مستطیل {len(self.features)+1}", {"x": float(x), "y": float(y), "z": float(z)})
         self.features.append(f)
         return f
+    def add_sketch_rectangle(self, width: float, height: float) -> Feature:
+        if width <= 0 or height <= 0: raise ValueError("ابعاد اسکچ باید بزرگ‌تر از صفر باشند.")
+        self._checkpoint()
+        f = Feature(f"feature-{uuid.uuid4().hex[:12]}", "sketch_rectangle", f"اسکچ مستطیل {sum(x.kind.startswith('sketch') for x in self.features)+1}", {"x": float(width), "y": float(height), "z": 0.0})
+        self.features.append(f)
+        return f
+    def add_extrude(self, sketch_id: str, depth: float) -> Feature:
+        sketch = self.get_feature(sketch_id)
+        if sketch.kind != "sketch_rectangle": raise ValueError("برای Pad باید یک اسکچ مستطیلی انتخاب شود.")
+        if depth <= 0: raise ValueError("طول اکسترود باید بزرگ‌تر از صفر باشد.")
+        self._checkpoint()
+        w, h = sketch.parameters["x"], sketch.parameters["y"]
+        profile = [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
+        f = Feature(f"feature-{uuid.uuid4().hex[:12]}", "extrude", f"Pad({sketch.name})", {"x": w, "y": h, "z": float(depth)}, True, sketch_id, profile)
+        self.features.append(f)
+        return f
     def update_feature(self, feature_id: str, parameters: dict[str, float]) -> None:
         feature = self.get_feature(feature_id)
-        if any(float(v) <= 0 for v in parameters.values()): raise ValueError("مقادیر باید بزرگ‌تر از صفر باشند.")
+        if any(float(v) < 0 for v in parameters.values()): raise ValueError("مقادیر نمی‌توانند منفی باشند.")
+        if feature.kind == "sketch_rectangle" and (parameters.get("x", feature.parameters["x"]) <= 0 or parameters.get("y", feature.parameters["y"]) <= 0):
+            raise ValueError("ابعاد اسکچ باید بزرگ‌تر از صفر باشند.")
+        if feature.kind != "sketch_rectangle" and any(float(v) <= 0 for v in parameters.values()):
+            raise ValueError("ابعاد باید بزرگ‌تر از صفر باشند.")
         self._checkpoint()
         feature.parameters = {k: float(v) for k, v in parameters.items()}
+        if feature.kind == "sketch_rectangle":
+            w, h = feature.parameters["x"], feature.parameters["y"]
+            profile = [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
+            for dependent in self.features:
+                if dependent.kind == "extrude" and dependent.source_id == feature_id:
+                    dependent.parameters["x"], dependent.parameters["y"] = w, h
+                    dependent.profile = profile
     def get_feature(self, feature_id: str) -> Feature:
         for feature in self.features:
             if feature.id == feature_id: return feature
@@ -70,8 +99,16 @@ class Document:
         return doc
 
 def box_mesh(x: float, y: float, z: float):
-    """Return vertices and polygon faces for a centered rectangular solid."""
     a, b, c = x/2, y/2, z/2
     vertices = [(-a,-b,-c),(a,-b,-c),(a,b,-c),(-a,b,-c),(-a,-b,c),(a,-b,c),(a,b,c),(-a,b,c)]
     faces = [(0,1,2,3),(4,7,6,5),(0,4,5,1),(1,5,6,2),(2,6,7,3),(3,7,4,0)]
+    return vertices, faces
+
+def extrude_mesh(profile: list[tuple[float, float]], depth: float):
+    """Create a closed polygonal prism mesh from a planar profile."""
+    if len(profile) < 3 or depth <= 0: raise ValueError("پروفایل یا طول اکسترود معتبر نیست.")
+    n = len(profile); half = depth / 2
+    vertices = [(x,y,-half) for x,y in profile] + [(x,y,half) for x,y in profile]
+    faces = [tuple(reversed(range(n))), tuple(range(n,2*n))]
+    faces.extend((i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n))
     return vertices, faces
