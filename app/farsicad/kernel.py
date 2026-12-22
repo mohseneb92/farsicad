@@ -37,12 +37,7 @@ class PreviewMeshKernel:
 
 
 class OpenCascadeKernel:
-    """Build exact OCCT solids and provide a lightweight viewport preview.
-
-    The document stores feature parameters; shapes are rebuilt from those
-    parameters when a document is opened. This avoids serializing transient
-    Python wrapper objects and keeps the native project format portable.
-    """
+    """Build exact OCCT solids and provide a lightweight viewport preview."""
     def __init__(self):
         from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
         from OCP.BRepCheck import BRepCheck_Analyzer
@@ -77,29 +72,28 @@ class OpenCascadeKernel:
         return shape
 
     def create_box(self, x: float, y: float, z: float):
-        key = (\"box\", float(x), float(y), float(z))
+        key = ("box", float(x), float(y), float(z))
         if key not in self._shape_cache:
             p1 = self._Point(-x / 2, -y / 2, -z / 2)
             p2 = self._Point(x / 2, y / 2, z / 2)
             self._shape_cache[key] = self._accept_shape(self._MakeBox(p1, p2).Shape())
-        # The viewport uses a deliberately coarse preview; the exact B-Rep
-        # remains available in self.shapes for later boolean/export operations.
         return box_mesh(x, y, z)
 
     def extrude_profile(self, profile, depth: float):
-        key = (\"extrude\", tuple((float(x), float(y)) for x, y in profile), float(depth))
+        normalized = tuple((float(x), float(y)) for x, y in profile)
+        key = ("extrude", normalized, float(depth))
         if key not in self._shape_cache:
             polygon = self._MakePolygon()
-        for x, y in profile:
-            polygon.Add(self._Point(float(x), float(y), 0.0))
-        polygon.Close()
-        if not polygon.IsDone():
-            raise ValueError("ساخت پروفایل بسته برای Pad ناموفق بود.")
-        face = self._MakeFace(polygon.Wire()).Face()
-        prism = self._MakePrism(face, self._Vector(0.0, 0.0, float(depth)))
-        if not prism.IsDone():
-            raise ValueError("عملیات Pad در هسته هندسی ناموفق بود.")
-        self._accept_shape(prism.Shape())
+            for x, y in normalized:
+                polygon.Add(self._Point(x, y, 0.0))
+            polygon.Close()
+            if not polygon.IsDone():
+                raise ValueError("ساخت پروفایل بسته برای Pad ناموفق بود.")
+            face = self._MakeFace(polygon.Wire()).Face()
+            prism = self._MakePrism(face, self._Vector(0.0, 0.0, float(depth)))
+            if not prism.IsDone():
+                raise ValueError("عملیات Pad در هسته هندسی ناموفق بود.")
+            self._shape_cache[key] = self._accept_shape(prism.Shape())
         return extrude_mesh(profile, depth)
 
 
