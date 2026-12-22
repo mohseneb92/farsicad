@@ -42,10 +42,10 @@ class MainWindow(QMainWindow):
     def _build_command_manager(self):
         tabs=QTabWidget(); tabs.setMaximumHeight(112)
         home=QWidget(); row=QHBoxLayout(home); row.setAlignment(Qt.AlignmentFlag.AlignRight)
-        for label,fn in [("مکعب مستطیل",self.add_box),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
+        for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
             b=QPushButton(label); b.clicked.connect(fn); row.addWidget(b)
         tabs.addTab(home,"مدل‌سازی")
-        sketch=QWidget(); sl=QHBoxLayout(sketch); sl.addWidget(QLabel("ابزارهای ترسیم دوبعدی در مرحله بعدی توسعه افزوده می‌شوند.")); tabs.addTab(sketch,"اسکچ")
+        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); sl.addWidget(rect); sl.addWidget(QLabel("پروفایل مستطیلی پارامتریک")); tabs.addTab(sketch,"اسکچ")
         view=QWidget(); vl=QHBoxLayout(view); vl.addWidget(QLabel("نمایش سه‌بعدی سبک")); fit=QPushButton("بازنمایی"); fit.clicked.connect(self.viewport.update); vl.addWidget(fit); tabs.addTab(view,"نمایش")
         self.addToolBarBreak(); toolbar=QToolBar("CommandManager"); toolbar.addWidget(tabs); self.addToolBar(toolbar)
     def _build_panels(self):
@@ -56,7 +56,7 @@ class MainWindow(QMainWindow):
         group=QGroupBox("ابعاد (میلی‌متر)"); form=QFormLayout(group)
         self.spin={}
         for key,label in [("x","طول X"),("y","عرض Y"),("z","ارتفاع Z")]:
-            box=QDoubleSpinBox(); box.setRange(0.01,100000); box.setDecimals(2); box.setValue(50); self.spin[key]=box; form.addRow(label,box)
+            box=QDoubleSpinBox(); box.setRange(0,100000); box.setDecimals(2); box.setValue(50); self.spin[key]=box; form.addRow(label,box)
         layout.addWidget(group); apply=QPushButton("اعمال تغییرات"); apply.clicked.connect(self.apply_properties); layout.addWidget(apply); layout.addStretch(1)
         pdock=QDockWidget("PropertyManager | مشخصات",self); pdock.setWidget(self.property_panel); pdock.setMinimumWidth(220); self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea,pdock)
     def _refresh_tree(self):
