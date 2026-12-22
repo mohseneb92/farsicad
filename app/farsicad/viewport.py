@@ -9,7 +9,10 @@ class Viewport(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent); self.document: Document | None = None; self.kernel = create_kernel(); self.setMinimumSize(420,320)
     def set_document(self, document: Document):
-        self.document=document; self.update()
+        self.document=document
+        if hasattr(self.kernel, "clear_cache"):
+            self.kernel.clear_cache()
+        self.update()
     def _project(self,p,scale,cx,cy):
         x,y,z=p
         return QPointF(cx+(x-y)*0.866*scale,cy+(x+y)*0.5*scale-z*scale)
