@@ -57,6 +57,7 @@ class OpenCascadeKernel:
         self._Point = gp_Pnt
         self._Vector = gp_Vec
         self.shapes = []
+        self._shape_cache = {}
 
     @property
     def capabilities(self) -> KernelCapabilities:
@@ -65,6 +66,10 @@ class OpenCascadeKernel:
             ("exact_box_brep", "exact_polygon_extrusion_brep", "shape_validation"),
         )
 
+    def clear_cache(self):
+        self.shapes.clear()
+        self._shape_cache.clear()
+
     def _accept_shape(self, shape):
         if shape.IsNull() or not self._Analyzer(shape).IsValid():
             raise ValueError("هسته هندسی نتوانست یک حجم معتبر بسازد.")
@@ -72,15 +77,19 @@ class OpenCascadeKernel:
         return shape
 
     def create_box(self, x: float, y: float, z: float):
-        p1 = self._Point(-x / 2, -y / 2, -z / 2)
-        p2 = self._Point(x / 2, y / 2, z / 2)
-        self._accept_shape(self._MakeBox(p1, p2).Shape())
+        key = (\"box\", float(x), float(y), float(z))
+        if key not in self._shape_cache:
+            p1 = self._Point(-x / 2, -y / 2, -z / 2)
+            p2 = self._Point(x / 2, y / 2, z / 2)
+            self._shape_cache[key] = self._accept_shape(self._MakeBox(p1, p2).Shape())
         # The viewport uses a deliberately coarse preview; the exact B-Rep
         # remains available in self.shapes for later boolean/export operations.
         return box_mesh(x, y, z)
 
     def extrude_profile(self, profile, depth: float):
-        polygon = self._MakePolygon()
+        key = (\"extrude\", tuple((float(x), float(y)) for x, y in profile), float(depth))
+        if key not in self._shape_cache:
+            polygon = self._MakePolygon()
         for x, y in profile:
             polygon.Add(self._Point(float(x), float(y), 0.0))
         polygon.Close()
