@@ -136,6 +136,20 @@ def show_properties(obj):
         return
     PROP_WIDGET.show_object(obj)
 
+def edit_numeric_property(object_name, property_name, value):
+    doc = active_doc()
+    obj = doc.getObject(object_name) if doc else None
+    if obj is None:
+        return
+    try:
+        setattr(obj, property_name, value)
+        doc.recompute()
+        status("پارامتر «" + property_name + "» به‌روزرسانی شد.")
+    except Exception as exc:
+        QtWidgets.QMessageBox.warning(
+            mw, APP_NAME,
+            "ویرایش پارامتر انجام نشد:\\n" + str(exc))
+
 def select_tree_item(item, column=0):
     name = item.data(0, USER_ROLE)
     doc = active_doc()
@@ -217,11 +231,29 @@ class PropertyPanel(QtWidgets.QWidget):
         priority = ["Length", "Width", "Height", "Radius", "Angle", "Placement"]
         ordered = [p for p in priority if p in props]
         ordered += [p for p in props if p not in ordered and p not in ("Label", "Label2", "ExpressionEngine")]
+        editable_numeric = ("Length", "Width", "Height", "Radius", "Angle")
         for prop in ordered[:24]:
             try:
-                value = value_text(getattr(obj, prop))
+                raw_value = getattr(obj, prop)
                 label = QtWidgets.QLabel(prop)
-                field = QtWidgets.QLabel(value)
+                if prop in editable_numeric and not isinstance(raw_value, (str, bytes)):
+                    try:
+                        numeric_value = float(raw_value)
+                        editor = QtWidgets.QDoubleSpinBox()
+                        editor.setDecimals(3)
+                        editor.setRange(-1000000000.0, 1000000000.0)
+                        editor.setSingleStep(1.0)
+                        editor.setKeyboardTracking(False)
+                        editor.setValue(numeric_value)
+                        editor.setMinimumWidth(110)
+                        editor.valueChanged.connect(
+                            lambda value, object_name=obj.Name, property_name=prop:
+                                edit_numeric_property(object_name, property_name, value))
+                        self.form.addRow(label, editor)
+                        continue
+                    except Exception:
+                        pass
+                field = QtWidgets.QLabel(value_text(raw_value))
                 field.setTextInteractionFlags(enum(QtCore.Qt, "TextSelectableByMouse", "TextInteractionFlag"))
                 self.form.addRow(label, field)
             except Exception:
