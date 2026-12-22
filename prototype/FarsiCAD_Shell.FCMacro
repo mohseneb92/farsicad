@@ -11,6 +11,10 @@ try:
 except ImportError:
     from PySide2 import QtCore, QtGui, QtWidgets
 
+QAction = getattr(QtGui, "QAction", getattr(QtWidgets, "QAction", None))
+if QAction is None:
+    raise RuntimeError("QAction is not available in this FreeCAD Qt environment")
+
 APP = "فارسی‌کد"
 PANEL = "FarsiCAD_ShellPanel"
 BAR = "FarsiCAD_ShellToolbar"
@@ -150,7 +154,7 @@ def launch():
         ("ذخیره", save_project), ("مکعب آزمایشی", make_box),
         ("اسکچ", make_sketch)
     ]:
-        action = QtWidgets.QAction(label, mw)
+        action = QAction(label, mw)
         action.triggered.connect(fn)
         toolbar.addAction(action)
 
