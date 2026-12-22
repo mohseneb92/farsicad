@@ -1,27 +1,32 @@
 import tempfile
 import unittest
 from pathlib import Path
-from farsicad.model import Document, box_mesh
+from farsicad.model import Document, box_mesh, extrude_mesh
 
 class DocumentTests(unittest.TestCase):
     def test_add_undo_redo(self):
         doc=Document(); doc.add_box(10,20,30)
-        self.assertEqual(len(doc.features),1)
-        self.assertTrue(doc.undo()); self.assertEqual(len(doc.features),0)
+        self.assertEqual(len(doc.features),1); self.assertTrue(doc.undo()); self.assertEqual(len(doc.features),0)
         self.assertTrue(doc.redo()); self.assertEqual(doc.features[0].parameters["z"],30)
     def test_update_undo(self):
         doc=Document(); f=doc.add_box(10,10,10); doc.update_feature(f.id,{"x":20,"y":10,"z":10})
-        self.assertEqual(doc.features[0].parameters["x"],20)
-        doc.undo(); self.assertEqual(doc.features[0].parameters["x"],10)
+        self.assertEqual(doc.features[0].parameters["x"],20); doc.undo(); self.assertEqual(doc.features[0].parameters["x"],10)
     def test_save_load(self):
-        doc=Document("آزمایش"); doc.add_box(12,13,14)
+        doc=Document("آزمایش"); s=doc.add_sketch_rectangle(12,13); doc.add_extrude(s.id,14)
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"part.fcd"; doc.save(p); loaded=Document.load(p)
-            self.assertEqual(loaded.name,"آزمایش"); self.assertEqual(loaded.features[0].parameters["y"],13)
+            self.assertEqual(loaded.name,"آزمایش"); self.assertEqual(loaded.features[1].parameters["z"],14)
+            self.assertEqual(loaded.features[1].profile,square(12,13))
     def test_mesh_topology(self):
-        vertices,faces=box_mesh(1,2,3)
-        self.assertEqual(len(vertices),8); self.assertEqual(len(faces),6)
+        vertices,faces=box_mesh(1,2,3); self.assertEqual((len(vertices),len(faces)),(8,6))
+        vertices,faces=extrude_mesh(square(4,6),10); self.assertEqual((len(vertices),len(faces)),(8,6))
     def test_invalid_dimensions(self):
         with self.assertRaises(ValueError): Document().add_box(0,2,3)
+    def test_sketch_pad_and_dependency(self):
+        doc=Document(); sketch=doc.add_sketch_rectangle(40,20); pad=doc.add_extrude(sketch.id,15)
+        doc.update_feature(sketch.id,{"x":60,"y":30,"z":0})
+        self.assertEqual(pad.parameters["x"],60); self.assertEqual(pad.profile,square(60,30))
+        doc.undo(); self.assertEqual(doc.get_feature(pad.id).parameters["x"],40)
 
+def square(w,h): return [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
 if __name__=="__main__": unittest.main()
