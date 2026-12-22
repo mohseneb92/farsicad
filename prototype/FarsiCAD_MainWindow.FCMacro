@@ -27,7 +27,6 @@ RIGHT_DOCK = enum(QtCore.Qt, "RightDockWidgetArea", "DockWidgetArea")
 LEFT_DOCK = enum(QtCore.Qt, "LeftDockWidgetArea", "DockWidgetArea")
 TOP_TOOLBAR = enum(QtCore.Qt, "TopToolBarArea", "ToolBarArea")
 CUSTOM_CONTEXT = enum(QtCore.Qt, "CustomContextMenu", "ContextMenuPolicy")
-EXPANDED = enum(QtWidgets.QTreeWidgetItem, "DontShowIndicatorWhenChildless", "ChildIndicatorPolicy") if hasattr(QtWidgets.QTreeWidgetItem, "ChildIndicatorPolicy") else None
 
 def status(message):
     if mw:
@@ -231,6 +230,7 @@ class PropertyPanel(QtWidgets.QWidget):
 class FeatureTree(QtWidgets.QWidget):
     def __init__(self, parent=None):
         super(FeatureTree, self).__init__(parent)
+        self.setObjectName("FarsiCAD_FeatureTree")
         self.setLayoutDirection(enum(QtCore.Qt, "RightToLeft", "LayoutDirection"))
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(7, 7, 7, 7)
