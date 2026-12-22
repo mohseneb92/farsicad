@@ -89,15 +89,67 @@ def make_box():
     refresh_tree(select_name=obj.Name)
     status("ویژگی حجمی آزمایشی ساخته شد.")
 
+def run_cad_command(command_name, success_message=None):
+    try:
+        Gui.runCommand(command_name)
+        if success_message:
+            status(success_message)
+    except Exception as exc:
+        QtWidgets.QMessageBox.warning(
+            mw, APP_NAME,
+            "اجرای فرمان «" + command_name + "» ممکن نشد.\\n" + str(exc))
+
 def make_sketch():
     if active_doc() is None:
         App.newDocument("FarsiCAD_Project")
+    # Do not switch workbenches: keep the FarsiCAD workspace visible.
+    run_cad_command("Sketcher_NewSketch",
+                    "صفحه یا سطح مرجع را برای ترسیم انتخاب کن.")
+
+def make_body():
+    if active_doc() is None:
+        App.newDocument("FarsiCAD_Project")
+    doc = active_doc()
+    if any(getattr(obj, "TypeId", "") == "PartDesign::Body" for obj in doc.Objects):
+        status("در این پروژه بدنه طراحی وجود دارد؛ همان را از درخت انتخاب کن.")
+        return
+    run_cad_command("PartDesign_Body", "بدنه طراحی ایجاد شد.")
+
+def make_pad():
+    run_cad_command("PartDesign_Pad",
+                    "فرمان اکسترود فعال شد؛ اسکچ را انتخاب و طول را تعیین کن.")
+
+def make_pocket():
+    run_cad_command("PartDesign_Pocket",
+                    "فرمان برش فعال شد؛ اسکچ را انتخاب و عمق را تعیین کن.")
+
+def make_revolution():
+    run_cad_command("PartDesign_Revolution",
+                    "فرمان دوران فعال شد؛ اسکچ و محور دوران را مشخص کن.")
+
+def undo_action():
+    doc = active_doc()
+    if doc is None:
+        return
     try:
-        Gui.activateWorkbench("SketcherWorkbench")
-        Gui.runCommand("Sketcher_NewSketch")
-        status("صفحه یا سطح مرجع را برای ترسیم انتخاب کن.")
+        doc.undo()
+        doc.recompute()
+        refresh_tree()
+        status("یک مرحله بازگردانده شد.")
     except Exception as exc:
-        QtWidgets.QMessageBox.warning(mw, APP_NAME, "اجرای ابزار ترسیم ناموفق بود:\n" + str(exc))
+        status("بازگشت انجام نشد: " + str(exc))
+
+def redo_action():
+    doc = active_doc()
+    if doc is None:
+        return
+    try:
+        doc.redo()
+        doc.recompute()
+        refresh_tree()
+        status("مرحله بازگردانده‌شده دوباره اعمال شد.")
+    except Exception as exc:
+        status("انجام دوباره ممکن نشد: " + str(exc))
 
 def delete_object(name=None):
     doc = active_doc()
@@ -150,15 +202,40 @@ def edit_numeric_property(object_name, property_name, value):
             mw, APP_NAME,
             "ویرایش پارامتر انجام نشد:\\n" + str(exc))
 
+SYNCING_SELECTION = False
+
 def select_tree_item(item, column=0):
+    global SYNCING_SELECTION
     name = item.data(0, USER_ROLE)
     doc = active_doc()
     obj = doc.getObject(name) if doc and name else None
     if obj:
-        Gui.Selection.clearSelection()
-        Gui.Selection.addSelection(obj)
+        SYNCING_SELECTION = True
+        try:
+            Gui.Selection.clearSelection()
+            Gui.Selection.addSelection(obj)
+        finally:
+            SYNCING_SELECTION = False
         show_properties(obj)
         status("انتخاب شد: " + obj.Label)
+
+def edit_tree_item(item, column=0):
+    name = item.data(0, USER_ROLE)
+    doc = active_doc()
+    obj = doc.getObject(name) if doc and name else None
+    if obj is None:
+        return
+    if "Sketch" in getattr(obj, "TypeId", ""):
+        SYNCING_SELECTION = True
+        try:
+            Gui.Selection.clearSelection()
+            Gui.Selection.addSelection(obj)
+        finally:
+            SYNCING_SELECTION = False
+        run_cad_command("Sketcher_EditSketch",
+                        "ویرایش اسکچ فعال شد؛ برای پایان، بستن محیط اسکچ را بزن.")
+    else:
+        show_properties(obj)
 
 def tree_context_menu(point):
     if TREE_WIDGET is None:
@@ -215,6 +292,11 @@ class PropertyPanel(QtWidgets.QWidget):
         self.form.setLabelAlignment(enum(QtCore.Qt, "AlignRight", "AlignmentFlag"))
         self.layout.addLayout(self.form)
         self.layout.addStretch(1)
+
+    def clear_selection(self):
+        self.clear_form()
+        self.heading.setText("مدیر ویژگی‌ها")
+        self.description.setText("برای ویرایش، یک ویژگی را از درخت یا فضای سه‌بعدی انتخاب کن.")
 
     def clear_form(self):
         while self.form.count():
@@ -274,6 +356,7 @@ class FeatureTree(QtWidgets.QWidget):
         self.tree.setIndentation(18)
         self.tree.setContextMenuPolicy(CUSTOM_CONTEXT)
         self.tree.itemClicked.connect(select_tree_item)
+        self.tree.itemDoubleClicked.connect(edit_tree_item)
         self.tree.customContextMenuRequested.connect(tree_context_menu)
         layout.addWidget(self.tree)
         self.search.textChanged.connect(self.filter_items)
@@ -381,6 +464,65 @@ def add_command_tab(tabs, title, commands):
 
 TREE_WIDGET = None
 PROP_WIDGET = None
+DOC_OBSERVER = None
+SELECTION_OBSERVER = None
+
+class FarsiCADDocumentObserver:
+    def slotCreatedObject(self, doc, obj):
+        QtCore.QTimer.singleShot(0, refresh_tree)
+    def slotDeletedObject(self, doc, obj):
+        QtCore.QTimer.singleShot(0, refresh_tree)
+    def slotChangedObject(self, doc, obj, prop):
+        QtCore.QTimer.singleShot(0, refresh_tree)
+    def slotRecomputedDocument(self, doc):
+        QtCore.QTimer.singleShot(0, refresh_tree)
+    def slotRelabelDocument(self, doc):
+        QtCore.QTimer.singleShot(0, refresh_tree)
+
+class FarsiCADSelectionObserver:
+    def addSelection(self, doc_name, obj_name, sub_name, point):
+        self._sync(doc_name, obj_name)
+    def setSelection(self, doc_name, selection):
+        pass
+    def removeSelection(self, doc_name, obj_name, sub_name):
+        pass
+    def clearSelection(self, doc_name):
+        if PROP_WIDGET is not None and not SYNCING_SELECTION:
+            PROP_WIDGET.clear_selection()
+    def _sync(self, doc_name, obj_name):
+        global SYNCING_SELECTION
+        if SYNCING_SELECTION:
+            return
+        doc = active_doc()
+        obj = doc.getObject(obj_name) if doc and obj_name else None
+        if obj is None:
+            return
+        show_properties(obj)
+        if TREE_WIDGET is not None:
+            for i in range(TREE_WIDGET.tree.topLevelItemCount()):
+                for item in tree_items(TREE_WIDGET.tree.topLevelItem(i)):
+                    if item.data(0, USER_ROLE) == obj.Name:
+                        SYNCING_SELECTION = True
+                        try:
+                            TREE_WIDGET.tree.setCurrentItem(item)
+                        finally:
+                            SYNCING_SELECTION = False
+                        return
+
+def attach_observers():
+    global DOC_OBSERVER, SELECTION_OBSERVER
+    try:
+        if DOC_OBSERVER is None:
+            DOC_OBSERVER = FarsiCADDocumentObserver()
+            App.addDocumentObserver(DOC_OBSERVER)
+    except Exception as exc:
+        App.Console.PrintWarning("[FarsiCAD] Document observer: " + str(exc) + "\\n")
+    try:
+        if SELECTION_OBSERVER is None:
+            SELECTION_OBSERVER = FarsiCADSelectionObserver()
+            Gui.Selection.addObserver(SELECTION_OBSERVER)
+    except Exception as exc:
+        App.Console.PrintWarning("[FarsiCAD] Selection observer: " + str(exc) + "\\n")
 
 def launch():
     global TREE_WIDGET, PROP_WIDGET
@@ -421,13 +563,24 @@ def launch():
         ("ذخیره", save_project, "SP_DialogSaveButton"),
     ])
     add_command_tab(tabs, "ترسیم", [
-        ("ترسیم دوبعدی", make_sketch, "SP_FileDialogDetailedView"),
+        ("اسکچ جدید", make_sketch, "SP_FileDialogDetailedView"),
+        ("ویرایش اسکچ", lambda: run_cad_command("Sketcher_EditSketch"), "SP_FileDialogContentsView"),
     ])
     add_command_tab(tabs, "ویژگی‌ها", [
-        ("افزودن مکعب", make_box, "SP_DirIcon"),
+        ("بدنه جدید", make_body, "SP_DirIcon"),
+        ("اکسترود", make_pad, "SP_ArrowUp"),
+        ("برش", make_pocket, "SP_TrashIcon"),
+        ("دوران", make_revolution, "SP_BrowserReload"),
+        ("مکعب آزمایشی", make_box, "SP_FileIcon"),
+    ])
+    add_command_tab(tabs, "ویرایش", [
+        ("بازگشت", undo_action, "SP_ArrowBack"),
+        ("انجام دوباره", redo_action, "SP_ArrowForward"),
         ("حذف ویژگی", lambda: delete_object(), "SP_TrashIcon"),
     ])
-    add_command_tab(tabs, "ارزیابی", [
+    add_command_tab(tabs, "نمایش", [
+        ("نمای ایزومتریک", lambda: Gui.activeDocument().activeView().viewAxonometric() if active_doc() else None, "SP_ComputerIcon"),
+        ("جا دادن مدل", lambda: Gui.activeDocument().activeView().fitAll() if active_doc() else None, "SP_DesktopIcon"),
         ("به‌روزرسانی درخت", lambda: refresh_tree(), "SP_BrowserReload"),
     ])
     widget_action = QtWidgets.QWidgetAction(bar)
@@ -468,8 +621,17 @@ def launch():
         action = file_menu.addAction(label)
         action.triggered.connect(fn)
     edit_menu = menu.addMenu("ویرایش")
-    action = edit_menu.addAction("حذف ویژگی انتخاب‌شده")
-    action.triggered.connect(lambda: delete_object())
+    for label, fn, shortcut in [
+        ("بازگشت", undo_action, "Ctrl+Z"),
+        ("انجام دوباره", redo_action, "Ctrl+Y"),
+        ("حذف ویژگی انتخاب‌شده", lambda: delete_object(), "Delete"),
+    ]:
+        action = edit_menu.addAction(label)
+        action.triggered.connect(fn)
+        if shortcut:
+            action.setShortcut(QtGui.QKeySequence(shortcut))
+            action.setShortcutContext(enum(QtCore.Qt, "ApplicationShortcut", "ShortcutContext"))
+            mw.addAction(action)
     view_menu = menu.addMenu("نمایش")
     action = view_menu.addAction("نمای ایزومتریک")
     action.triggered.connect(lambda: Gui.activeDocument().activeView().viewAxonometric() if active_doc() else None)
@@ -501,7 +663,8 @@ def launch():
         QToolButton:hover { background: #ffffff; border: 1px solid #e87524; }
     """)
     refresh_tree()
+    attach_observers()
     mw.show()
-    status("محیط آزمایشی جدید فارسی‌کد فعال شد.")
+    status("محیط فارسی‌کد فعال شد؛ درخت و انتخاب به‌صورت خودکار همگام می‌شوند.")
 
 launch()
