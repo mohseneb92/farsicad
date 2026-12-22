@@ -1,8 +1,4 @@
-"""Geometry-kernel boundary for FarsiCAD.
-
-The current backend is a lightweight preview mesh. Exact B-Rep operations will
-be supplied by a later OCCT backend without coupling the UI to that backend.
-"""
+"""Geometry-kernel adapter with an exact Open CASCADE B-Rep backend."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -22,23 +18,16 @@ class KernelCapabilities:
 class GeometryKernel(Protocol):
     @property
     def capabilities(self) -> KernelCapabilities: ...
-
     def create_box(self, x: float, y: float, z: float): ...
-
     def extrude_profile(self, profile, depth: float): ...
 
 
 class PreviewMeshKernel:
-    """Fallback renderer backend; not an exact solid-modeling kernel."""
-
+    """Fallback used only when the optional OCP module is unavailable."""
     @property
     def capabilities(self) -> KernelCapabilities:
-        return KernelCapabilities(
-            name="FarsiCAD Preview Mesh",
-            exact_brep=False,
-            mesh_preview=True,
-            operations=("box_preview", "polygon_extrusion_preview"),
-        )
+        return KernelCapabilities("FarsiCAD Preview Mesh", False, True,
+                                  ("box_preview", "polygon_extrusion_preview"))
 
     def create_box(self, x: float, y: float, z: float):
         return box_mesh(x, y, z)
@@ -47,11 +36,67 @@ class PreviewMeshKernel:
         return extrude_mesh(profile, depth)
 
 
-def create_kernel() -> GeometryKernel:
-    """Return the configured backend.
+class OpenCascadeKernel:
+    """Build exact OCCT solids and provide a lightweight viewport preview.
 
-    Deliberately does not import optional CAD bindings at startup. This keeps
-    the application launchable on the low-memory target while the OCCT backend
-    is evaluated and packaged separately.
+    The document stores feature parameters; shapes are rebuilt from those
+    parameters when a document is opened. This avoids serializing transient
+    Python wrapper objects and keeps the native project format portable.
     """
-    return PreviewMeshKernel()
+    def __init__(self):
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+        from OCP.BRepCheck import BRepCheck_Analyzer
+        from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakePrism
+        from OCP.gp import gp_Pnt, gp_Vec
+
+        self._MakeFace = BRepBuilderAPI_MakeFace
+        self._MakePolygon = BRepBuilderAPI_MakePolygon
+        self._Analyzer = BRepCheck_Analyzer
+        self._MakeBox = BRepPrimAPI_MakeBox
+        self._MakePrism = BRepPrimAPI_MakePrism
+        self._Point = gp_Pnt
+        self._Vector = gp_Vec
+        self.shapes = []
+
+    @property
+    def capabilities(self) -> KernelCapabilities:
+        return KernelCapabilities(
+            "Open CASCADE Technology (OCP)", True, True,
+            ("exact_box_brep", "exact_polygon_extrusion_brep", "shape_validation"),
+        )
+
+    def _accept_shape(self, shape):
+        if shape.IsNull() or not self._Analyzer(shape).IsValid():
+            raise ValueError("هسته هندسی نتوانست یک حجم معتبر بسازد.")
+        self.shapes.append(shape)
+        return shape
+
+    def create_box(self, x: float, y: float, z: float):
+        p1 = self._Point(-x / 2, -y / 2, -z / 2)
+        p2 = self._Point(x / 2, y / 2, z / 2)
+        self._accept_shape(self._MakeBox(p1, p2).Shape())
+        # The viewport uses a deliberately coarse preview; the exact B-Rep
+        # remains available in self.shapes for later boolean/export operations.
+        return box_mesh(x, y, z)
+
+    def extrude_profile(self, profile, depth: float):
+        polygon = self._MakePolygon()
+        for x, y in profile:
+            polygon.Add(self._Point(float(x), float(y), 0.0))
+        polygon.Close()
+        if not polygon.IsDone():
+            raise ValueError("ساخت پروفایل بسته برای Pad ناموفق بود.")
+        face = self._MakeFace(polygon.Wire()).Face()
+        prism = self._MakePrism(face, self._Vector(0.0, 0.0, float(depth)))
+        if not prism.IsDone():
+            raise ValueError("عملیات Pad در هسته هندسی ناموفق بود.")
+        self._accept_shape(prism.Shape())
+        return extrude_mesh(profile, depth)
+
+
+def create_kernel() -> GeometryKernel:
+    """Prefer the exact OCCT backend; keep a graceful preview fallback."""
+    try:
+        return OpenCascadeKernel()
+    except ImportError:
+        return PreviewMeshKernel()
