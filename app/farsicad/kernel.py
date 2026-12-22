@@ -44,6 +44,7 @@ class OpenCascadeKernel:
     """Build exact OCCT solids and export rebuilt project geometry as STEP."""
     def __init__(self):
         from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
         from OCP.BRepCheck import BRepCheck_Analyzer
         from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakePrism
         from OCP.IFSelect import IFSelect_RetDone
@@ -55,6 +56,7 @@ class OpenCascadeKernel:
         self._Analyzer = BRepCheck_Analyzer
         self._MakeBox = BRepPrimAPI_MakeBox
         self._MakePrism = BRepPrimAPI_MakePrism
+        self._Cut = BRepAlgoAPI_Cut
         self._Point = gp_Pnt
         self._Vector = gp_Vec
         self._StepWriter = STEPControl_Writer
@@ -67,7 +69,7 @@ class OpenCascadeKernel:
     def capabilities(self) -> KernelCapabilities:
         return KernelCapabilities(
             "Open CASCADE Technology (OCP)", True, True,
-            ("exact_box_brep", "exact_polygon_extrusion_brep", "step_export", "shape_validation"),
+            ("exact_box_brep", "exact_polygon_extrusion_brep", "boolean_pocket", "step_export", "shape_validation"),
         )
 
     def clear_cache(self):
@@ -105,17 +107,50 @@ class OpenCascadeKernel:
             self._shape_cache[key] = self._accept_shape(prism.Shape())
         return extrude_mesh(profile, depth)
 
+    def cut_profile(self, base_shape, profile, top_z: float, depth: float):
+        """Cut a closed XY profile downward from the top face of a solid."""
+        normalized = tuple((float(x), float(y)) for x, y in profile)
+        if len(normalized) < 3 or depth <= 0:
+            raise ValueError("پروفایل یا عمق Pocket معتبر نیست.")
+        polygon = self._MakePolygon()
+        for x, y in normalized:
+            polygon.Add(self._Point(x, y, float(top_z)))
+        polygon.Close()
+        if not polygon.IsDone():
+            raise ValueError("ساخت ابزار برش Pocket ناموفق بود.")
+        face = self._MakeFace(polygon.Wire()).Face()
+        tool_builder = self._MakePrism(face, self._Vector(0.0, 0.0, -float(depth)))
+        if not tool_builder.IsDone():
+            raise ValueError("ساخت حجم برش Pocket ناموفق بود.")
+        cut = self._Cut(base_shape, tool_builder.Shape())
+        cut.Build()
+        if not cut.IsDone():
+            raise ValueError("عملیات Boolean برش ناموفق بود.")
+        return self._accept_shape(cut.Shape())
+
     def rebuild_document(self, document):
         """Rebuild exact shapes from native parametric features."""
         self.clear_cache()
+        by_id = {}
         for feature in document.features:
             if not feature.visible:
                 continue
             if feature.kind == "box":
                 self.create_box(**feature.parameters)
+                by_id[feature.id] = self.shapes[-1]
             elif feature.kind == "extrude":
                 self.extrude_profile(feature.profile, feature.parameters["z"])
-        return list(self.shapes)
+                by_id[feature.id] = self.shapes[-1]
+            elif feature.kind == "pocket":
+                base = by_id.get(feature.target_id)
+                if base is None:
+                    raise ValueError("حجم پایه Pocket در تاریخچه پیدا نشد.")
+                top_z = float(feature.parameters.get("base_top_z", feature.parameters["z"] / 2))
+                by_id[feature.id] = self.cut_profile(base, feature.profile, top_z, feature.parameters["z"])
+        consumed = {f.target_id for f in document.features if f.kind == "pocket" and f.visible}
+        return [by_id[f.id] for f in document.features
+                if f.kind in ("box", "extrude", "pocket") and f.visible
+                and f.id in by_id and f.id not in consumed]
 
     def export_step(self, document, path: str | Path):
         shapes = self.rebuild_document(document)
