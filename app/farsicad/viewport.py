@@ -10,7 +10,6 @@ class Viewport(QWidget):
         super().__init__(parent)
         self.document: Document | None = None
         self.setMinimumSize(420, 320)
-        self.setBackgroundRole if hasattr(self, "setBackgroundRole") else None
     def set_document(self, document: Document):
         self.document = document
         self.update()
