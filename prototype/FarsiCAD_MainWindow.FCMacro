@@ -1,0 +1,475 @@
+# -*- coding: utf-8 -*-
+"""FarsiCAD main-window prototype: SOLIDWORKS-inspired layout, FreeCAD kernel hidden behind custom UI."""
+import FreeCAD as App
+import FreeCADGui as Gui
+
+try:
+    import PySide
+    QtCore = PySide.QtCore
+    QtGui = PySide.QtGui
+    QtWidgets = getattr(PySide, "QtWidgets", QtGui)
+except ImportError:
+    from PySide2 import QtCore, QtGui, QtWidgets
+
+APP_NAME = "فارسی‌کد"
+TREE_DOCK = "FarsiCAD_FeatureTree"
+PROP_DOCK = "FarsiCAD_PropertyManager"
+COMMAND_BAR = "FarsiCAD_CommandManager"
+mw = Gui.getMainWindow()
+
+def enum(owner, name, group=None):
+    if group and hasattr(owner, group):
+        return getattr(getattr(owner, group), name)
+    return getattr(owner, name)
+
+USER_ROLE = enum(QtCore.Qt, "UserRole", "ItemDataRole")
+RIGHT_DOCK = enum(QtCore.Qt, "RightDockWidgetArea", "DockWidgetArea")
+LEFT_DOCK = enum(QtCore.Qt, "LeftDockWidgetArea", "DockWidgetArea")
+TOP_TOOLBAR = enum(QtCore.Qt, "TopToolBarArea", "ToolBarArea")
+CUSTOM_CONTEXT = enum(QtCore.Qt, "CustomContextMenu", "ContextMenuPolicy")
+EXPANDED = enum(QtWidgets.QTreeWidgetItem, "DontShowIndicatorWhenChildless", "ChildIndicatorPolicy") if hasattr(QtWidgets.QTreeWidgetItem, "ChildIndicatorPolicy") else None
+
+def status(message):
+    if mw:
+        mw.statusBar().showMessage(message, 5000)
+    App.Console.PrintMessage("[FarsiCAD] " + message + "\n")
+
+def active_doc():
+    return App.ActiveDocument
+
+def new_project():
+    if active_doc():
+        answer = QtWidgets.QMessageBox.question(
+            mw, APP_NAME, "یک پروژه باز است. پروژه جدید ایجاد شود؟",
+            QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+            QtWidgets.QMessageBox.No)
+        if answer != QtWidgets.QMessageBox.Yes:
+            return
+    App.newDocument("FarsiCAD_Project")
+    refresh_tree()
+    status("پروژه جدید ایجاد شد.")
+
+def open_project():
+    path, _ = QtWidgets.QFileDialog.getOpenFileName(
+        mw, "باز کردن پروژه", "", "FarsiCAD / FreeCAD (*.FCStd);;همه فایل‌ها (*.*)")
+    if path:
+        Gui.open(path)
+        refresh_tree()
+        status("پروژه باز شد.")
+
+def save_project():
+    doc = active_doc()
+    if doc is None:
+        new_project()
+        doc = active_doc()
+    if doc is None:
+        return
+    path = doc.FileName
+    if not path:
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(
+            mw, "ذخیره پروژه", "FarsiCAD_Project.FCStd", "FarsiCAD (*.FCStd)")
+        if not path:
+            return
+        if not path.lower().endswith(".fcstd"):
+            path += ".FCStd"
+        doc.saveAs(path)
+    else:
+        doc.save()
+    status("پروژه ذخیره شد.")
+
+def make_box():
+    if active_doc() is None:
+        App.newDocument("FarsiCAD_Project")
+    doc = active_doc()
+    obj = doc.addObject("Part::Box", "Part_Box")
+    obj.Label = "قطعه مکعبی"
+    obj.Length, obj.Width, obj.Height = 50, 30, 20
+    doc.recompute()
+    Gui.activeDocument().activeView().viewAxonometric()
+    Gui.activeDocument().activeView().fitAll()
+    refresh_tree(select_name=obj.Name)
+    status("ویژگی حجمی آزمایشی ساخته شد.")
+
+def make_sketch():
+    if active_doc() is None:
+        App.newDocument("FarsiCAD_Project")
+    try:
+        Gui.activateWorkbench("SketcherWorkbench")
+        Gui.runCommand("Sketcher_NewSketch")
+        status("صفحه یا سطح مرجع را برای ترسیم انتخاب کن.")
+    except Exception as exc:
+        QtWidgets.QMessageBox.warning(mw, APP_NAME, "اجرای ابزار ترسیم ناموفق بود:\n" + str(exc))
+
+def delete_object(name=None):
+    doc = active_doc()
+    if doc is None:
+        return
+    if not name:
+        selected = Gui.Selection.getSelection()
+        if selected:
+            name = selected[0].Name
+    obj = doc.getObject(name) if name else None
+    if obj is None:
+        status("ابتدا یک مورد از درخت طراحی انتخاب کن.")
+        return
+    answer = QtWidgets.QMessageBox.question(
+        mw, APP_NAME, "«" + obj.Label + "» حذف شود؟",
+        QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+        QtWidgets.QMessageBox.No)
+    if answer != QtWidgets.QMessageBox.Yes:
+        return
+    doc.removeObject(obj.Name)
+    doc.recompute()
+    Gui.Selection.clearSelection()
+    refresh_tree()
+    status("مورد انتخاب‌شده حذف شد.")
+
+def set_visibility(name, visible):
+    doc = active_doc()
+    obj = doc.getObject(name) if doc else None
+    if obj and hasattr(obj, "Visibility"):
+        obj.Visibility = visible
+        Gui.updateGui()
+        refresh_tree(select_name=name)
+
+def show_properties(obj):
+    if PROP_WIDGET is None:
+        return
+    PROP_WIDGET.show_object(obj)
+
+def select_tree_item(item, column=0):
+    name = item.data(0, USER_ROLE)
+    doc = active_doc()
+    obj = doc.getObject(name) if doc and name else None
+    if obj:
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(obj)
+        show_properties(obj)
+        status("انتخاب شد: " + obj.Label)
+
+def tree_context_menu(point):
+    if TREE_WIDGET is None:
+        return
+    item = TREE_WIDGET.itemAt(point)
+    if item is None:
+        return
+    name = item.data(0, USER_ROLE)
+    doc = active_doc()
+    obj = doc.getObject(name) if doc and name else None
+    if obj is None:
+        return
+    menu = QtWidgets.QMenu(TREE_WIDGET)
+    select_action = menu.addAction("انتخاب")
+    rename_action = menu.addAction("تغییر نام")
+    menu.addSeparator()
+    visible_action = menu.addAction("مخفی‌کردن" if getattr(obj, "Visibility", True) else "نمایش")
+    delete_action = menu.addAction("حذف ویژگی")
+    chosen = menu.exec_(TREE_WIDGET.viewport().mapToGlobal(point)) if hasattr(menu, "exec_") else menu.exec(TREE_WIDGET.viewport().mapToGlobal(point))
+    if chosen == select_action:
+        select_tree_item(item)
+    elif chosen == rename_action:
+        text, ok = QtWidgets.QInputDialog.getText(mw, APP_NAME, "نام جدید:", text=obj.Label)
+        if ok and text.strip():
+            obj.Label = text.strip()
+            refresh_tree(select_name=obj.Name)
+    elif chosen == visible_action:
+        set_visibility(obj.Name, not getattr(obj, "Visibility", True))
+    elif chosen == delete_action:
+        delete_object(obj.Name)
+
+def value_text(value):
+    try:
+        if isinstance(value, float):
+            return ("{:.6g}".format(value))
+        return str(value)
+    except Exception:
+        return "<قابل نمایش نیست>"
+
+class PropertyPanel(QtWidgets.QWidget):
+    def __init__(self, parent=None):
+        super(PropertyPanel, self).__init__(parent)
+        self.setObjectName("FarsiCAD_PropertyPanel")
+        self.setLayoutDirection(enum(QtCore.Qt, "RightToLeft", "LayoutDirection"))
+        self.layout = QtWidgets.QVBoxLayout(self)
+        self.layout.setContentsMargins(10, 10, 10, 10)
+        self.heading = QtWidgets.QLabel("ویژگی‌های انتخاب‌شده")
+        self.heading.setObjectName("PanelHeading")
+        self.layout.addWidget(self.heading)
+        self.description = QtWidgets.QLabel("برای مشاهده مشخصات، یک مورد را از درخت طراحی یا فضای سه‌بعدی انتخاب کن.")
+        self.description.setWordWrap(True)
+        self.layout.addWidget(self.description)
+        self.form = QtWidgets.QFormLayout()
+        self.form.setLabelAlignment(enum(QtCore.Qt, "AlignRight", "AlignmentFlag"))
+        self.layout.addLayout(self.form)
+        self.layout.addStretch(1)
+
+    def clear_form(self):
+        while self.form.count():
+            item = self.form.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.deleteLater()
+
+    def show_object(self, obj):
+        self.clear_form()
+        self.heading.setText("مدیر ویژگی‌ها")
+        self.description.setText(obj.Label + "  |  " + obj.TypeId)
+        props = list(getattr(obj, "PropertiesList", []))
+        priority = ["Length", "Width", "Height", "Radius", "Angle", "Placement"]
+        ordered = [p for p in priority if p in props]
+        ordered += [p for p in props if p not in ordered and p not in ("Label", "Label2", "ExpressionEngine")]
+        for prop in ordered[:24]:
+            try:
+                value = value_text(getattr(obj, prop))
+                label = QtWidgets.QLabel(prop)
+                field = QtWidgets.QLabel(value)
+                field.setTextInteractionFlags(enum(QtCore.Qt, "TextSelectableByMouse", "TextInteractionFlag"))
+                self.form.addRow(label, field)
+            except Exception:
+                pass
+
+class FeatureTree(QtWidgets.QWidget):
+    def __init__(self, parent=None):
+        super(FeatureTree, self).__init__(parent)
+        self.setLayoutDirection(enum(QtCore.Qt, "RightToLeft", "LayoutDirection"))
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.setContentsMargins(7, 7, 7, 7)
+        self.search = QtWidgets.QLineEdit()
+        self.search.setPlaceholderText("جست‌وجو در درخت طراحی...")
+        layout.addWidget(self.search)
+        self.tree = QtWidgets.QTreeWidget()
+        self.tree.setHeaderHidden(True)
+        self.tree.setIndentation(18)
+        self.tree.setContextMenuPolicy(CUSTOM_CONTEXT)
+        self.tree.itemClicked.connect(select_tree_item)
+        self.tree.customContextMenuRequested.connect(tree_context_menu)
+        layout.addWidget(self.tree)
+        self.search.textChanged.connect(self.filter_items)
+
+    def filter_items(self, text):
+        needle = text.strip().casefold()
+        def walk(parent):
+            for i in range(parent.childCount()):
+                item = parent.child(i)
+                own = needle in item.text(0).casefold()
+                child_match = walk(item)
+                item.setHidden(bool(needle) and not own and not child_match)
+            return any(not parent.child(i).isHidden() for i in range(parent.childCount()))
+        for i in range(self.tree.topLevelItemCount()):
+            item = self.tree.topLevelItem(i)
+            own = needle in item.text(0).casefold()
+            child_match = walk(item)
+            item.setHidden(bool(needle) and not own and not child_match)
+
+def add_object_tree(parent, obj, visited):
+    if obj.Name in visited:
+        return
+    visited.add(obj.Name)
+    item = QtWidgets.QTreeWidgetItem([obj.Label])
+    item.setData(0, USER_ROLE, obj.Name)
+    parent.addChild(item)
+    children = []
+    try:
+        children = list(getattr(obj, "Group", []))
+    except Exception:
+        children = []
+    for child in children:
+        add_object_tree(item, child, visited)
+    return item
+
+def refresh_tree(select_name=None):
+    if TREE_WIDGET is None:
+        return
+    tree = TREE_WIDGET.tree
+    tree.clear()
+    doc = active_doc()
+    if doc is None:
+        root = QtWidgets.QTreeWidgetItem(["هیچ پروژه‌ای باز نیست"])
+        tree.addTopLevelItem(root)
+        return
+    root = QtWidgets.QTreeWidgetItem([doc.Label or "پروژه"])
+    root.setExpanded(True)
+    tree.addTopLevelItem(root)
+    visited = set()
+    grouped = set()
+    for obj in doc.Objects:
+        try:
+            for child in getattr(obj, "Group", []):
+                grouped.add(child.Name)
+        except Exception:
+            pass
+    for obj in doc.Objects:
+        if obj.Name not in grouped:
+            add_object_tree(root, obj, visited)
+    root.setExpanded(True)
+    for i in range(root.childCount()):
+        root.child(i).setExpanded(True)
+    if select_name:
+        for item in tree_items(root):
+            if item.data(0, USER_ROLE) == select_name:
+                tree.setCurrentItem(item)
+                obj = doc.getObject(select_name)
+                if obj:
+                    show_properties(obj)
+                break
+
+def tree_items(parent):
+    result = []
+    for i in range(parent.childCount()):
+        child = parent.child(i)
+        result.append(child)
+        result.extend(tree_items(child))
+    return result
+
+def make_button(text, callback, style=None):
+    button = QtWidgets.QToolButton()
+    button.setText(text)
+    button.setToolButtonStyle(enum(QtCore.Qt, "ToolButtonTextUnderIcon", "ToolButtonStyle"))
+    button.setMinimumSize(78, 62)
+    button.clicked.connect(callback)
+    if style is not None:
+        try:
+            button.setIcon(mw.style().standardIcon(style))
+            button.setIconSize(QtCore.QSize(25, 25))
+        except Exception:
+            pass
+    return button
+
+def add_command_tab(tabs, title, commands):
+    page = QtWidgets.QWidget()
+    page.setLayoutDirection(enum(QtCore.Qt, "RightToLeft", "LayoutDirection"))
+    row = QtWidgets.QHBoxLayout(page)
+    row.setContentsMargins(8, 3, 8, 3)
+    row.setSpacing(4)
+    for label, callback, icon_name in commands:
+        icon = getattr(QtWidgets.QStyle, icon_name, None) if icon_name else None
+        row.addWidget(make_button(label, callback, icon))
+    row.addStretch(1)
+    tabs.addTab(page, title)
+
+TREE_WIDGET = None
+PROP_WIDGET = None
+
+def launch():
+    global TREE_WIDGET, PROP_WIDGET
+    if mw is None:
+        raise RuntimeError("FreeCAD main window is not available")
+
+    # Remove only previous FarsiCAD-owned widgets; retain the CAD viewport.
+    for name, cls in [(TREE_DOCK, QtWidgets.QDockWidget),
+                      (PROP_DOCK, QtWidgets.QDockWidget)]:
+        old = mw.findChild(cls, name)
+        if old:
+            mw.removeDockWidget(old)
+            old.deleteLater()
+    old_bar = mw.findChild(QtWidgets.QToolBar, COMMAND_BAR)
+    if old_bar:
+        mw.removeToolBar(old_bar)
+        old_bar.deleteLater()
+
+    # Hide the host application's chrome. The 3D view remains the central widget.
+    mw.menuBar().hide()
+    for toolbar in mw.findChildren(QtWidgets.QToolBar):
+        toolbar.hide()
+    for dock in mw.findChildren(QtWidgets.QDockWidget):
+        dock.hide()
+
+    # Main command manager: tabbed tool groups similar to a professional CAD ribbon.
+    bar = QtWidgets.QToolBar("فرمان‌های فارسی‌کد", mw)
+    bar.setObjectName(COMMAND_BAR)
+    bar.setMovable(False)
+    bar.setFloatable(False)
+    bar.setLayoutDirection(enum(QtCore.Qt, "RightToLeft", "LayoutDirection"))
+    tabs = QtWidgets.QTabWidget()
+    tabs.setDocumentMode(True)
+    tabs.setMinimumHeight(86)
+    add_command_tab(tabs, "شروع", [
+        ("پروژه جدید", new_project, "SP_FileIcon"),
+        ("باز کردن", open_project, "SP_DialogOpenButton"),
+        ("ذخیره", save_project, "SP_DialogSaveButton"),
+    ])
+    add_command_tab(tabs, "ترسیم", [
+        ("ترسیم دوبعدی", make_sketch, "SP_FileDialogDetailedView"),
+    ])
+    add_command_tab(tabs, "ویژگی‌ها", [
+        ("افزودن مکعب", make_box, "SP_DirIcon"),
+        ("حذف ویژگی", lambda: delete_object(), "SP_TrashIcon"),
+    ])
+    add_command_tab(tabs, "ارزیابی", [
+        ("به‌روزرسانی درخت", lambda: refresh_tree(), "SP_BrowserReload"),
+    ])
+    widget_action = QtWidgets.QWidgetAction(bar)
+    widget_action.setDefaultWidget(tabs)
+    bar.addAction(widget_action)
+    mw.addToolBar(TOP_TOOLBAR, bar)
+    bar.show()
+
+    # Left FeatureManager-like design tree.
+    tree_dock = QtWidgets.QDockWidget("درخت طراحی", mw)
+    tree_dock.setObjectName(TREE_DOCK)
+    tree_dock.setMinimumWidth(235)
+    tree_dock.setFeatures(enum(QtWidgets.QDockWidget, "DockWidgetMovable", "DockWidgetFeature") |
+                          enum(QtWidgets.QDockWidget, "DockWidgetFloatable", "DockWidgetFeature"))
+    TREE_WIDGET = FeatureTree(tree_dock)
+    tree_dock.setWidget(TREE_WIDGET)
+    mw.addDockWidget(LEFT_DOCK, tree_dock)
+    tree_dock.show()
+
+    # Right PropertyManager-like panel.
+    prop_dock = QtWidgets.QDockWidget("مدیر ویژگی‌ها", mw)
+    prop_dock.setObjectName(PROP_DOCK)
+    prop_dock.setMinimumWidth(250)
+    prop_dock.setFeatures(enum(QtWidgets.QDockWidget, "DockWidgetMovable", "DockWidgetFeature") |
+                          enum(QtWidgets.QDockWidget, "DockWidgetFloatable", "DockWidgetFeature"))
+    PROP_WIDGET = PropertyPanel(prop_dock)
+    prop_dock.setWidget(PROP_WIDGET)
+    mw.addDockWidget(RIGHT_DOCK, prop_dock)
+    prop_dock.show()
+
+    # Replace visible menu actions with FarsiCAD-owned menus.
+    menu = mw.menuBar()
+    menu.clear()
+    menu.setLayoutDirection(enum(QtCore.Qt, "RightToLeft", "LayoutDirection"))
+    file_menu = menu.addMenu("فایل")
+    for label, fn in [("پروژه جدید", new_project), ("باز کردن", open_project),
+                      ("ذخیره", save_project), ("خروج", mw.close)]:
+        action = file_menu.addAction(label)
+        action.triggered.connect(fn)
+    edit_menu = menu.addMenu("ویرایش")
+    action = edit_menu.addAction("حذف ویژگی انتخاب‌شده")
+    action.triggered.connect(lambda: delete_object())
+    view_menu = menu.addMenu("نمایش")
+    action = view_menu.addAction("نمای ایزومتریک")
+    action.triggered.connect(lambda: Gui.activeDocument().activeView().viewAxonometric() if active_doc() else None)
+    action = view_menu.addAction("جا دادن مدل در صفحه")
+    action.triggered.connect(lambda: Gui.activeDocument().activeView().fitAll() if active_doc() else None)
+    help_menu = menu.addMenu("راهنما")
+    action = help_menu.addAction("درباره فارسی‌کد")
+    action.triggered.connect(lambda: QtWidgets.QMessageBox.information(
+        mw, APP_NAME, "فارسی‌کد — نمونه رابط اختصاصی CAD\nاین نسخه آزمایشی است و هنوز محصول مستقل نیست."))
+
+    mw.setWindowTitle("فارسی‌کد | طراحی مکانیکی و صنعتی")
+    mw.setLayoutDirection(enum(QtCore.Qt, "LeftToRight", "LayoutDirection"))
+    mw.setStyleSheet("""
+        QMainWindow { background: #252a32; }
+        QToolBar { background: #e7e9ec; border: 0; spacing: 2px; }
+        QTabWidget::pane { border: 1px solid #b8bec7; background: #edf0f3; }
+        QTabBar::tab { background: #d9dde3; color: #202833; padding: 7px 18px; margin-left: 2px; }
+        QTabBar::tab:selected { background: #ffffff; border-top: 3px solid #e87524; }
+        QDockWidget { color: #f4f6f8; font-weight: bold; }
+        QDockWidget::title { background: #303b4b; padding: 7px; }
+        QWidget#FarsiCAD_PropertyPanel, QWidget#FarsiCAD_FeatureTree {
+            background: #f3f5f7; color: #202833;
+        }
+        QLabel#PanelHeading { color: #24364b; font-size: 15px; font-weight: bold; }
+        QTreeWidget { background: #ffffff; color: #202833; border: 0; }
+        QTreeWidget::item:selected { background: #dce9f6; color: #142b43; }
+        QLineEdit { padding: 6px; border: 1px solid #b9c2cc; border-radius: 3px; }
+        QToolButton { color: #202833; background: transparent; border: 1px solid transparent; padding: 3px; }
+        QToolButton:hover { background: #ffffff; border: 1px solid #e87524; }
+    """)
+    refresh_tree()
+    mw.show()
+    status("محیط آزمایشی جدید فارسی‌کد فعال شد.")
+
+launch()
