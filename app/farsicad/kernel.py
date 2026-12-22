@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from .model import box_mesh, extrude_mesh
@@ -35,13 +36,18 @@ class PreviewMeshKernel:
     def extrude_profile(self, profile, depth: float):
         return extrude_mesh(profile, depth)
 
+    def export_step(self, document, path):
+        raise RuntimeError("برای خروجی STEP، هسته دقیق OCCT لازم است.")
+
 
 class OpenCascadeKernel:
-    """Build exact OCCT solids and provide a lightweight viewport preview."""
+    """Build exact OCCT solids and export rebuilt project geometry as STEP."""
     def __init__(self):
         from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
         from OCP.BRepCheck import BRepCheck_Analyzer
         from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakePrism
+        from OCP.IFSelect import IFSelect_RetDone
+        from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
         from OCP.gp import gp_Pnt, gp_Vec
 
         self._MakeFace = BRepBuilderAPI_MakeFace
@@ -51,6 +57,9 @@ class OpenCascadeKernel:
         self._MakePrism = BRepPrimAPI_MakePrism
         self._Point = gp_Pnt
         self._Vector = gp_Vec
+        self._StepWriter = STEPControl_Writer
+        self._StepAsIs = STEPControl_AsIs
+        self._StepDone = IFSelect_RetDone
         self.shapes = []
         self._shape_cache = {}
 
@@ -58,7 +67,7 @@ class OpenCascadeKernel:
     def capabilities(self) -> KernelCapabilities:
         return KernelCapabilities(
             "Open CASCADE Technology (OCP)", True, True,
-            ("exact_box_brep", "exact_polygon_extrusion_brep", "shape_validation"),
+            ("exact_box_brep", "exact_polygon_extrusion_brep", "step_export", "shape_validation"),
         )
 
     def clear_cache(self):
@@ -95,6 +104,35 @@ class OpenCascadeKernel:
                 raise ValueError("عملیات Pad در هسته هندسی ناموفق بود.")
             self._shape_cache[key] = self._accept_shape(prism.Shape())
         return extrude_mesh(profile, depth)
+
+    def rebuild_document(self, document):
+        """Rebuild exact shapes from native parametric features."""
+        self.clear_cache()
+        for feature in document.features:
+            if not feature.visible:
+                continue
+            if feature.kind == "box":
+                self.create_box(**feature.parameters)
+            elif feature.kind == "extrude":
+                self.extrude_profile(feature.profile, feature.parameters["z"])
+        return list(self.shapes)
+
+    def export_step(self, document, path: str | Path):
+        shapes = self.rebuild_document(document)
+        if not shapes:
+            raise ValueError("پروژه هیچ حجم قابل خروجی ندارد.")
+        writer = self._StepWriter()
+        for shape in shapes:
+            status = writer.Transfer(shape, self._StepAsIs)
+            if status != self._StepDone:
+                raise RuntimeError("انتقال هندسه به قالب STEP ناموفق بود.")
+        target = str(Path(path))
+        status = writer.Write(target)
+        if status != self._StepDone:
+            raise RuntimeError("نوشتن فایل STEP ناموفق بود.")
+        if not Path(target).is_file() or Path(target).stat().st_size == 0:
+            raise RuntimeError("فایل STEP ساخته نشد یا خالی است.")
+        return target
 
 
 def create_kernel() -> GeometryKernel:
