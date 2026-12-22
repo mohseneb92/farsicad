@@ -76,7 +76,10 @@ def make_box():
     App.ActiveDocument.recompute()
     Gui.activeDocument().activeView().viewAxonometric()
     Gui.activeDocument().activeView().fitAll()
-    status("مکعب ۵۰ × ۳۰ × ۲۰ میلی‌متر ساخته شد.")
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(obj)
+    refresh_objects()
+    status("مکعب ساخته و انتخاب شد.")
 
 
 def make_sketch():
@@ -85,6 +88,85 @@ def make_sketch():
     Gui.activateWorkbench("SketcherWorkbench")
     Gui.runCommand("Sketcher_NewSketch")
     status("برای شروع اسکچ، صفحه یا سطح را انتخاب کن.")
+
+
+def selected_object_names():
+    doc = App.ActiveDocument
+    if doc is None:
+        return []
+    return [obj.Name for obj in Gui.Selection.getSelection()]
+
+
+def refresh_objects():
+    panel = mw.findChild(Panel, PANEL)
+    if panel is None:
+        return
+    panel.object_list.clear()
+    doc = App.ActiveDocument
+    if doc is None:
+        return
+    for obj in doc.Objects:
+        if hasattr(obj, "Shape") and not obj.Shape.isNull():
+            item = QtWidgets.QListWidgetItem(obj.Label)
+            item.setData(QtCore.Qt.UserRole, obj.Name)
+            panel.object_list.addItem(item)
+
+
+def select_from_list(item):
+    name = item.data(QtCore.Qt.UserRole)
+    doc = App.ActiveDocument
+    if doc is None:
+        return
+    obj = doc.getObject(name)
+    if obj is None:
+        return
+    Gui.Selection.clearSelection()
+    Gui.Selection.addSelection(obj)
+    status("شیء انتخاب شد: " + obj.Label)
+
+
+def delete_selected():
+    doc = App.ActiveDocument
+    if doc is None:
+        status("پروژه‌ای باز نیست.")
+        return
+    names = [obj.Name for obj in Gui.Selection.getSelection()]
+    if not names:
+        item = None
+        panel = mw.findChild(Panel, PANEL)
+        if panel is not None:
+            item = panel.object_list.currentItem()
+        if item is not None:
+            names = [item.data(QtCore.Qt.UserRole)]
+    if not names:
+        status("ابتدا یک قطعه را از فهرست انتخاب کن.")
+        return
+    for name in names:
+        if doc.getObject(name):
+            doc.removeObject(name)
+    doc.recompute()
+    Gui.Selection.clearSelection()
+    refresh_objects()
+    status("قطعه انتخاب‌شده حذف شد.")
+
+
+def clear_scene():
+    doc = App.ActiveDocument
+    if doc is None:
+        return
+    answer = QtWidgets.QMessageBox.question(
+        mw, APP, "همه قطعات این پروژه حذف شوند؟",
+        QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+        QtWidgets.QMessageBox.No)
+    if answer != QtWidgets.QMessageBox.Yes:
+        return
+    for obj in list(doc.Objects):
+        if hasattr(obj, "Shape"):
+            doc.removeObject(obj.Name)
+    doc.recompute()
+    Gui.Selection.clearSelection()
+    refresh_objects()
+    status("قطعات صحنه پاک شدند.")
 
 
 class Panel(QtWidgets.QWidget):
@@ -114,6 +196,19 @@ class Panel(QtWidgets.QWidget):
         ]:
             btn = QtWidgets.QPushButton(label)
             btn.setMinimumHeight(38)
+            btn.clicked.connect(fn)
+            layout.addWidget(btn)
+        layout.addWidget(QtWidgets.QLabel("قطعات پروژه"))
+        self.object_list = QtWidgets.QListWidget()
+        self.object_list.setMinimumHeight(120)
+        self.object_list.itemClicked.connect(select_from_list)
+        layout.addWidget(self.object_list)
+        for label, fn in [
+            ("حذف قطعه انتخاب‌شده", delete_selected),
+            ("پاک‌کردن همه قطعات", clear_scene),
+        ]:
+            btn = QtWidgets.QPushButton(label)
+            btn.setMinimumHeight(36)
             btn.clicked.connect(fn)
             layout.addWidget(btn)
         layout.addStretch(1)
@@ -168,6 +263,11 @@ def launch():
     dock.setWidget(Panel(dock))
     mw.addDockWidget(QtCore.Qt.RightDockWidgetArea, dock)
     dock.show()
+    # Keep the 3D view's normal mouse interaction active where supported.
+    view = Gui.activeDocument().activeView() if App.ActiveDocument else None
+    if view is not None and hasattr(view, "setSelectionEnabled"):
+        view.setSelectionEnabled(True)
+    refresh_objects()
     mw.setWindowTitle("فارسی‌کد | طراحی مکانیکی و صنعتی")
     mw.show()
     status("پوسته آزمایشی فارسی‌کد فعال شد. برای بازگشت، FreeCAD را دوباره اجرا کن.")
