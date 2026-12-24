@@ -23,6 +23,17 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertEqual(len(kernel.shapes), 2)
         self.assertFalse(kernel.shapes[-1].IsNull())
 
+
+    def test_exact_shape_tessellation_for_viewport(self):
+        kernel = OpenCascadeKernel()
+        kernel.create_box(10, 20, 30)
+        shape = kernel.shapes[-1]
+        vertices, triangles = kernel.tessellate(shape, 0.5)
+        self.assertGreaterEqual(len(vertices), 8)
+        self.assertGreaterEqual(len(triangles), 12)
+        self.assertTrue(all(0 <= index < len(vertices)
+                            for triangle in triangles for index in triangle))
+
     def test_step_export_from_parametric_document(self):
         doc = Document("STEP export test")
         sketch = doc.add_sketch_rectangle(40, 20)
