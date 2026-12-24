@@ -254,11 +254,12 @@ class OpenCascadeKernel:
                 base = by_id.get(feature.target_id)
                 if base is None:
                     raise ValueError("حجم پایه عملیات در تاریخچه پیدا نشد.")
-                top_z = float(feature.parameters["base_top_z"])
                 if feature.kind == "pocket":
+                    top_z = float(feature.parameters["base_top_z"])
                     by_id[feature.id] = self.cut_profile(
                         base, feature.profile, top_z, feature.parameters["z"])
                 elif feature.kind == "hole":
+                    top_z = float(feature.parameters["base_top_z"])
                     by_id[feature.id] = self.cut_cylinder(
                         base, feature.parameters["x"], top_z, feature.parameters["z"])
                 elif feature.kind == "fillet":
