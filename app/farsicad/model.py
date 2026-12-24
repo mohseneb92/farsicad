@@ -184,6 +184,8 @@ class Document:
             for dependent in self.features:
                 if dependent.source_id == feature_id and dependent.kind in ("extrude", "revolve", "pocket"):
                     dependent.parameters["x"], dependent.parameters["y"] = w, h
+                    if dependent.kind == "revolve":
+                        dependent.parameters["axis_x"] = -w / 2.0
                     dependent.profile = profile
         elif feature.kind == "sketch_circle":
             for dependent in self.features:
