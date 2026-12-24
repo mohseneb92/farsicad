@@ -103,6 +103,8 @@ class Document:
         sketch = self.get_feature(sketch_id)
         if sketch.kind != "sketch_rectangle":
             raise ValueError("برای Revolve باید یک اسکچ مستطیلی انتخاب شود.")
+        if sketch.parameters.get("plane", "XY") != "XY":
+            raise ValueError("Revolve فعلاً فقط از اسکچ روی صفحه XY پشتیبانی می‌کند.")
         self._checkpoint()
         w, h = float(sketch.parameters["x"]), float(sketch.parameters["y"])
         cx, cy = sketch.parameters.get("center_x", 0.0), sketch.parameters.get("center_y", 0.0)
@@ -183,6 +185,8 @@ class Document:
         sketch = self.get_feature(sketch_id)
         if sketch.kind != "sketch_rectangle":
             raise ValueError("برای Pocket باید یک اسکچ مستطیلی انتخاب شود.")
+        if sketch.parameters.get("plane", "XY") != "XY":
+            raise ValueError("Pocket فعلاً فقط از اسکچ روی صفحه XY پشتیبانی می‌کند.")
         if depth <= 0:
             raise ValueError("عمق Pocket باید بزرگ‌تر از صفر باشد.")
         target = self._latest_solid()
@@ -203,6 +207,8 @@ class Document:
         sketch = self.get_feature(sketch_id)
         if sketch.kind != "sketch_circle":
             raise ValueError("برای Hole باید یک اسکچ دایره‌ای انتخاب شود.")
+        if sketch.parameters.get("plane", "XY") != "XY":
+            raise ValueError("Hole فعلاً فقط از اسکچ روی صفحه XY پشتیبانی می‌کند.")
         if depth <= 0:
             raise ValueError("عمق سوراخ باید بزرگ‌تر از صفر باشد.")
         target = self._latest_solid()
