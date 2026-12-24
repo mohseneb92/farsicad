@@ -70,6 +70,37 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(min(point[2] for point in vertices), 0.0)
         self.assertEqual(max(point[2] for point in vertices), 10.0)
 
+
+    def test_editing_pocket_preserves_internal_top_face_metadata(self):
+        doc = Document()
+        base_sketch = doc.add_sketch_rectangle(40, 30)
+        pad = doc.add_extrude(base_sketch.id, 20)
+        cut_sketch = doc.add_sketch_rectangle(10, 8)
+        pocket = doc.add_pocket(cut_sketch.id, 6)
+        doc.update_feature(pocket.id, {"x": 10, "y": 8, "z": 4})
+        self.assertEqual(pocket.parameters["base_top_z"], 20.0)
+        self.assertEqual(pocket.parameters["z"], 4.0)
+
+    def test_editing_base_updates_dependent_cut_reference(self):
+        doc = Document()
+        base_sketch = doc.add_sketch_rectangle(40, 30)
+        pad = doc.add_extrude(base_sketch.id, 20)
+        cut_sketch = doc.add_sketch_rectangle(10, 8)
+        pocket = doc.add_pocket(cut_sketch.id, 6)
+        doc.update_feature(pad.id, {"x": 40, "y": 30, "z": 25})
+        self.assertEqual(pocket.parameters["base_top_z"], 25.0)
+
+    def test_editing_profile_updates_dependent_pocket(self):
+        doc = Document()
+        base_sketch = doc.add_sketch_rectangle(40, 30)
+        doc.add_extrude(base_sketch.id, 20)
+        cut_sketch = doc.add_sketch_rectangle(10, 8)
+        pocket = doc.add_pocket(cut_sketch.id, 6)
+        doc.update_feature(cut_sketch.id, {"x": 12, "y": 9, "z": 0})
+        self.assertEqual(pocket.parameters["x"], 12.0)
+        self.assertEqual(pocket.parameters["y"], 9.0)
+        self.assertEqual(pocket.profile[1], (6.0, -4.5))
+
     def test_invalid_dimensions(self):
         with self.assertRaises(ValueError): Document().add_box(0,2,3)
     def test_sketch_pad_and_dependency(self):
