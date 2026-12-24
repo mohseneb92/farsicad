@@ -308,7 +308,7 @@ class OpenCascadeKernel:
         consumed = {f.target_id for f in document.features
                     if f.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror") and f.visible}
         return [by_id[f.id] for f in document.features
-                if f.kind in ("box", "extrude", "revolve", "pocket", "hole", "fillet", "chamfer")
+                if f.kind in ("box", "extrude", "revolve", "pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror")
                 and f.visible and f.id in by_id and f.id not in consumed]
 
     def tessellate(self, shape, linear_deflection: float = 0.6):
