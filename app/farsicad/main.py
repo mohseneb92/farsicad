@@ -77,6 +77,13 @@ class MainWindow(QMainWindow):
     def add_box(self):
         try: f=self.doc.add_box(50,50,50); self._refresh_tree(); self.statusBar().showMessage(f"{f.name} ساخته شد",4000)
         except Exception as e: QMessageBox.warning(self,"خطا",str(e))
+    def add_rectangle_sketch(self):
+        try:
+            feature = self.doc.add_sketch_rectangle(40.0, 30.0)
+            self._refresh_tree()
+            self.statusBar().showMessage(f"{feature.name} ساخته شد", 4000)
+        except Exception as e:
+            QMessageBox.warning(self, "خطا", str(e))
     def add_circle_sketch(self):
         try: f=self.doc.add_sketch_circle(5.0); self._refresh_tree(); self.statusBar().showMessage(f"{f.name} ساخته شد",4000)
         except Exception as e: QMessageBox.warning(self,"خطا",str(e))
