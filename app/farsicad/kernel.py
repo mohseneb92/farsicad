@@ -46,19 +46,23 @@ class OpenCascadeKernel:
         from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
         from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
         from OCP.BRepCheck import BRepCheck_Analyzer
-        from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakePrism
+        from OCP.BRepPrimAPI import (BRepPrimAPI_MakeBox, BRepPrimAPI_MakePrism,
+                                     BRepPrimAPI_MakeCylinder)
         from OCP.IFSelect import IFSelect_RetDone
         from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
-        from OCP.gp import gp_Pnt, gp_Vec
+        from OCP.gp import gp_Pnt, gp_Vec, gp_Ax2, gp_Dir
 
         self._MakeFace = BRepBuilderAPI_MakeFace
         self._MakePolygon = BRepBuilderAPI_MakePolygon
         self._Analyzer = BRepCheck_Analyzer
         self._MakeBox = BRepPrimAPI_MakeBox
         self._MakePrism = BRepPrimAPI_MakePrism
+        self._MakeCylinder = BRepPrimAPI_MakeCylinder
         self._Cut = BRepAlgoAPI_Cut
         self._Point = gp_Pnt
         self._Vector = gp_Vec
+        self._Axis = gp_Ax2
+        self._Direction = gp_Dir
         self._StepWriter = STEPControl_Writer
         self._StepAsIs = STEPControl_AsIs
         self._StepDone = IFSelect_RetDone
@@ -69,7 +73,8 @@ class OpenCascadeKernel:
     def capabilities(self) -> KernelCapabilities:
         return KernelCapabilities(
             "Open CASCADE Technology (OCP)", True, True,
-            ("exact_box_brep", "exact_polygon_extrusion_brep", "boolean_pocket", "step_export", "shape_validation"),
+            ("exact_box_brep", "exact_polygon_extrusion_brep",
+             "boolean_pocket", "boolean_hole", "step_export", "shape_validation"),
         )
 
     def clear_cache(self):
@@ -128,6 +133,21 @@ class OpenCascadeKernel:
             raise ValueError("عملیات Boolean برش ناموفق بود.")
         return self._accept_shape(cut.Shape())
 
+    def cut_cylinder(self, base_shape, radius: float, top_z: float, depth: float):
+        """Cut a centered cylindrical hole downward from a solid's top face."""
+        if radius <= 0 or depth <= 0:
+            raise ValueError("شعاع یا عمق سوراخ معتبر نیست.")
+        bottom = self._Point(0.0, 0.0, float(top_z) - float(depth))
+        axis = self._Axis(bottom, self._Direction(0.0, 0.0, 1.0))
+        tool = self._MakeCylinder(axis, float(radius), float(depth))
+        if not tool.IsDone():
+            raise ValueError("ساخت ابزار استوانه‌ای Hole ناموفق بود.")
+        cut = self._Cut(base_shape, tool.Shape())
+        cut.Build()
+        if not cut.IsDone():
+            raise ValueError("عملیات سوراخ‌کاری Boolean ناموفق بود.")
+        return self._accept_shape(cut.Shape())
+
     def rebuild_document(self, document):
         """Rebuild exact shapes from native parametric features."""
         self.clear_cache()
@@ -141,16 +161,22 @@ class OpenCascadeKernel:
             elif feature.kind == "extrude":
                 self.extrude_profile(feature.profile, feature.parameters["z"])
                 by_id[feature.id] = self.shapes[-1]
-            elif feature.kind == "pocket":
+            elif feature.kind in ("pocket", "hole"):
                 base = by_id.get(feature.target_id)
                 if base is None:
-                    raise ValueError("حجم پایه Pocket در تاریخچه پیدا نشد.")
-                top_z = float(feature.parameters.get("base_top_z", feature.parameters["z"] / 2))
-                by_id[feature.id] = self.cut_profile(base, feature.profile, top_z, feature.parameters["z"])
-        consumed = {f.target_id for f in document.features if f.kind == "pocket" and f.visible}
+                    raise ValueError("حجم پایه عملیات در تاریخچه پیدا نشد.")
+                top_z = float(feature.parameters["base_top_z"])
+                if feature.kind == "pocket":
+                    by_id[feature.id] = self.cut_profile(
+                        base, feature.profile, top_z, feature.parameters["z"])
+                else:
+                    by_id[feature.id] = self.cut_cylinder(
+                        base, feature.parameters["x"], top_z, feature.parameters["z"])
+        consumed = {f.target_id for f in document.features
+                    if f.kind in ("pocket", "hole") and f.visible}
         return [by_id[f.id] for f in document.features
-                if f.kind in ("box", "extrude", "pocket") and f.visible
-                and f.id in by_id and f.id not in consumed]
+                if f.kind in ("box", "extrude", "pocket", "hole")
+                and f.visible and f.id in by_id and f.id not in consumed]
 
     def export_step(self, document, path: str | Path):
         shapes = self.rebuild_document(document)
