@@ -157,18 +157,27 @@ class Document:
         elif any(float(v) <= 0 for v in parameters.values()):
             raise ValueError("ابعاد باید بزرگ‌تر از صفر باشند.")
         self._checkpoint()
-        feature.parameters = {k: float(v) for k, v in parameters.items()}
+        # Preserve internal metadata (target_id, base_top_z) and update only
+        # editable dimensions already owned by this feature.
+        editable = {k: float(v) for k, v in parameters.items()
+                    if k in feature.parameters and k != "base_top_z"}
+        feature.parameters.update(editable)
         if feature.kind == "sketch_rectangle":
             w, h = feature.parameters["x"], feature.parameters["y"]
             profile = [(-w/2, -h/2), (w/2, -h/2), (w/2, h/2), (-w/2, h/2)]
             for dependent in self.features:
-                if dependent.kind == "extrude" and dependent.source_id == feature_id:
+                if dependent.source_id == feature_id and dependent.kind in ("extrude", "pocket"):
                     dependent.parameters["x"], dependent.parameters["y"] = w, h
                     dependent.profile = profile
         elif feature.kind == "sketch_circle":
             for dependent in self.features:
                 if dependent.kind == "hole" and dependent.source_id == feature_id:
                     dependent.parameters["x"] = feature.parameters["x"]
+        elif feature.kind in ("box", "extrude"):
+            new_top = self._top_z(feature)
+            for dependent in self.features:
+                if dependent.target_id == feature_id and dependent.kind in ("pocket", "hole"):
+                    dependent.parameters["base_top_z"] = new_top
 
     def get_feature(self, feature_id: str) -> Feature:
         for feature in self.features:
