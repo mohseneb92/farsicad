@@ -76,7 +76,7 @@ class MainWindow(QMainWindow):
             for k,v in f.parameters.items():
                 if k in self.spin: self.spin[k].setValue(v)
             if f.kind == "sketch_rectangle": self.spin["z"].setValue(10.0)
-            elif f.kind == "sketch_circle": self.spin["x"].setValue(f.parameters["x"]); self.spin["y"].setValue(0.0); self.spin["z"].setValue(10.0)
+            elif f.kind == "sketch_circle": self.spin["x"].setValue(f.parameters["x"]); self.spin["y"].setValue(0.0); self.spin["z"].setValue(10.0); self.spin["center_x"].setValue(f.parameters.get("center_x",0.0)); self.spin["center_y"].setValue(f.parameters.get("center_y",0.0))
     def add_box(self):
         try: f=self.doc.add_box(50,50,50); self._refresh_tree(); self.statusBar().showMessage(f"{f.name} ساخته شد",4000)
         except Exception as e: QMessageBox.warning(self,"خطا",str(e))
@@ -92,7 +92,12 @@ class MainWindow(QMainWindow):
         except Exception as e:
             QMessageBox.warning(self, "خطا", str(e))
     def add_circle_sketch(self):
-        try: f=self.doc.add_sketch_circle(5.0); self._refresh_tree(); self.statusBar().showMessage(f"{f.name} ساخته شد",4000)
+        try:
+            center_x, ok = QInputDialog.getDouble(self, "اسکچ دایره", "مرکز در راستای X (میلی‌متر):", 0.0, -100000.0, 100000.0, 2)
+            if not ok: return
+            center_y, ok = QInputDialog.getDouble(self, "اسکچ دایره", "مرکز در راستای Y (میلی‌متر):", 0.0, -100000.0, 100000.0, 2)
+            if not ok: return
+            f=self.doc.add_sketch_circle(5.0, center_x, center_y); self._refresh_tree(); self.statusBar().showMessage(f"{f.name} ساخته شد",4000)
         except Exception as e: QMessageBox.warning(self,"خطا",str(e))
     def add_extrude(self):
         if not self.selected_id:

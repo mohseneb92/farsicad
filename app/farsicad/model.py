@@ -67,14 +67,14 @@ class Document:
         self.features.append(feature)
         return feature
 
-    def add_sketch_circle(self, radius: float) -> Feature:
+    def add_sketch_circle(self, radius: float, center_x: float = 0.0, center_y: float = 0.0) -> Feature:
         if radius <= 0:
             raise ValueError("شعاع دایره باید بزرگ‌تر از صفر باشد.")
         self._checkpoint()
         number = sum(f.kind.startswith("sketch") for f in self.features) + 1
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "sketch_circle",
                           f"اسکچ دایره {number}",
-                          {"x": float(radius), "y": 0.0, "z": 0.0})
+                          {"x": float(radius), "y": 0.0, "z": 0.0, "center_x": float(center_x), "center_y": float(center_y)})
         self.features.append(feature)
         return feature
 
@@ -209,6 +209,8 @@ class Document:
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "hole",
                           f"Hole({sketch.name})",
                           {"x": radius, "z": float(depth),
+                           "center_x": sketch.parameters.get("center_x", 0.0),
+                           "center_y": sketch.parameters.get("center_y", 0.0),
                            "base_top_z": self._top_z(target)},
                           True, sketch_id, None, target.id)
         self.features.append(feature)
@@ -216,7 +218,7 @@ class Document:
 
     def update_feature(self, feature_id: str, parameters: dict[str, float]) -> None:
         feature = self.get_feature(feature_id)
-        if any(float(v) < 0 for v in parameters.values()):
+        if any(float(v) < 0 for k, v in parameters.items() if k not in ("center_x", "center_y")):
             raise ValueError("مقادیر نمی‌توانند منفی باشند.")
         if feature.kind == "sketch_rectangle":
             if parameters.get("x", feature.parameters["x"]) <= 0 or parameters.get("y", feature.parameters["y"]) <= 0:
@@ -248,6 +250,8 @@ class Document:
             for dependent in self.features:
                 if dependent.kind == "hole" and dependent.source_id == feature_id:
                     dependent.parameters["x"] = feature.parameters["x"]
+                    dependent.parameters["center_x"] = feature.parameters.get("center_x", 0.0)
+                    dependent.parameters["center_y"] = feature.parameters.get("center_y", 0.0)
         elif feature.kind in ("box", "extrude"):
             new_top = self._top_z(feature)
             for dependent in self.features:

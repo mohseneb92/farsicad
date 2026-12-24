@@ -40,11 +40,13 @@ class DocumentTests(unittest.TestCase):
         doc = Document()
         base_sketch = doc.add_sketch_rectangle(40, 30)
         pad = doc.add_extrude(base_sketch.id, 20)
-        circle = doc.add_sketch_circle(3.5)
+        circle = doc.add_sketch_circle(3.5, 12.0, -7.0)
         hole = doc.add_hole(circle.id, 12)
         self.assertEqual(hole.kind, "hole")
         self.assertEqual(hole.target_id, pad.id)
         self.assertEqual(hole.parameters["x"], 3.5)
+        self.assertEqual(hole.parameters["center_x"], 12.0)
+        self.assertEqual(hole.parameters["center_y"], -7.0)
         self.assertEqual(hole.parameters["base_top_z"], 20.0)
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "hole.fcd"
@@ -197,3 +199,15 @@ class DocumentTests(unittest.TestCase):
 
 def square(w,h): return [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
 if __name__=="__main__": unittest.main()
+
+    def test_circle_position_updates_hole_and_allows_negative_coordinates(self):
+        doc = Document()
+        base = doc.add_sketch_rectangle(60, 40)
+        doc.add_extrude(base.id, 15)
+        circle = doc.add_sketch_circle(3, -12, 8)
+        hole = doc.add_hole(circle.id, 10)
+        self.assertEqual((hole.parameters["center_x"], hole.parameters["center_y"]), (-12.0, 8.0))
+        doc.update_feature(circle.id, {"center_x": -20, "center_y": -5})
+        self.assertEqual((hole.parameters["center_x"], hole.parameters["center_y"]), (-20.0, -5.0))
+        self.assertTrue(doc.undo())
+        self.assertEqual(hole.parameters["center_x"], -12.0)

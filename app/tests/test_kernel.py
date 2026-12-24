@@ -82,7 +82,7 @@ class KernelAdapterTests(unittest.TestCase):
         doc = Document("Hole boolean test")
         base_sketch = doc.add_sketch_rectangle(40, 30)
         pad = doc.add_extrude(base_sketch.id, 20)
-        circle = doc.add_sketch_circle(4)
+        circle = doc.add_sketch_circle(4, 8, -5)
         doc.add_hole(circle.id, 12)
         kernel = OpenCascadeKernel()
         final_shapes = kernel.rebuild_document(doc)
@@ -187,3 +187,18 @@ class KernelAdapterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_positioned_hole_cuts_at_sketch_center(self):
+        doc = Document("Positioned hole test")
+        base = doc.add_sketch_rectangle(60, 40)
+        doc.add_extrude(base.id, 15)
+        circle = doc.add_sketch_circle(4, 12, -6)
+        doc.add_hole(circle.id, 10)
+        kernel = OpenCascadeKernel()
+        shapes = kernel.rebuild_document(doc)
+        self.assertEqual(len(shapes), 1)
+        self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
+        vertices, triangles = kernel.tessellate(shapes[0])
+        self.assertGreater(len(triangles), 20)
+        self.assertAlmostEqual(min(p[0] for p in vertices), -30.0, delta=0.1)
+        self.assertAlmostEqual(max(p[0] for p in vertices), 30.0, delta=0.1)

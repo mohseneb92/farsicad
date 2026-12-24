@@ -179,8 +179,8 @@ class OpenCascadeKernel:
             raise ValueError("عملیات Boolean برش ناموفق بود.")
         return self._accept_shape(cut.Shape())
 
-    def cut_cylinder(self, base_shape, radius: float, top_z: float, depth: float):
-        """Cut a centered cylindrical hole downward from a solid's top face."""
+    def cut_cylinder(self, base_shape, radius: float, top_z: float, depth: float, center_x: float = 0.0, center_y: float = 0.0):
+        """Cut a positioned cylindrical hole downward from a solid's top face."""
         if radius <= 0 or depth <= 0:
             raise ValueError("شعاع یا عمق سوراخ معتبر نیست.")
         # Build at the origin and translate to the required bottom elevation.
@@ -189,7 +189,7 @@ class OpenCascadeKernel:
         if cylinder_shape.IsNull():
             raise ValueError("ساخت ابزار استوانه‌ای Hole ناموفق بود.")
         transform = self._Transform3D()
-        transform.SetTranslation(self._Vector(0.0, 0.0, float(top_z) - float(depth)))
+        transform.SetTranslation(self._Vector(float(center_x), float(center_y), float(top_z) - float(depth)))
         placed_tool = self._Transform(cylinder_shape, transform, True)
         if not placed_tool.IsDone() or placed_tool.Shape().IsNull():
             raise ValueError("قراردهی ابزار استوانه‌ای Hole ناموفق بود.")
@@ -295,7 +295,9 @@ class OpenCascadeKernel:
                 elif feature.kind == "hole":
                     top_z = float(feature.parameters["base_top_z"])
                     by_id[feature.id] = self.cut_cylinder(
-                        base, feature.parameters["x"], top_z, feature.parameters["z"])
+                        base, feature.parameters["x"], top_z, feature.parameters["z"],
+                        feature.parameters.get("center_x", 0.0),
+                        feature.parameters.get("center_y", 0.0))
                 elif feature.kind == "fillet":
                     by_id[feature.id] = self.fillet_edges(base, feature.parameters["radius"])
                 elif feature.kind == "chamfer":
