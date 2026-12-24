@@ -197,9 +197,6 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(pad.parameters["x"],60); self.assertEqual(pad.profile,square(60,30))
         doc.undo(); self.assertEqual(doc.get_feature(pad.id).parameters["x"],40)
 
-def square(w,h): return [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
-if __name__=="__main__": unittest.main()
-
     def test_circle_position_updates_hole_and_allows_negative_coordinates(self):
         doc = Document()
         base = doc.add_sketch_rectangle(60, 40)
@@ -211,3 +208,6 @@ if __name__=="__main__": unittest.main()
         self.assertEqual((hole.parameters["center_x"], hole.parameters["center_y"]), (-20.0, -5.0))
         self.assertTrue(doc.undo())
         self.assertEqual(hole.parameters["center_x"], -12.0)
+
+def square(w,h): return [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
+if __name__=="__main__": unittest.main()
