@@ -4,7 +4,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QFont
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,
     QDockWidget,QTreeWidget,QTreeWidgetItem,QTabWidget,QToolBar,QPushButton,QDoubleSpinBox,
-    QFormLayout,QGroupBox,QFileDialog,QMessageBox,QStatusBar,QSplitter)
+    QFormLayout,QGroupBox,QFileDialog,QMessageBox,QStatusBar,QSplitter,QInputDialog)
 from .model import Document
 from .viewport import Viewport
 
@@ -42,7 +42,7 @@ class MainWindow(QMainWindow):
     def _build_command_manager(self):
         tabs=QTabWidget(); tabs.setMaximumHeight(112)
         home=QWidget(); row=QHBoxLayout(home); row.setAlignment(Qt.AlignmentFlag.AlignRight)
-        for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("Hole",self.add_hole),("Revolve",self.add_revolve),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
+        for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("Hole",self.add_hole),("Revolve",self.add_revolve),("Fillet",self.add_fillet),("Chamfer",self.add_chamfer),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
             b=QPushButton(label); b.clicked.connect(fn); row.addWidget(b)
         tabs.addTab(home,"مدل‌سازی")
         sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("پروفایل‌های دوبعدی پارامتریک")); tabs.addTab(sketch,"اسکچ")
@@ -111,6 +111,30 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"{feature.name} ایجاد شد | دوران ۳۶۰ درجه", 4000)
         except Exception as e:
             QMessageBox.warning(self, "خطای Revolve", str(e))
+
+    def add_fillet(self):
+        value, accepted = QInputDialog.getDouble(
+            self, "Fillet", "شعاع گردی لبه‌ها (میلی‌متر):", 2.0, 0.01, 10000.0, 2)
+        if not accepted:
+            return
+        try:
+            feature = self.doc.add_fillet(value)
+            self._refresh_tree()
+            self.statusBar().showMessage(f"{feature.name} به تاریخچه اضافه شد", 4000)
+        except Exception as e:
+            QMessageBox.warning(self, "خطای Fillet", str(e))
+
+    def add_chamfer(self):
+        value, accepted = QInputDialog.getDouble(
+            self, "Chamfer", "فاصله پخ (میلی‌متر):", 1.0, 0.01, 10000.0, 2)
+        if not accepted:
+            return
+        try:
+            feature = self.doc.add_chamfer(value)
+            self._refresh_tree()
+            self.statusBar().showMessage(f"{feature.name} به تاریخچه اضافه شد", 4000)
+        except Exception as e:
+            QMessageBox.warning(self, "خطای Chamfer", str(e))
 
     def add_pocket(self):
         if not self.selected_id:
