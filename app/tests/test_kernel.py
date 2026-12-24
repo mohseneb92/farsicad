@@ -142,7 +142,21 @@ class KernelAdapterTests(unittest.TestCase):
         shapes = kernel.rebuild_document(doc)
         self.assertEqual(len(shapes), 1)
         self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
-        self.assertGreater(len(kernel.tessellate(shapes[0])[1]), 20)
+        # The default centered sketch is symmetric about YZ, so mirroring it
+        # correctly produces the same solid rather than extra triangles.
+        self.assertGreaterEqual(len(kernel.tessellate(shapes[0])[1]), 12)
+
+    def test_mirror_yz_duplicates_an_offset_solid(self):
+        from OCP.gp import gp_Trsf, gp_Vec
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+        kernel = OpenCascadeKernel()
+        base = kernel._MakeBox(10.0, 8.0, 6.0).Shape()
+        move = gp_Trsf()
+        move.SetTranslation(gp_Vec(20.0, 0.0, 0.0))
+        offset = BRepBuilderAPI_Transform(base, move, True).Shape()
+        mirrored = kernel.mirror_yz(offset)
+        self.assertTrue(kernel._Analyzer(mirrored).IsValid())
+        self.assertGreater(len(kernel.tessellate(mirrored)[1]), 20)
 
     def test_preview_backend_rejects_step_export(self):
         with self.assertRaises(RuntimeError):
