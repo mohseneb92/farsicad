@@ -35,6 +35,41 @@ class DocumentTests(unittest.TestCase):
             loaded = Document.load(path)
             self.assertEqual(loaded.features[-1].target_id, pad.id)
 
+
+    def test_circle_hole_history_and_persistence(self):
+        doc = Document()
+        base_sketch = doc.add_sketch_rectangle(40, 30)
+        pad = doc.add_extrude(base_sketch.id, 20)
+        circle = doc.add_sketch_circle(3.5)
+        hole = doc.add_hole(circle.id, 12)
+        self.assertEqual(hole.kind, "hole")
+        self.assertEqual(hole.target_id, pad.id)
+        self.assertEqual(hole.parameters["x"], 3.5)
+        self.assertEqual(hole.parameters["base_top_z"], 20.0)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "hole.fcd"
+            doc.save(path)
+            loaded = Document.load(path)
+            self.assertEqual(loaded.features[-2].kind, "sketch_circle")
+            self.assertEqual(loaded.features[-1].target_id, pad.id)
+            self.assertEqual(loaded.features[-1].parameters["x"], 3.5)
+
+    def test_box_and_pad_top_face_references(self):
+        doc = Document()
+        box = doc.add_box(20, 20, 10)
+        self.assertEqual(doc._top_z(box), 5.0)
+        sketch = doc.add_sketch_rectangle(20, 20)
+        pad = doc.add_extrude(sketch.id, 25)
+        self.assertEqual(doc._top_z(pad), 25.0)
+        circle = doc.add_sketch_circle(2)
+        hole = doc.add_hole(circle.id, 5)
+        self.assertEqual(hole.parameters["base_top_z"], 25.0)
+
+    def test_extrude_mesh_grows_from_sketch_plane(self):
+        vertices, _ = extrude_mesh(square(4, 6), 10)
+        self.assertEqual(min(point[2] for point in vertices), 0.0)
+        self.assertEqual(max(point[2] for point in vertices), 10.0)
+
     def test_invalid_dimensions(self):
         with self.assertRaises(ValueError): Document().add_box(0,2,3)
     def test_sketch_pad_and_dependency(self):
