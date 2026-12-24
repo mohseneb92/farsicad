@@ -45,6 +45,12 @@ class OpenCascadeKernel:
     def __init__(self):
         from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_Transform)
         from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+        from OCP.BRepMesh import BRepMesh_IncrementalMesh
+        from OCP.BRep import BRep_Tool
+        from OCP.TopExp import TopExp_Explorer
+        from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
+        from OCP.TopoDS import TopoDS
+        from OCP.TopLoc import TopLoc_Location
         from OCP.BRepCheck import BRepCheck_Analyzer
         from OCP.BRepPrimAPI import (BRepPrimAPI_MakeBox, BRepPrimAPI_MakePrism,
                                      BRepPrimAPI_MakeCylinder)
@@ -59,6 +65,13 @@ class OpenCascadeKernel:
         self._MakePrism = BRepPrimAPI_MakePrism
         self._MakeCylinder = BRepPrimAPI_MakeCylinder
         self._Cut = BRepAlgoAPI_Cut
+        self._Mesh = BRepMesh_IncrementalMesh
+        self._Explorer = TopExp_Explorer
+        self._TopAbsFace = TopAbs_FACE
+        self._TopAbsReversed = TopAbs_REVERSED
+        self._TopoDS = TopoDS
+        self._Triangulation = BRep_Tool.Triangulation_s
+        self._Location = TopLoc_Location
         self._Point = gp_Pnt
         self._Vector = gp_Vec
         self._Transform = BRepBuilderAPI_Transform
@@ -182,6 +195,37 @@ class OpenCascadeKernel:
         return [by_id[f.id] for f in document.features
                 if f.kind in ("box", "extrude", "pocket", "hole")
                 and f.visible and f.id in by_id and f.id not in consumed]
+
+    def tessellate(self, shape, linear_deflection: float = 0.6):
+        """Convert an exact B-Rep into a lightweight triangle mesh for the viewport."""
+        if shape.IsNull():
+            return [], []
+        self._Mesh(shape, float(linear_deflection), False, 0.5, True)
+        vertices = []
+        triangles = []
+        explorer = self._Explorer(shape, self._TopAbsFace)
+        while explorer.More():
+            face = self._TopoDS.Face_s(explorer.Current())
+            location = self._Location()
+            triangulation = self._Triangulation(face, location)
+            if triangulation is not None:
+                offset = len(vertices)
+                transform = location.Transformation()
+                for index in range(1, triangulation.NbNodes() + 1):
+                    point = triangulation.Node(index)
+                    point.Transform(transform)
+                    vertices.append((point.X(), point.Y(), point.Z()))
+                reversed_face = face.Orientation() == self._TopAbsReversed
+                for index in range(1, triangulation.NbTriangles() + 1):
+                    a, b, c = triangulation.Triangle(index).Get()
+                    if reversed_face:
+                        triangles.append((offset + a - 1, offset + c - 1, offset + b - 1))
+                    else:
+                        triangles.append((offset + a - 1, offset + b - 1, offset + c - 1))
+            explorer.Next()
+        if not vertices or not triangles:
+            raise ValueError("تبدیل حجم دقیق به مش نمایشی ناموفق بود.")
+        return vertices, triangles
 
     def export_step(self, document, path: str | Path):
         shapes = self.rebuild_document(document)
