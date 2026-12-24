@@ -186,7 +186,9 @@ class Document:
         target = self._latest_solid()
         self._checkpoint()
         w, h = sketch.parameters["x"], sketch.parameters["y"]
-        profile = [(-w/2, -h/2), (w/2, -h/2), (w/2, h/2), (-w/2, h/2)]
+        cx, cy = sketch.parameters.get("center_x", 0.0), sketch.parameters.get("center_y", 0.0)
+        profile = [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
+                   (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "pocket",
                           f"Pocket({sketch.name})",
                           {"x": w, "y": h, "z": float(depth),
