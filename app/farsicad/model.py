@@ -221,6 +221,24 @@ class Document:
                 if dependent.target_id == feature_id and dependent.kind in ("pocket", "hole"):
                     dependent.parameters["base_top_z"] = new_top
 
+    def delete_feature(self, feature_id: str) -> list[str]:
+        """Delete a feature and every downstream feature that depends on it."""
+        self.get_feature(feature_id)
+        removed = {feature_id}
+        changed = True
+        while changed:
+            changed = False
+            for feature in self.features:
+                if feature.id not in removed and (
+                    feature.source_id in removed or feature.target_id in removed
+                ):
+                    removed.add(feature.id)
+                    changed = True
+        removed_in_order = [feature.id for feature in self.features if feature.id in removed]
+        self._checkpoint()
+        self.features = [feature for feature in self.features if feature.id not in removed]
+        return removed_in_order
+
     def get_feature(self, feature_id: str) -> Feature:
         for feature in self.features:
             if feature.id == feature_id:
