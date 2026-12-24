@@ -109,9 +109,33 @@ class Document:
         self.features.append(feature)
         return feature
 
+    def add_fillet(self, radius: float) -> Feature:
+        if radius <= 0:
+            raise ValueError("شعاع فیلت باید بزرگ‌تر از صفر باشد.")
+        target = self._latest_solid()
+        self._checkpoint()
+        feature = Feature(
+            f"feature-{uuid.uuid4().hex[:12]}", "fillet",
+            f"Fillet R{float(radius):g}", {"radius": float(radius)},
+            True, None, None, target.id)
+        self.features.append(feature)
+        return feature
+
+    def add_chamfer(self, distance: float) -> Feature:
+        if distance <= 0:
+            raise ValueError("فاصله پخ باید بزرگ‌تر از صفر باشد.")
+        target = self._latest_solid()
+        self._checkpoint()
+        feature = Feature(
+            f"feature-{uuid.uuid4().hex[:12]}", "chamfer",
+            f"Chamfer {float(distance):g}", {"distance": float(distance)},
+            True, None, None, target.id)
+        self.features.append(feature)
+        return feature
+
     def _latest_solid(self) -> Feature:
         target = next((f for f in reversed(self.features)
-                       if f.kind in ("box", "extrude", "revolve", "pocket", "hole")), None)
+                       if f.kind in ("box", "extrude", "revolve", "pocket", "hole", "fillet", "chamfer")), None)
         if target is None:
             raise ValueError("ابتدا یک حجم سه‌بعدی بسازید.")
         return target
