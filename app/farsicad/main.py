@@ -70,7 +70,8 @@ class MainWindow(QMainWindow):
         self.selected_id=items[0].data(0,Qt.ItemDataRole.UserRole)
         if self.selected_id:
             f=self.doc.get_feature(self.selected_id); self.property_title.setText(f.name)
-            for k,v in f.parameters.items(): self.spin[k].setValue(v)
+            for k,v in f.parameters.items():
+                if k in self.spin: self.spin[k].setValue(v)
             if f.kind == "sketch_rectangle": self.spin["z"].setValue(10.0)
             elif f.kind == "sketch_circle": self.spin["x"].setValue(f.parameters["x"]); self.spin["y"].setValue(0.0); self.spin["z"].setValue(10.0)
     def add_box(self):
