@@ -42,7 +42,7 @@ class MainWindow(QMainWindow):
     def _build_command_manager(self):
         tabs=QTabWidget(); tabs.setMaximumHeight(112)
         home=QWidget(); row=QHBoxLayout(home); row.setAlignment(Qt.AlignmentFlag.AlignRight)
-        for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("Hole",self.add_hole),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
+        for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("Hole",self.add_hole),("Revolve",self.add_revolve),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
             b=QPushButton(label); b.clicked.connect(fn); row.addWidget(b)
         tabs.addTab(home,"مدل‌سازی")
         sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("پروفایل‌های دوبعدی پارامتریک")); tabs.addTab(sketch,"اسکچ")
@@ -100,6 +100,18 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"{feature.name} ایجاد شد", 4000)
         except Exception as e:
             QMessageBox.warning(self, "خطای Pad", str(e))
+    def add_revolve(self):
+        if not self.selected_id:
+            QMessageBox.information(self, "Revolve", "ابتدا اسکچ مستطیلی را از درخت انتخاب کنید.")
+            return
+        try:
+            sketch = self.doc.get_feature(self.selected_id)
+            feature = self.doc.add_revolve(sketch.id)
+            self._refresh_tree()
+            self.statusBar().showMessage(f"{feature.name} ایجاد شد | دوران ۳۶۰ درجه", 4000)
+        except Exception as e:
+            QMessageBox.warning(self, "خطای Revolve", str(e))
+
     def add_pocket(self):
         if not self.selected_id:
             QMessageBox.information(self,"Pocket","ابتدا اسکچ مستطیلی را از درخت انتخاب کنید."); return
