@@ -84,9 +84,11 @@ class MainWindow(QMainWindow):
         try:
             center_x, ok = QInputDialog.getDouble(self, "اسکچ مستطیل", "مرکز در راستای X (میلی‌متر):", 0.0, -100000.0, 100000.0, 2)
             if not ok: return
-            center_y, ok = QInputDialog.getDouble(self, "اسکچ مستطیل", "مرکز در راستای Y (میلی‌متر):", 0.0, -100000.0, 100000.0, 2)
+            center_y, ok = QInputDialog.getDouble(self, "اسکچ مستطیل", "مرکز در راستای مختصات دوم (میلی‌متر):", 0.0, -100000.0, 100000.0, 2)
             if not ok: return
-            feature = self.doc.add_sketch_rectangle(40.0, 30.0, center_x, center_y)
+            plane, ok = QInputDialog.getItem(self, "صفحه اسکچ", "صفحه مرجع:", ["XY", "XZ", "YZ"], 0, False)
+            if not ok: return
+            feature = self.doc.add_sketch_rectangle(40.0, 30.0, center_x, center_y, plane)
             self._refresh_tree()
             self.statusBar().showMessage(f"{feature.name} ساخته شد", 4000)
         except Exception as e:
