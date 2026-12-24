@@ -327,12 +327,16 @@ def box_mesh(x: float, y: float, z: float):
              (2,6,7,3),(3,7,4,0)]
     return vertices, faces
 
-def extrude_mesh(profile: list[tuple[float, float]], depth: float):
+def extrude_mesh(profile: list[tuple[float, float]], depth: float, plane: str = "XY"):
     """Create a closed polygonal prism mesh growing from Z=0 to Z=depth."""
     if len(profile) < 3 or depth <= 0:
         raise ValueError("پروفایل یا طول اکسترود معتبر نیست.")
     n = len(profile)
-    vertices = [(x,y,0.0) for x,y in profile] + [(x,y,depth) for x,y in profile]
+    if plane not in ("XY", "XZ", "YZ"):
+        raise ValueError("صفحه اکسترود معتبر نیست.")
+    point = {"XY": lambda x,y,d: (x,y,d), "XZ": lambda x,y,d: (x,d,y), "YZ": lambda x,y,d: (d,x,y)}[plane]
+    sign_depth = -depth if plane == "XZ" else depth
+    vertices = [point(x,y,0.0) for x,y in profile] + [point(x,y,sign_depth) for x,y in profile]
     faces = [tuple(reversed(range(n))), tuple(range(n,2*n))]
     faces.extend((i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n))
     return vertices, faces
