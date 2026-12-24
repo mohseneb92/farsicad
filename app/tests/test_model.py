@@ -54,6 +54,19 @@ class DocumentTests(unittest.TestCase):
             self.assertEqual(loaded.features[-1].target_id, pad.id)
             self.assertEqual(loaded.features[-1].parameters["x"], 3.5)
 
+    def test_revolve_feature_is_parametric_and_updates_with_sketch(self):
+        doc = Document()
+        sketch = doc.add_sketch_rectangle(20, 30)
+        revolve = doc.add_revolve(sketch.id)
+        self.assertEqual(revolve.kind, "revolve")
+        self.assertEqual(revolve.parameters["angle"], 360.0)
+        self.assertEqual(revolve.parameters["axis_x"], -10.0)
+        doc.update_feature(sketch.id, {"x": 40, "y": 50, "z": 0})
+        self.assertEqual(revolve.profile[1], (20.0, -25.0))
+        self.assertEqual(revolve.parameters["axis_x"], -20.0)
+        doc.undo()
+        self.assertEqual(doc.get_feature(revolve.id).parameters["axis_x"], -10.0)
+
     def test_box_and_pad_top_face_references(self):
         doc = Document()
         box = doc.add_box(20, 20, 10)
