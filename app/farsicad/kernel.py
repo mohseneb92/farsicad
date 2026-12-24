@@ -205,7 +205,7 @@ class OpenCascadeKernel:
         explorer = self._Explorer(base_shape, self._TopAbsEdge)
         count = 0
         while explorer.More():
-            builder.Add(float(radius), self._TopoDS.Edge_s(explorer.Current()))
+            builder.Add(float(radius), self._TopoDS.Edge(explorer.Current()))
             count += 1
             explorer.Next()
         if count == 0:
@@ -223,7 +223,7 @@ class OpenCascadeKernel:
         explorer = self._Explorer(base_shape, self._TopAbsEdge)
         count = 0
         while explorer.More():
-            builder.Add(float(distance), self._TopoDS.Edge_s(explorer.Current()))
+            builder.Add(float(distance), self._TopoDS.Edge(explorer.Current()))
             count += 1
             explorer.Next()
         if count == 0:
