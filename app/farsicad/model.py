@@ -55,14 +55,15 @@ class Document:
         self.features.append(feature)
         return feature
 
-    def add_sketch_rectangle(self, width: float, height: float) -> Feature:
+    def add_sketch_rectangle(self, width: float, height: float, center_x: float = 0.0, center_y: float = 0.0) -> Feature:
         if width <= 0 or height <= 0:
             raise ValueError("ابعاد اسکچ باید بزرگ‌تر از صفر باشند.")
         self._checkpoint()
         number = sum(f.kind.startswith("sketch") for f in self.features) + 1
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "sketch_rectangle",
                           f"اسکچ مستطیل {number}",
-                          {"x": float(width), "y": float(height), "z": 0.0})
+                          {"x": float(width), "y": float(height), "z": 0.0,
+                           "center_x": float(center_x), "center_y": float(center_y)})
         self.features.append(feature)
         return feature
 
@@ -85,7 +86,9 @@ class Document:
             raise ValueError("طول اکسترود باید بزرگ‌تر از صفر باشد.")
         self._checkpoint()
         w, h = sketch.parameters["x"], sketch.parameters["y"]
-        profile = [(-w/2, -h/2), (w/2, -h/2), (w/2, h/2), (-w/2, h/2)]
+        cx, cy = sketch.parameters.get("center_x", 0.0), sketch.parameters.get("center_y", 0.0)
+        profile = [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
+                   (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "extrude",
                           f"Pad({sketch.name})",
                           {"x": w, "y": h, "z": float(depth)},
@@ -100,11 +103,12 @@ class Document:
             raise ValueError("برای Revolve باید یک اسکچ مستطیلی انتخاب شود.")
         self._checkpoint()
         w, h = float(sketch.parameters["x"]), float(sketch.parameters["y"])
-        profile = [(-w/2, -h/2), (w/2, -h/2),
-                   (w/2, h/2), (-w/2, h/2)]
+        cx, cy = sketch.parameters.get("center_x", 0.0), sketch.parameters.get("center_y", 0.0)
+        profile = [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
+                   (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
         feature = Feature(
             f"feature-{uuid.uuid4().hex[:12]}", "revolve",
-            f"Revolve({sketch.name})", {"angle": 360.0, "axis_x": -w/2},
+            f"Revolve({sketch.name})", {"angle": 360.0, "axis_x": cx-w/2},
             True, sketch_id, profile)
         self.features.append(feature)
         return feature
@@ -228,12 +232,15 @@ class Document:
         feature.parameters.update(editable)
         if feature.kind == "sketch_rectangle":
             w, h = feature.parameters["x"], feature.parameters["y"]
-            profile = [(-w/2, -h/2), (w/2, -h/2), (w/2, h/2), (-w/2, h/2)]
+            cx = feature.parameters.get("center_x", 0.0)
+            cy = feature.parameters.get("center_y", 0.0)
+            profile = [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
+                       (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
             for dependent in self.features:
                 if dependent.source_id == feature_id and dependent.kind in ("extrude", "revolve", "pocket"):
                     dependent.parameters["x"], dependent.parameters["y"] = w, h
                     if dependent.kind == "revolve":
-                        dependent.parameters["axis_x"] = -w / 2.0
+                        dependent.parameters["axis_x"] = cx - w / 2.0
                     dependent.profile = profile
         elif feature.kind == "sketch_circle":
             for dependent in self.features:

@@ -78,6 +78,18 @@ class DocumentTests(unittest.TestCase):
         hole = doc.add_hole(circle.id, 5)
         self.assertEqual(hole.parameters["base_top_z"], 25.0)
 
+    def test_offset_sketch_drives_pad_profile_and_updates_dependents(self):
+        doc = Document()
+        sketch = doc.add_sketch_rectangle(20, 10, 35, -12)
+        pad = doc.add_extrude(sketch.id, 8)
+        self.assertEqual(pad.profile, [(25.0, -17.0), (45.0, -17.0),
+                                       (45.0, -7.0), (25.0, -7.0)])
+        doc.update_feature(sketch.id, {"center_x": 50, "center_y": 15})
+        self.assertEqual(pad.profile, [(40.0, 10.0), (60.0, 10.0),
+                                       (60.0, 20.0), (40.0, 20.0)])
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(pad.id).profile[0], (25.0, -17.0))
+
     def test_extrude_mesh_grows_from_sketch_plane(self):
         vertices, _ = extrude_mesh(square(4, 6), 10)
         self.assertEqual(min(point[2] for point in vertices), 0.0)

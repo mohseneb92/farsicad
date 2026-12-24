@@ -55,7 +55,7 @@ class MainWindow(QMainWindow):
         self.property_title=QLabel("ویژگی انتخاب‌شده"); self.property_title.setStyleSheet("font-weight:bold;color:#f08a45;"); layout.addWidget(self.property_title)
         group=QGroupBox("ابعاد (میلی‌متر)"); form=QFormLayout(group)
         self.spin={}
-        for key,label in [("x","طول X"),("y","عرض Y"),("z","ارتفاع Z")]:
+        for key,label in [("x","طول X"),("y","عرض Y"),("z","ارتفاع Z"),("center_x","موقعیت X"),("center_y","موقعیت Y")]:
             box=QDoubleSpinBox(); box.setRange(0,100000); box.setDecimals(2); box.setValue(50); self.spin[key]=box; form.addRow(label,box)
         layout.addWidget(group); apply=QPushButton("اعمال تغییرات"); apply.clicked.connect(self.apply_properties); layout.addWidget(apply); layout.addStretch(1)
         pdock=QDockWidget("PropertyManager | مشخصات",self); pdock.setWidget(self.property_panel); pdock.setMinimumWidth(220); self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea,pdock)
@@ -79,7 +79,11 @@ class MainWindow(QMainWindow):
         except Exception as e: QMessageBox.warning(self,"خطا",str(e))
     def add_rectangle_sketch(self):
         try:
-            feature = self.doc.add_sketch_rectangle(40.0, 30.0)
+            center_x, ok = QInputDialog.getDouble(self, "اسکچ مستطیل", "مرکز در راستای X (میلی‌متر):", 0.0, -100000.0, 100000.0, 2)
+            if not ok: return
+            center_y, ok = QInputDialog.getDouble(self, "اسکچ مستطیل", "مرکز در راستای Y (میلی‌متر):", 0.0, -100000.0, 100000.0, 2)
+            if not ok: return
+            feature = self.doc.add_sketch_rectangle(40.0, 30.0, center_x, center_y)
             self._refresh_tree()
             self.statusBar().showMessage(f"{feature.name} ساخته شد", 4000)
         except Exception as e:
