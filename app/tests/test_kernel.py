@@ -158,6 +158,23 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertTrue(kernel._Analyzer(mirrored).IsValid())
         self.assertGreater(len(kernel.tessellate(mirrored)[1]), 20)
 
+    def test_offset_sketch_pad_and_pocket_rebuild_exactly(self):
+        doc = Document("Offset sketch geometry")
+        base_sketch = doc.add_sketch_rectangle(20, 10, 30, 15)
+        doc.add_extrude(base_sketch.id, 8)
+        cut_sketch = doc.add_sketch_rectangle(4, 4, 30, 15)
+        doc.add_pocket(cut_sketch.id, 3)
+        kernel = OpenCascadeKernel()
+        shapes = kernel.rebuild_document(doc)
+        self.assertEqual(len(shapes), 1)
+        self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
+        vertices, triangles = kernel.tessellate(shapes[0])
+        self.assertGreater(len(triangles), 12)
+        self.assertAlmostEqual(min(p[0] for p in vertices), 20.0, delta=0.1)
+        self.assertAlmostEqual(max(p[0] for p in vertices), 40.0, delta=0.1)
+        self.assertAlmostEqual(min(p[1] for p in vertices), 10.0, delta=0.1)
+        self.assertAlmostEqual(max(p[1] for p in vertices), 20.0, delta=0.1)
+
     def test_preview_backend_rejects_step_export(self):
         with self.assertRaises(RuntimeError):
             PreviewMeshKernel().export_step(Document(), "unused.step")
