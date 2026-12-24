@@ -207,7 +207,7 @@ class DocumentTests(unittest.TestCase):
         doc.update_feature(circle.id, {"center_x": -20, "center_y": -5})
         self.assertEqual((hole.parameters["center_x"], hole.parameters["center_y"]), (-20.0, -5.0))
         self.assertTrue(doc.undo())
-        self.assertEqual(hole.parameters["center_x"], -12.0)
+        self.assertEqual(doc.get_feature(hole.id).parameters["center_x"], -12.0)
 
 def square(w,h): return [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
 if __name__=="__main__": unittest.main()
