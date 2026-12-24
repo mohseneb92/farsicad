@@ -151,6 +151,30 @@ class DocumentTests(unittest.TestCase):
             doc.delete_feature("missing-feature")
         self.assertEqual([feature.id for feature in doc.features], before)
 
+    def test_linear_pattern_and_mirror_are_parametric_history_features(self):
+        doc = Document()
+        sketch = doc.add_sketch_rectangle(20, 10)
+        pad = doc.add_extrude(sketch.id, 8)
+        pattern = doc.add_linear_pattern(3, 30)
+        self.assertEqual(pattern.kind, "linear_pattern")
+        self.assertEqual(pattern.target_id, pad.id)
+        self.assertEqual(pattern.parameters, {"count": 3.0, "spacing": 30.0})
+        mirror = doc.add_mirror()
+        self.assertEqual(mirror.kind, "mirror")
+        self.assertEqual(mirror.target_id, pattern.id)
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.features[-1].kind, "linear_pattern")
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.features[-1].kind, "mirror")
+
+    def test_pattern_rejects_invalid_parameters(self):
+        doc = Document()
+        doc.add_box(10, 10, 10)
+        with self.assertRaises(ValueError):
+            doc.add_linear_pattern(1, 10)
+        with self.assertRaises(ValueError):
+            doc.add_linear_pattern(3, 0)
+
     def test_invalid_dimensions(self):
         with self.assertRaises(ValueError): Document().add_box(0,2,3)
     def test_sketch_pad_and_dependency(self):
