@@ -53,10 +53,10 @@ class OpenCascadeKernel:
         from OCP.TopLoc import TopLoc_Location
         from OCP.BRepCheck import BRepCheck_Analyzer
         from OCP.BRepPrimAPI import (BRepPrimAPI_MakeBox, BRepPrimAPI_MakePrism,
-                                     BRepPrimAPI_MakeCylinder)
+                                     BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeRevol)
         from OCP.IFSelect import IFSelect_RetDone
         from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
-        from OCP.gp import gp_Pnt, gp_Vec, gp_Trsf
+        from OCP.gp import gp_Pnt, gp_Vec, gp_Trsf, gp_Ax1, gp_Dir
 
         self._MakeFace = BRepBuilderAPI_MakeFace
         self._MakePolygon = BRepBuilderAPI_MakePolygon
@@ -64,6 +64,9 @@ class OpenCascadeKernel:
         self._MakeBox = BRepPrimAPI_MakeBox
         self._MakePrism = BRepPrimAPI_MakePrism
         self._MakeCylinder = BRepPrimAPI_MakeCylinder
+        self._MakeRevol = BRepPrimAPI_MakeRevol
+        self._Axis = gp_Ax1
+        self._Direction = gp_Dir
         self._Cut = BRepAlgoAPI_Cut
         self._Mesh = BRepMesh_IncrementalMesh
         self._Explorer = TopExp_Explorer
@@ -87,7 +90,7 @@ class OpenCascadeKernel:
         return KernelCapabilities(
             "Open CASCADE Technology (OCP)", True, True,
             ("exact_box_brep", "exact_polygon_extrusion_brep",
-             "boolean_pocket", "boolean_hole", "step_export", "shape_validation"),
+             "boolean_pocket", "boolean_hole", "full_revolve", "step_export", "shape_validation"),
         )
 
     def clear_cache(self):
@@ -124,6 +127,30 @@ class OpenCascadeKernel:
                 raise ValueError("عملیات Pad در هسته هندسی ناموفق بود.")
             self._shape_cache[key] = self._accept_shape(prism.Shape())
         return extrude_mesh(profile, depth)
+
+    def revolve_profile(self, profile, axis_x: float, angle_degrees: float = 360.0):
+        """Create an exact solid by revolving a planar closed profile around Y."""
+        from math import pi
+        normalized = tuple((float(x), float(y)) for x, y in profile)
+        if len(normalized) < 3 or not 0 < angle_degrees <= 360:
+            raise ValueError("پروفایل یا زاویه Revolve معتبر نیست.")
+        if abs(float(angle_degrees) - 360.0) > 1e-7:
+            raise ValueError("در این نسخه فقط دوران کامل ۳۶۰ درجه پشتیبانی می‌شود.")
+        if any(x < float(axis_x) - 1e-7 for x, _ in normalized):
+            raise ValueError("پروفایل نباید از محور دوران عبور کند.")
+        polygon = self._MakePolygon()
+        for x, y in normalized:
+            polygon.Add(self._Point(x, y, 0.0))
+        polygon.Close()
+        if not polygon.IsDone():
+            raise ValueError("ساخت پروفایل Revolve ناموفق بود.")
+        face = self._MakeFace(polygon.Wire()).Face()
+        axis = self._Axis(self._Point(float(axis_x), 0.0, 0.0),
+                          self._Direction(0.0, 1.0, 0.0))
+        builder = self._MakeRevol(face, axis, 2.0 * pi, True)
+        if not builder.IsDone():
+            raise ValueError("عملیات Revolve در هسته هندسی ناموفق بود.")
+        return self._accept_shape(builder.Shape())
 
     def cut_profile(self, base_shape, profile, top_z: float, depth: float):
         """Cut a closed XY profile downward from the top face of a solid."""
@@ -179,6 +206,10 @@ class OpenCascadeKernel:
             elif feature.kind == "extrude":
                 self.extrude_profile(feature.profile, feature.parameters["z"])
                 by_id[feature.id] = self.shapes[-1]
+            elif feature.kind == "revolve":
+                by_id[feature.id] = self.revolve_profile(
+                    feature.profile, feature.parameters["axis_x"],
+                    feature.parameters["angle"])
             elif feature.kind in ("pocket", "hole"):
                 base = by_id.get(feature.target_id)
                 if base is None:
@@ -193,7 +224,7 @@ class OpenCascadeKernel:
         consumed = {f.target_id for f in document.features
                     if f.kind in ("pocket", "hole") and f.visible}
         return [by_id[f.id] for f in document.features
-                if f.kind in ("box", "extrude", "pocket", "hole")
+                if f.kind in ("box", "extrude", "revolve", "pocket", "hole")
                 and f.visible and f.id in by_id and f.id not in consumed]
 
     def tessellate(self, shape, linear_deflection: float = 0.6):
