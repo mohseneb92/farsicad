@@ -102,6 +102,26 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertEqual(len(final_shapes), 1)
         self.assertTrue(kernel._Analyzer(final_shapes[0]).IsValid())
 
+    def test_exact_fillet_rebuilds_valid_solid(self):
+        doc = Document("Fillet test")
+        sketch = doc.add_sketch_rectangle(40, 30)
+        doc.add_extrude(sketch.id, 20)
+        doc.add_fillet(2.0)
+        kernel = OpenCascadeKernel()
+        shapes = kernel.rebuild_document(doc)
+        self.assertEqual(len(shapes), 1)
+        self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
+
+    def test_exact_chamfer_rebuilds_valid_solid(self):
+        doc = Document("Chamfer test")
+        sketch = doc.add_sketch_rectangle(40, 30)
+        doc.add_extrude(sketch.id, 20)
+        doc.add_chamfer(1.0)
+        kernel = OpenCascadeKernel()
+        shapes = kernel.rebuild_document(doc)
+        self.assertEqual(len(shapes), 1)
+        self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
+
     def test_preview_backend_rejects_step_export(self):
         with self.assertRaises(RuntimeError):
             PreviewMeshKernel().export_step(Document(), "unused.step")
