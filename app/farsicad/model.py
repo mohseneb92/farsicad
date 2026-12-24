@@ -133,9 +133,33 @@ class Document:
         self.features.append(feature)
         return feature
 
+    def add_linear_pattern(self, count: int, spacing: float) -> Feature:
+        if int(count) < 2 or int(count) > 100:
+            raise ValueError("تعداد نمونه‌ها باید بین ۲ تا ۱۰۰ باشد.")
+        if spacing <= 0:
+            raise ValueError("فاصله الگو باید بزرگ‌تر از صفر باشد.")
+        target = self._latest_solid()
+        self._checkpoint()
+        feature = Feature(
+            f"feature-{uuid.uuid4().hex[:12]}", "linear_pattern",
+            f"Linear Pattern ×{int(count)}",
+            {"count": float(int(count)), "spacing": float(spacing)},
+            True, None, None, target.id)
+        self.features.append(feature)
+        return feature
+
+    def add_mirror(self) -> Feature:
+        target = self._latest_solid()
+        self._checkpoint()
+        feature = Feature(
+            f"feature-{uuid.uuid4().hex[:12]}", "mirror",
+            "Mirror (YZ Plane)", {}, True, None, None, target.id)
+        self.features.append(feature)
+        return feature
+
     def _latest_solid(self) -> Feature:
         target = next((f for f in reversed(self.features)
-                       if f.kind in ("box", "extrude", "revolve", "pocket", "hole", "fillet", "chamfer")), None)
+                       if f.kind in ("box", "extrude", "revolve", "pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror")), None)
         if target is None:
             raise ValueError("ابتدا یک حجم سه‌بعدی بسازید.")
         return target
