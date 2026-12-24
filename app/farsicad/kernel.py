@@ -44,7 +44,7 @@ class OpenCascadeKernel:
     """Build exact OCCT solids and export rebuilt project geometry as STEP."""
     def __init__(self):
         from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_Transform)
-        from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
         from OCP.BRepMesh import BRepMesh_IncrementalMesh
         from OCP.BRep import BRep_Tool
         from OCP.TopExp import TopExp_Explorer
@@ -57,7 +57,7 @@ class OpenCascadeKernel:
                                      BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeRevol)
         from OCP.IFSelect import IFSelect_RetDone
         from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
-        from OCP.gp import gp_Pnt, gp_Vec, gp_Trsf, gp_Ax1, gp_Dir
+        from OCP.gp import gp_Pnt, gp_Vec, gp_Trsf, gp_Ax1, gp_Ax2, gp_Dir
 
         self._MakeFace = BRepBuilderAPI_MakeFace
         self._MakePolygon = BRepBuilderAPI_MakePolygon
@@ -69,6 +69,8 @@ class OpenCascadeKernel:
         self._Axis = gp_Ax1
         self._Direction = gp_Dir
         self._Cut = BRepAlgoAPI_Cut
+        self._Fuse = BRepAlgoAPI_Fuse
+        self._Axis2 = gp_Ax2
         self._Mesh = BRepMesh_IncrementalMesh
         self._Explorer = TopExp_Explorer
         self._TopAbsFace = TopAbs_FACE
@@ -94,7 +96,7 @@ class OpenCascadeKernel:
         return KernelCapabilities(
             "Open CASCADE Technology (OCP)", True, True,
             ("exact_box_brep", "exact_polygon_extrusion_brep",
-             "boolean_pocket", "boolean_hole", "full_revolve", "edge_fillet", "edge_chamfer", "step_export", "shape_validation"),
+             "boolean_pocket", "boolean_hole", "full_revolve", "edge_fillet", "edge_chamfer", "linear_pattern", "mirror", "step_export", "shape_validation"),
         )
 
     def clear_cache(self):
@@ -233,6 +235,38 @@ class OpenCascadeKernel:
             raise ValueError("عملیات Chamfer ناموفق بود؛ فاصله را کاهش دهید.")
         return self._accept_shape(builder.Shape())
 
+    def linear_pattern(self, base_shape, count: int, spacing: float):
+        """Create a fused linear pattern along the global X axis."""
+        if count < 2 or count > 100 or spacing <= 0:
+            raise ValueError("پارامترهای الگوی خطی معتبر نیستند.")
+        result = base_shape
+        for index in range(1, int(count)):
+            transform = self._Transform3D()
+            transform.SetTranslation(self._Vector(float(index) * float(spacing), 0.0, 0.0))
+            copy = self._Transform(base_shape, transform, True)
+            if not copy.IsDone() or copy.Shape().IsNull():
+                raise ValueError("تکثیر هندسه در الگوی خطی ناموفق بود.")
+            fuse = self._Fuse(result, copy.Shape())
+            fuse.Build()
+            if not fuse.IsDone() or fuse.Shape().IsNull():
+                raise ValueError("ادغام نمونه‌های الگوی خطی ناموفق بود.")
+            result = fuse.Shape()
+        return self._accept_shape(result)
+
+    def mirror_yz(self, base_shape):
+        """Mirror a solid across the global YZ plane and fuse both halves."""
+        transform = self._Transform3D()
+        plane = self._Axis2(self._Point(0.0, 0.0, 0.0), self._Direction(1.0, 0.0, 0.0))
+        transform.SetMirror(plane)
+        mirrored = self._Transform(base_shape, transform, True)
+        if not mirrored.IsDone() or mirrored.Shape().IsNull():
+            raise ValueError("تبدیل آینه‌ای هندسه ناموفق بود.")
+        fuse = self._Fuse(base_shape, mirrored.Shape())
+        fuse.Build()
+        if not fuse.IsDone() or fuse.Shape().IsNull():
+            raise ValueError("ادغام هندسه آینه‌ای ناموفق بود.")
+        return self._accept_shape(fuse.Shape())
+
     def rebuild_document(self, document):
         """Rebuild exact shapes from native parametric features."""
         self.clear_cache()
@@ -250,7 +284,7 @@ class OpenCascadeKernel:
                 by_id[feature.id] = self.revolve_profile(
                     feature.profile, feature.parameters["axis_x"],
                     feature.parameters["angle"])
-            elif feature.kind in ("pocket", "hole", "fillet", "chamfer"):
+            elif feature.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror"):
                 base = by_id.get(feature.target_id)
                 if base is None:
                     raise ValueError("حجم پایه عملیات در تاریخچه پیدا نشد.")
@@ -264,10 +298,15 @@ class OpenCascadeKernel:
                         base, feature.parameters["x"], top_z, feature.parameters["z"])
                 elif feature.kind == "fillet":
                     by_id[feature.id] = self.fillet_edges(base, feature.parameters["radius"])
-                else:
+                elif feature.kind == "chamfer":
                     by_id[feature.id] = self.chamfer_edges(base, feature.parameters["distance"])
+                elif feature.kind == "linear_pattern":
+                    by_id[feature.id] = self.linear_pattern(
+                        base, int(feature.parameters["count"]), feature.parameters["spacing"])
+                else:
+                    by_id[feature.id] = self.mirror_yz(base)
         consumed = {f.target_id for f in document.features
-                    if f.kind in ("pocket", "hole", "fillet", "chamfer") and f.visible}
+                    if f.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror") and f.visible}
         return [by_id[f.id] for f in document.features
                 if f.kind in ("box", "extrude", "revolve", "pocket", "hole", "fillet", "chamfer")
                 and f.visible and f.id in by_id and f.id not in consumed]
