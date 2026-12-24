@@ -42,7 +42,7 @@ class MainWindow(QMainWindow):
     def _build_command_manager(self):
         tabs=QTabWidget(); tabs.setMaximumHeight(112)
         home=QWidget(); row=QHBoxLayout(home); row.setAlignment(Qt.AlignmentFlag.AlignRight)
-        for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("Hole",self.add_hole),("Revolve",self.add_revolve),("Fillet",self.add_fillet),("Chamfer",self.add_chamfer),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
+        for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("Hole",self.add_hole),("Revolve",self.add_revolve),("Fillet",self.add_fillet),("Chamfer",self.add_chamfer),("الگوی خطی",self.add_linear_pattern),("قرینه‌سازی",self.add_mirror),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
             b=QPushButton(label); b.clicked.connect(fn); row.addWidget(b)
         tabs.addTab(home,"مدل‌سازی")
         sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("پروفایل‌های دوبعدی پارامتریک")); tabs.addTab(sketch,"اسکچ")
@@ -158,6 +158,26 @@ class MainWindow(QMainWindow):
             self._refresh_tree(); self.statusBar().showMessage(f"{feature.name} ایجاد شد",4000)
         except Exception as e:
             QMessageBox.warning(self,"خطای Hole",str(e))
+    def add_linear_pattern(self):
+        count, ok = QInputDialog.getInt(self, "Linear Pattern", "تعداد نمونه‌ها:", 3, 2, 100)
+        if not ok: return
+        spacing, ok = QInputDialog.getDouble(self, "Linear Pattern", "فاصله در راستای X (میلی‌متر):", 60.0, 0.01, 100000.0, 2)
+        if not ok: return
+        try:
+            feature = self.doc.add_linear_pattern(count, spacing)
+            self._refresh_tree()
+            self.statusBar().showMessage(f"{feature.name} ایجاد شد", 4000)
+        except Exception as e:
+            QMessageBox.warning(self, "خطای الگوی خطی", str(e))
+
+    def add_mirror(self):
+        try:
+            feature = self.doc.add_mirror()
+            self._refresh_tree()
+            self.statusBar().showMessage(f"{feature.name} ایجاد شد", 4000)
+        except Exception as e:
+            QMessageBox.warning(self, "خطای قرینه‌سازی", str(e))
+
     def edit_selected(self):
         if not self.selected_id: QMessageBox.information(self,"انتخاب ویژگی","ابتدا یک ویژگی را از درخت انتخاب کنید."); return
         self.apply_properties()
