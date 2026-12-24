@@ -130,6 +130,27 @@ class DocumentTests(unittest.TestCase):
         self.assertTrue(doc.redo())
         self.assertEqual(doc.features[-1].kind, "chamfer")
 
+    def test_delete_feature_cascades_through_dependents_and_is_undoable(self):
+        doc = Document()
+        base_sketch = doc.add_sketch_rectangle(40, 30)
+        pad = doc.add_extrude(base_sketch.id, 20)
+        cut_sketch = doc.add_sketch_rectangle(8, 6)
+        pocket = doc.add_pocket(cut_sketch.id, 5)
+        removed = doc.delete_feature(base_sketch.id)
+        self.assertEqual(removed, [base_sketch.id, pad.id, pocket.id])
+        self.assertEqual([feature.id for feature in doc.features], [cut_sketch.id])
+        self.assertTrue(doc.undo())
+        self.assertEqual([feature.id for feature in doc.features],
+                         [base_sketch.id, pad.id, cut_sketch.id, pocket.id])
+
+    def test_delete_unknown_feature_does_not_change_document(self):
+        doc = Document()
+        doc.add_box(10, 10, 10)
+        before = [feature.id for feature in doc.features]
+        with self.assertRaises(KeyError):
+            doc.delete_feature("missing-feature")
+        self.assertEqual([feature.id for feature in doc.features], before)
+
     def test_invalid_dimensions(self):
         with self.assertRaises(ValueError): Document().add_box(0,2,3)
     def test_sketch_pad_and_dependency(self):
