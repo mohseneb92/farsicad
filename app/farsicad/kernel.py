@@ -20,7 +20,7 @@ class GeometryKernel(Protocol):
     @property
     def capabilities(self) -> KernelCapabilities: ...
     def create_box(self, x: float, y: float, z: float): ...
-    def extrude_profile(self, profile, depth: float): ...
+    def extrude_profile(self, profile, depth: float, plane: str = "XY"): ...
 
 
 class PreviewMeshKernel:
@@ -33,8 +33,8 @@ class PreviewMeshKernel:
     def create_box(self, x: float, y: float, z: float):
         return box_mesh(x, y, z)
 
-    def extrude_profile(self, profile, depth: float):
-        return extrude_mesh(profile, depth)
+    def extrude_profile(self, profile, depth: float, plane: str = "XY"):
+        return extrude_mesh(profile, depth, plane)
 
     def export_step(self, document, path):
         raise RuntimeError("برای خروجی STEP، هسته دقیق OCCT لازم است.")
@@ -117,18 +117,19 @@ class OpenCascadeKernel:
             self._shape_cache[key] = self._accept_shape(self._MakeBox(p1, p2).Shape())
         return box_mesh(x, y, z)
 
-    def extrude_profile(self, profile, depth: float):
+    def extrude_profile(self, profile, depth: float, plane: str = "XY"):
         normalized = tuple((float(x), float(y)) for x, y in profile)
-        key = ("extrude", normalized, float(depth))
+        key = ("extrude", normalized, float(depth), plane)
         if key not in self._shape_cache:
             polygon = self._MakePolygon()
             for x, y in normalized:
-                polygon.Add(self._Point(x, y, 0.0))
+                polygon.Add(self._Point(*({"XY": (x, y, 0.0), "XZ": (x, 0.0, y), "YZ": (0.0, x, y)}[plane])))
             polygon.Close()
             if not polygon.IsDone():
                 raise ValueError("ساخت پروفایل بسته برای Pad ناموفق بود.")
             face = self._MakeFace(polygon.Wire()).Face()
-            prism = self._MakePrism(face, self._Vector(0.0, 0.0, float(depth)))
+            direction = {"XY": (0.0, 0.0, 1.0), "XZ": (0.0, -1.0, 0.0), "YZ": (1.0, 0.0, 0.0)}[plane]
+            prism = self._MakePrism(face, self._Vector(*(component * float(depth) for component in direction)))
             if not prism.IsDone():
                 raise ValueError("عملیات Pad در هسته هندسی ناموفق بود.")
             self._shape_cache[key] = self._accept_shape(prism.Shape())
@@ -278,7 +279,7 @@ class OpenCascadeKernel:
                 self.create_box(**feature.parameters)
                 by_id[feature.id] = self.shapes[-1]
             elif feature.kind == "extrude":
-                self.extrude_profile(feature.profile, feature.parameters["z"])
+                self.extrude_profile(feature.profile, feature.parameters["z"], feature.parameters.get("plane", "XY"))
                 by_id[feature.id] = self.shapes[-1]
             elif feature.kind == "revolve":
                 by_id[feature.id] = self.revolve_profile(
