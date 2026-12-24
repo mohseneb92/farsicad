@@ -114,6 +114,22 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(pocket.parameters["y"], 9.0)
         self.assertEqual(pocket.profile[1], (6.0, -4.5))
 
+    def test_fillet_and_chamfer_are_parametric_history_features(self):
+        doc = Document()
+        sketch = doc.add_sketch_rectangle(40, 30)
+        pad = doc.add_extrude(sketch.id, 20)
+        fillet = doc.add_fillet(2.0)
+        self.assertEqual(fillet.kind, "fillet")
+        self.assertEqual(fillet.target_id, pad.id)
+        self.assertEqual(fillet.parameters["radius"], 2.0)
+        chamfer = doc.add_chamfer(1.0)
+        self.assertEqual(chamfer.kind, "chamfer")
+        self.assertEqual(chamfer.target_id, fillet.id)
+        self.assertTrue(doc.undo())
+        self.assertEqual(len(doc.features), 3)
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.features[-1].kind, "chamfer")
+
     def test_invalid_dimensions(self):
         with self.assertRaises(ValueError): Document().add_box(0,2,3)
     def test_sketch_pad_and_dependency(self):
