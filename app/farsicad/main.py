@@ -167,8 +167,16 @@ class MainWindow(QMainWindow):
             self.doc.update_feature(self.selected_id,{k:v.value() for k,v in self.spin.items()}); self._refresh_tree(); self.statusBar().showMessage("ویژگی بازسازی شد",3000)
         except Exception as e: QMessageBox.warning(self,"خطا",str(e))
     def delete_selected(self):
-        if not self.selected_id: return
-        self.doc._checkpoint(); self.doc.features=[f for f in self.doc.features if f.id!=self.selected_id]; self.selected_id=None; self._refresh_tree()
+        if not self.selected_id:
+            return
+        try:
+            removed = self.doc.delete_feature(self.selected_id)
+            self.selected_id = None
+            self._refresh_tree()
+            self.statusBar().showMessage(
+                f"{len(removed)} ویژگی وابسته حذف شد", 3500)
+        except Exception as e:
+            QMessageBox.warning(self, "خطای حذف", str(e))
     def undo(self):
         if self.doc.undo(): self.selected_id=None; self._refresh_tree(); self.statusBar().showMessage("واگرد انجام شد",2500)
     def redo(self):
