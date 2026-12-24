@@ -34,6 +34,20 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertTrue(all(0 <= index < len(vertices)
                             for triangle in triangles for index in triangle))
 
+    def test_exact_revolve_builds_valid_solid_and_tessellates(self):
+        doc = Document("Revolve solid test")
+        sketch = doc.add_sketch_rectangle(20, 30)
+        doc.add_revolve(sketch.id)
+        kernel = OpenCascadeKernel()
+        shapes = kernel.rebuild_document(doc)
+        self.assertEqual(len(shapes), 1)
+        self.assertFalse(shapes[0].IsNull())
+        self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
+        self.assertGreater(shapes[0].Volume(), 0)
+        vertices, triangles = kernel.tessellate(shapes[0], 0.8)
+        self.assertGreater(len(vertices), 20)
+        self.assertGreater(len(triangles), 20)
+
     def test_step_export_from_parametric_document(self):
         doc = Document("STEP export test")
         sketch = doc.add_sketch_rectangle(40, 20)
