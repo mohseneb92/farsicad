@@ -209,5 +209,17 @@ class DocumentTests(unittest.TestCase):
         self.assertTrue(doc.undo())
         self.assertEqual(doc.get_feature(hole.id).parameters["center_x"], -12.0)
 
+    def test_reference_plane_pad_mesh_orientation(self):
+        for plane, axis in (("XY", 2), ("XZ", 1), ("YZ", 0)):
+            doc = Document()
+            sketch = doc.add_sketch_rectangle(20, 10, 3, 4, plane)
+            pad = doc.add_extrude(sketch.id, 8)
+            self.assertEqual(pad.parameters["plane"], plane)
+            vertices, _ = extrude_mesh(pad.profile, 8, plane)
+            spans = [max(p[i] for p in vertices) - min(p[i] for p in vertices) for i in range(3)]
+            self.assertAlmostEqual(spans[axis], 8.0)
+        with self.assertRaises(ValueError):
+            Document().add_sketch_rectangle(10, 10, plane="AB")
+
 def square(w,h): return [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
 if __name__=="__main__": unittest.main()
