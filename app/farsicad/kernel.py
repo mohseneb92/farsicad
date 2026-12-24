@@ -205,7 +205,8 @@ class OpenCascadeKernel:
         triangles = []
         explorer = self._Explorer(shape, self._TopAbsFace)
         while explorer.More():
-            face = self._TopoDS.Face_s(explorer.Current())
+            # OCP 8 exposes down-casting as TopoDS.Face(), not Face_s().
+            face = self._TopoDS.Face(explorer.Current())
             location = self._Location()
             triangulation = self._Triangulation(face, location)
             if triangulation is not None:
