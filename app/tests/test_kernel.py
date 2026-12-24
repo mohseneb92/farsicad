@@ -122,6 +122,28 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertEqual(len(shapes), 1)
         self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
 
+    def test_exact_linear_pattern_builds_valid_solid(self):
+        doc = Document("Linear pattern test")
+        sketch = doc.add_sketch_rectangle(10, 8)
+        doc.add_extrude(sketch.id, 6)
+        doc.add_linear_pattern(3, 20)
+        kernel = OpenCascadeKernel()
+        shapes = kernel.rebuild_document(doc)
+        self.assertEqual(len(shapes), 1)
+        self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
+        self.assertGreater(len(kernel.tessellate(shapes[0])[1]), 20)
+
+    def test_exact_mirror_builds_valid_solid(self):
+        doc = Document("Mirror test")
+        sketch = doc.add_sketch_rectangle(10, 8)
+        doc.add_extrude(sketch.id, 6)
+        doc.add_mirror()
+        kernel = OpenCascadeKernel()
+        shapes = kernel.rebuild_document(doc)
+        self.assertEqual(len(shapes), 1)
+        self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
+        self.assertGreater(len(kernel.tessellate(shapes[0])[1]), 20)
+
     def test_preview_backend_rejects_step_export(self):
         with self.assertRaises(RuntimeError):
             PreviewMeshKernel().export_step(Document(), "unused.step")
