@@ -42,10 +42,10 @@ class MainWindow(QMainWindow):
     def _build_command_manager(self):
         tabs=QTabWidget(); tabs.setMaximumHeight(112)
         home=QWidget(); row=QHBoxLayout(home); row.setAlignment(Qt.AlignmentFlag.AlignRight)
-        for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
+        for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("Hole",self.add_hole),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
             b=QPushButton(label); b.clicked.connect(fn); row.addWidget(b)
         tabs.addTab(home,"مدل‌سازی")
-        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); sl.addWidget(rect); sl.addWidget(QLabel("پروفایل مستطیلی پارامتریک")); tabs.addTab(sketch,"اسکچ")
+        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("پروفایل‌های دوبعدی پارامتریک")); tabs.addTab(sketch,"اسکچ")
         view=QWidget(); vl=QHBoxLayout(view); vl.addWidget(QLabel("نمایش سه‌بعدی سبک")); fit=QPushButton("بازنمایی"); fit.clicked.connect(self.viewport.update); vl.addWidget(fit); tabs.addTab(view,"نمایش")
         self.addToolBarBreak(); toolbar=QToolBar("CommandManager"); toolbar.addWidget(tabs); self.addToolBar(toolbar)
     def _build_panels(self):
@@ -72,8 +72,12 @@ class MainWindow(QMainWindow):
             f=self.doc.get_feature(self.selected_id); self.property_title.setText(f.name)
             for k,v in f.parameters.items(): self.spin[k].setValue(v)
             if f.kind == "sketch_rectangle": self.spin["z"].setValue(10.0)
+            elif f.kind == "sketch_circle": self.spin["x"].setValue(f.parameters["x"]); self.spin["y"].setValue(0.0); self.spin["z"].setValue(10.0)
     def add_box(self):
         try: f=self.doc.add_box(50,50,50); self._refresh_tree(); self.statusBar().showMessage(f"{f.name} ساخته شد",4000)
+        except Exception as e: QMessageBox.warning(self,"خطا",str(e))
+    def add_circle_sketch(self):
+        try: f=self.doc.add_sketch_circle(5.0); self._refresh_tree(); self.statusBar().showMessage(f"{f.name} ساخته شد",4000)
         except Exception as e: QMessageBox.warning(self,"خطا",str(e))
     def add_pocket(self):
         if not self.selected_id:
@@ -86,6 +90,17 @@ class MainWindow(QMainWindow):
             self._refresh_tree(); self.statusBar().showMessage(f"{feature.name} ایجاد شد",4000)
         except Exception as e:
             QMessageBox.warning(self,"خطای Pocket",str(e))
+    def add_hole(self):
+        if not self.selected_id:
+            QMessageBox.information(self,"Hole","ابتدا اسکچ دایره‌ای را از درخت انتخاب کنید."); return
+        try:
+            sketch = self.doc.get_feature(self.selected_id)
+            if sketch.kind != "sketch_circle":
+                raise ValueError("برای Hole باید اسکچ دایره‌ای انتخاب شود.")
+            feature = self.doc.add_hole(sketch.id, self.spin["z"].value())
+            self._refresh_tree(); self.statusBar().showMessage(f"{feature.name} ایجاد شد",4000)
+        except Exception as e:
+            QMessageBox.warning(self,"خطای Hole",str(e))
     def edit_selected(self):
         if not self.selected_id: QMessageBox.information(self,"انتخاب ویژگی","ابتدا یک ویژگی را از درخت انتخاب کنید."); return
         self.apply_properties()
