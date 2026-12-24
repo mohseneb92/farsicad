@@ -11,7 +11,7 @@ class Feature:
     id: str
     kind: str
     name: str
-    parameters: dict[str, float]
+    parameters: dict[str, Any]
     visible: bool = True
     source_id: str | None = None
     profile: list[tuple[float, float]] | None = None
@@ -55,15 +55,17 @@ class Document:
         self.features.append(feature)
         return feature
 
-    def add_sketch_rectangle(self, width: float, height: float, center_x: float = 0.0, center_y: float = 0.0) -> Feature:
+    def add_sketch_rectangle(self, width: float, height: float, center_x: float = 0.0, center_y: float = 0.0, plane: str = "XY") -> Feature:
         if width <= 0 or height <= 0:
             raise ValueError("ابعاد اسکچ باید بزرگ‌تر از صفر باشند.")
+        if plane not in ("XY", "XZ", "YZ"):
+            raise ValueError("صفحه اسکچ باید XY، XZ یا YZ باشد.")
         self._checkpoint()
         number = sum(f.kind.startswith("sketch") for f in self.features) + 1
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "sketch_rectangle",
                           f"اسکچ مستطیل {number}",
                           {"x": float(width), "y": float(height), "z": 0.0,
-                           "center_x": float(center_x), "center_y": float(center_y)})
+                           "center_x": float(center_x), "center_y": float(center_y), "plane": plane})
         self.features.append(feature)
         return feature
 
@@ -91,7 +93,7 @@ class Document:
                    (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "extrude",
                           f"Pad({sketch.name})",
-                          {"x": w, "y": h, "z": float(depth)},
+                          {"x": w, "y": h, "z": float(depth), "plane": sketch.parameters.get("plane", "XY")},
                           True, sketch_id, profile)
         self.features.append(feature)
         return feature
