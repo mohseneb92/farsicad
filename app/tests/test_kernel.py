@@ -48,6 +48,31 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertFalse(final_shapes[0].IsNull())
         self.assertTrue(kernel._Analyzer(final_shapes[0]).IsValid())
 
+
+    def test_boolean_hole_rebuilds_valid_solid(self):
+        doc = Document("Hole boolean test")
+        base_sketch = doc.add_sketch_rectangle(40, 30)
+        pad = doc.add_extrude(base_sketch.id, 20)
+        circle = doc.add_sketch_circle(4)
+        doc.add_hole(circle.id, 12)
+        kernel = OpenCascadeKernel()
+        final_shapes = kernel.rebuild_document(doc)
+        self.assertEqual(len(final_shapes), 1)
+        self.assertFalse(final_shapes[0].IsNull())
+        self.assertTrue(kernel._Analyzer(final_shapes[0]).IsValid())
+
+    def test_pocket_uses_actual_pad_top_face(self):
+        doc = Document("Pad top reference test")
+        base_sketch = doc.add_sketch_rectangle(40, 30)
+        doc.add_extrude(base_sketch.id, 20)
+        pocket_sketch = doc.add_sketch_rectangle(8, 6)
+        pocket = doc.add_pocket(pocket_sketch.id, 5)
+        self.assertEqual(pocket.parameters["base_top_z"], 20.0)
+        kernel = OpenCascadeKernel()
+        final_shapes = kernel.rebuild_document(doc)
+        self.assertEqual(len(final_shapes), 1)
+        self.assertTrue(kernel._Analyzer(final_shapes[0]).IsValid())
+
     def test_preview_backend_rejects_step_export(self):
         with self.assertRaises(RuntimeError):
             PreviewMeshKernel().export_step(Document(), "unused.step")
