@@ -93,9 +93,25 @@ class Document:
         self.features.append(feature)
         return feature
 
+    def add_revolve(self, sketch_id: str) -> Feature:
+        """Create a full 360-degree solid of revolution from a rectangular sketch."""
+        sketch = self.get_feature(sketch_id)
+        if sketch.kind != "sketch_rectangle":
+            raise ValueError("برای Revolve باید یک اسکچ مستطیلی انتخاب شود.")
+        self._checkpoint()
+        w, h = float(sketch.parameters["x"]), float(sketch.parameters["y"])
+        profile = [(-w/2, -h/2), (w/2, -h/2),
+                   (w/2, h/2), (-w/2, h/2)]
+        feature = Feature(
+            f"feature-{uuid.uuid4().hex[:12]}", "revolve",
+            f"Revolve({sketch.name})", {"angle": 360.0, "axis_x": -w/2},
+            True, sketch_id, profile)
+        self.features.append(feature)
+        return feature
+
     def _latest_solid(self) -> Feature:
         target = next((f for f in reversed(self.features)
-                       if f.kind in ("box", "extrude", "pocket", "hole")), None)
+                       if f.kind in ("box", "extrude", "revolve", "pocket", "hole")), None)
         if target is None:
             raise ValueError("ابتدا یک حجم سه‌بعدی بسازید.")
         return target
@@ -166,7 +182,7 @@ class Document:
             w, h = feature.parameters["x"], feature.parameters["y"]
             profile = [(-w/2, -h/2), (w/2, -h/2), (w/2, h/2), (-w/2, h/2)]
             for dependent in self.features:
-                if dependent.source_id == feature_id and dependent.kind in ("extrude", "pocket"):
+                if dependent.source_id == feature_id and dependent.kind in ("extrude", "revolve", "pocket"):
                     dependent.parameters["x"], dependent.parameters["y"] = w, h
                     dependent.profile = profile
         elif feature.kind == "sketch_circle":
