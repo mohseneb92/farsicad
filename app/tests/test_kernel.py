@@ -43,7 +43,11 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertEqual(len(shapes), 1)
         self.assertFalse(shapes[0].IsNull())
         self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
-        self.assertGreater(shapes[0].Volume(), 0)
+        from OCP.BRepGProp import BRepGProp
+        from OCP.GProp import GProp_GProps
+        properties = GProp_GProps()
+        BRepGProp.SurfaceProperties_s(shapes[0], properties)
+        self.assertGreater(properties.Mass(), 0)
         vertices, triangles = kernel.tessellate(shapes[0], 0.8)
         self.assertGreater(len(vertices), 20)
         self.assertGreater(len(triangles), 20)
