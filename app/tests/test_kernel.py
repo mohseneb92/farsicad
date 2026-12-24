@@ -175,6 +175,20 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertAlmostEqual(min(p[1] for p in vertices), 10.0, delta=0.1)
         self.assertAlmostEqual(max(p[1] for p in vertices), 20.0, delta=0.1)
 
+    def test_exact_pad_on_all_reference_planes(self):
+        for plane in ("XY", "XZ", "YZ"):
+            doc = Document("Reference plane Pad")
+            sketch = doc.add_sketch_rectangle(20, 10, 3, 4, plane)
+            doc.add_extrude(sketch.id, 8)
+            kernel = OpenCascadeKernel()
+            shapes = kernel.rebuild_document(doc)
+            self.assertEqual(len(shapes), 1)
+            self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
+            vertices, _ = kernel.tessellate(shapes[0])
+            spans = [max(p[i] for p in vertices) - min(p[i] for p in vertices) for i in range(3)]
+            axis = {"XY": 2, "XZ": 1, "YZ": 0}[plane]
+            self.assertAlmostEqual(spans[axis], 8.0, delta=0.1)
+
     def test_preview_backend_rejects_step_export(self):
         with self.assertRaises(RuntimeError):
             PreviewMeshKernel().export_step(Document(), "unused.step")
