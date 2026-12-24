@@ -1,4 +1,4 @@
-""""Native parametric document model for FarsiCAD."""
+"""Native parametric document model for FarsiCAD."""
 from __future__ import annotations
 import json
 import uuid
@@ -28,92 +28,178 @@ def _feature_from_dict(data: dict[str, Any]) -> Feature:
 class Document:
     FORMAT = "FarsiCAD"
     VERSION = 1
+
     def __init__(self, name: str = "قطعه جدید"):
         self.name = name
         self.features: list[Feature] = []
         self._undo: list[dict[str, Any]] = []
         self._redo: list[dict[str, Any]] = []
         self.file_path: str | None = None
+
     def _state(self) -> dict[str, Any]:
         return {"name": self.name, "features": [asdict(f) for f in self.features]}
+
     def _checkpoint(self) -> None:
         self._undo.append(self._state())
-        if len(self._undo) > 100: self._undo.pop(0)
+        if len(self._undo) > 100:
+            self._undo.pop(0)
         self._redo.clear()
+
     def add_box(self, x: float, y: float, z: float) -> Feature:
-        if min(x, y, z) <= 0: raise ValueError("ابعاد باید بزرگ‌تر از صفر باشند.")
+        if min(x, y, z) <= 0:
+            raise ValueError("ابعاد باید بزرگ‌تر از صفر باشند.")
         self._checkpoint()
-        f = Feature(f"feature-{uuid.uuid4().hex[:12]}", "box", f"مکعب مستطیل {len(self.features)+1}", {"x": float(x), "y": float(y), "z": float(z)})
-        self.features.append(f)
-        return f
+        feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "box",
+                          f"مکعب مستطیل {len(self.features)+1}",
+                          {"x": float(x), "y": float(y), "z": float(z)})
+        self.features.append(feature)
+        return feature
+
     def add_sketch_rectangle(self, width: float, height: float) -> Feature:
-        if width <= 0 or height <= 0: raise ValueError("ابعاد اسکچ باید بزرگ‌تر از صفر باشند.")
+        if width <= 0 or height <= 0:
+            raise ValueError("ابعاد اسکچ باید بزرگ‌تر از صفر باشند.")
         self._checkpoint()
-        f = Feature(f"feature-{uuid.uuid4().hex[:12]}", "sketch_rectangle", f"اسکچ مستطیل {sum(x.kind.startswith('sketch') for x in self.features)+1}", {"x": float(width), "y": float(height), "z": 0.0})
-        self.features.append(f)
-        return f
+        number = sum(f.kind.startswith("sketch") for f in self.features) + 1
+        feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "sketch_rectangle",
+                          f"اسکچ مستطیل {number}",
+                          {"x": float(width), "y": float(height), "z": 0.0})
+        self.features.append(feature)
+        return feature
+
+    def add_sketch_circle(self, radius: float) -> Feature:
+        if radius <= 0:
+            raise ValueError("شعاع دایره باید بزرگ‌تر از صفر باشد.")
+        self._checkpoint()
+        number = sum(f.kind.startswith("sketch") for f in self.features) + 1
+        feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "sketch_circle",
+                          f"اسکچ دایره {number}",
+                          {"x": float(radius), "y": 0.0, "z": 0.0})
+        self.features.append(feature)
+        return feature
+
     def add_extrude(self, sketch_id: str, depth: float) -> Feature:
         sketch = self.get_feature(sketch_id)
-        if sketch.kind != "sketch_rectangle": raise ValueError("برای Pad باید یک اسکچ مستطیلی انتخاب شود.")
-        if depth <= 0: raise ValueError("طول اکسترود باید بزرگ‌تر از صفر باشد.")
+        if sketch.kind != "sketch_rectangle":
+            raise ValueError("برای Pad باید یک اسکچ مستطیلی انتخاب شود.")
+        if depth <= 0:
+            raise ValueError("طول اکسترود باید بزرگ‌تر از صفر باشد.")
         self._checkpoint()
         w, h = sketch.parameters["x"], sketch.parameters["y"]
-        profile = [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
-        f = Feature(f"feature-{uuid.uuid4().hex[:12]}", "extrude", f"Pad({sketch.name})", {"x": w, "y": h, "z": float(depth)}, True, sketch_id, profile)
-        self.features.append(f)
-        return f
+        profile = [(-w/2, -h/2), (w/2, -h/2), (w/2, h/2), (-w/2, h/2)]
+        feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "extrude",
+                          f"Pad({sketch.name})",
+                          {"x": w, "y": h, "z": float(depth)},
+                          True, sketch_id, profile)
+        self.features.append(feature)
+        return feature
+
+    def _latest_solid(self) -> Feature:
+        target = next((f for f in reversed(self.features)
+                       if f.kind in ("box", "extrude", "pocket", "hole")), None)
+        if target is None:
+            raise ValueError("ابتدا یک حجم سه‌بعدی بسازید.")
+        return target
+
+    @staticmethod
+    def _top_z(feature: Feature) -> float:
+        if "base_top_z" in feature.parameters:
+            return float(feature.parameters["base_top_z"])
+        if feature.kind == "box":
+            return float(feature.parameters["z"]) / 2.0
+        # Pad starts on the sketch plane (Z=0) and grows in +Z.
+        return float(feature.parameters["z"])
+
     def add_pocket(self, sketch_id: str, depth: float) -> Feature:
         sketch = self.get_feature(sketch_id)
         if sketch.kind != "sketch_rectangle":
             raise ValueError("برای Pocket باید یک اسکچ مستطیلی انتخاب شود.")
         if depth <= 0:
             raise ValueError("عمق Pocket باید بزرگ‌تر از صفر باشد.")
-        target = next((f for f in reversed(self.features) if f.kind in ("box", "extrude", "pocket")), None)
-        if target is None:
-            raise ValueError("ابتدا یک حجم سه‌بعدی بسازید.")
+        target = self._latest_solid()
         self._checkpoint()
         w, h = sketch.parameters["x"], sketch.parameters["y"]
-        profile = [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
-        base_top_z = float(target.parameters.get("base_top_z", target.parameters["z"] / 2))
-        feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "pocket", f"Pocket({sketch.name})",
-                          {"x": w, "y": h, "z": float(depth), "base_top_z": base_top_z},
+        profile = [(-w/2, -h/2), (w/2, -h/2), (w/2, h/2), (-w/2, h/2)]
+        feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "pocket",
+                          f"Pocket({sketch.name})",
+                          {"x": w, "y": h, "z": float(depth),
+                           "base_top_z": self._top_z(target)},
                           True, sketch_id, profile, target.id)
         self.features.append(feature)
         return feature
+
+    def add_hole(self, sketch_id: str, depth: float) -> Feature:
+        sketch = self.get_feature(sketch_id)
+        if sketch.kind != "sketch_circle":
+            raise ValueError("برای Hole باید یک اسکچ دایره‌ای انتخاب شود.")
+        if depth <= 0:
+            raise ValueError("عمق سوراخ باید بزرگ‌تر از صفر باشد.")
+        target = self._latest_solid()
+        self._checkpoint()
+        radius = float(sketch.parameters["x"])
+        feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "hole",
+                          f"Hole({sketch.name})",
+                          {"x": radius, "z": float(depth),
+                           "base_top_z": self._top_z(target)},
+                          True, sketch_id, None, target.id)
+        self.features.append(feature)
+        return feature
+
     def update_feature(self, feature_id: str, parameters: dict[str, float]) -> None:
         feature = self.get_feature(feature_id)
-        if any(float(v) < 0 for v in parameters.values()): raise ValueError("مقادیر نمی‌توانند منفی باشند.")
-        if feature.kind == "sketch_rectangle" and (parameters.get("x", feature.parameters["x"]) <= 0 or parameters.get("y", feature.parameters["y"]) <= 0):
-            raise ValueError("ابعاد اسکچ باید بزرگ‌تر از صفر باشند.")
-        if feature.kind != "sketch_rectangle" and any(float(v) <= 0 for v in parameters.values()):
+        if any(float(v) < 0 for v in parameters.values()):
+            raise ValueError("مقادیر نمی‌توانند منفی باشند.")
+        if feature.kind == "sketch_rectangle":
+            if parameters.get("x", feature.parameters["x"]) <= 0 or parameters.get("y", feature.parameters["y"]) <= 0:
+                raise ValueError("ابعاد اسکچ باید بزرگ‌تر از صفر باشند.")
+        elif feature.kind == "sketch_circle":
+            if parameters.get("x", feature.parameters["x"]) <= 0:
+                raise ValueError("شعاع دایره باید بزرگ‌تر از صفر باشد.")
+        elif any(float(v) <= 0 for v in parameters.values()):
             raise ValueError("ابعاد باید بزرگ‌تر از صفر باشند.")
         self._checkpoint()
         feature.parameters = {k: float(v) for k, v in parameters.items()}
         if feature.kind == "sketch_rectangle":
             w, h = feature.parameters["x"], feature.parameters["y"]
-            profile = [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
+            profile = [(-w/2, -h/2), (w/2, -h/2), (w/2, h/2), (-w/2, h/2)]
             for dependent in self.features:
                 if dependent.kind == "extrude" and dependent.source_id == feature_id:
                     dependent.parameters["x"], dependent.parameters["y"] = w, h
                     dependent.profile = profile
+        elif feature.kind == "sketch_circle":
+            for dependent in self.features:
+                if dependent.kind == "hole" and dependent.source_id == feature_id:
+                    dependent.parameters["x"] = feature.parameters["x"]
+
     def get_feature(self, feature_id: str) -> Feature:
         for feature in self.features:
-            if feature.id == feature_id: return feature
+            if feature.id == feature_id:
+                return feature
         raise KeyError(feature_id)
+
     def undo(self) -> bool:
-        if not self._undo: return False
-        self._redo.append(self._state()); self._restore(self._undo.pop()); return True
+        if not self._undo:
+            return False
+        self._redo.append(self._state())
+        self._restore(self._undo.pop())
+        return True
+
     def redo(self) -> bool:
-        if not self._redo: return False
-        self._undo.append(self._state()); self._restore(self._redo.pop()); return True
+        if not self._redo:
+            return False
+        self._undo.append(self._state())
+        self._restore(self._redo.pop())
+        return True
+
     def _restore(self, state: dict[str, Any]) -> None:
         self.name = state["name"]
         self.features = [_feature_from_dict(f) for f in state["features"]]
+
     def save(self, path: str | Path) -> None:
         target = Path(path)
         payload = {"format": self.FORMAT, "version": self.VERSION, **self._state()}
         target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         self.file_path = str(target)
+
     @classmethod
     def load(cls, path: str | Path) -> "Document":
         source = Path(path)
@@ -127,15 +213,18 @@ class Document:
 
 def box_mesh(x: float, y: float, z: float):
     a, b, c = x/2, y/2, z/2
-    vertices = [(-a,-b,-c),(a,-b,-c),(a,b,-c),(-a,b,-c),(-a,-b,c),(a,-b,c),(a,b,c),(-a,b,c)]
-    faces = [(0,1,2,3),(4,7,6,5),(0,4,5,1),(1,5,6,2),(2,6,7,3),(3,7,4,0)]
+    vertices = [(-a,-b,-c),(a,-b,-c),(a,b,-c),(-a,b,-c),
+                (-a,-b,c),(a,-b,c),(a,b,c),(-a,b,c)]
+    faces = [(0,1,2,3),(4,7,6,5),(0,4,5,1),(1,5,6,2),
+             (2,6,7,3),(3,7,4,0)]
     return vertices, faces
 
 def extrude_mesh(profile: list[tuple[float, float]], depth: float):
-    """Create a closed polygonal prism mesh from a planar profile."""
-    if len(profile) < 3 or depth <= 0: raise ValueError("پروفایل یا طول اکسترود معتبر نیست.")
-    n = len(profile); half = depth / 2
-    vertices = [(x,y,-half) for x,y in profile] + [(x,y,half) for x,y in profile]
+    """Create a closed polygonal prism mesh growing from Z=0 to Z=depth."""
+    if len(profile) < 3 or depth <= 0:
+        raise ValueError("پروفایل یا طول اکسترود معتبر نیست.")
+    n = len(profile)
+    vertices = [(x,y,0.0) for x,y in profile] + [(x,y,depth) for x,y in profile]
     faces = [tuple(reversed(range(n))), tuple(range(n,2*n))]
     faces.extend((i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n))
     return vertices, faces
