@@ -48,10 +48,11 @@ class OpenCascadeKernel:
         from OCP.BRepMesh import BRepMesh_IncrementalMesh
         from OCP.BRep import BRep_Tool
         from OCP.TopExp import TopExp_Explorer
-        from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
+        from OCP.TopAbs import TopAbs_FACE, TopAbs_EDGE, TopAbs_REVERSED
         from OCP.TopoDS import TopoDS
         from OCP.TopLoc import TopLoc_Location
         from OCP.BRepCheck import BRepCheck_Analyzer
+        from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet, BRepFilletAPI_MakeChamfer
         from OCP.BRepPrimAPI import (BRepPrimAPI_MakeBox, BRepPrimAPI_MakePrism,
                                      BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeRevol)
         from OCP.IFSelect import IFSelect_RetDone
@@ -71,6 +72,9 @@ class OpenCascadeKernel:
         self._Mesh = BRepMesh_IncrementalMesh
         self._Explorer = TopExp_Explorer
         self._TopAbsFace = TopAbs_FACE
+        self._TopAbsEdge = TopAbs_EDGE
+        self._MakeFillet = BRepFilletAPI_MakeFillet
+        self._MakeChamfer = BRepFilletAPI_MakeChamfer
         self._TopAbsReversed = TopAbs_REVERSED
         self._TopoDS = TopoDS
         self._Triangulation = BRep_Tool.Triangulation_s
@@ -90,7 +94,7 @@ class OpenCascadeKernel:
         return KernelCapabilities(
             "Open CASCADE Technology (OCP)", True, True,
             ("exact_box_brep", "exact_polygon_extrusion_brep",
-             "boolean_pocket", "boolean_hole", "full_revolve", "step_export", "shape_validation"),
+             "boolean_pocket", "boolean_hole", "full_revolve", "edge_fillet", "edge_chamfer", "step_export", "shape_validation"),
         )
 
     def clear_cache(self):
@@ -193,6 +197,42 @@ class OpenCascadeKernel:
             raise ValueError("عملیات سوراخ‌کاری Boolean ناموفق بود.")
         return self._accept_shape(cut.Shape())
 
+    def fillet_edges(self, base_shape, radius: float):
+        """Apply a constant-radius fillet to every edge of a solid."""
+        if radius <= 0:
+            raise ValueError("شعاع فیلت باید بزرگ‌تر از صفر باشد.")
+        builder = self._MakeFillet(base_shape)
+        explorer = self._Explorer(base_shape, self._TopAbsEdge)
+        count = 0
+        while explorer.More():
+            builder.Add(float(radius), explorer.Current())
+            count += 1
+            explorer.Next()
+        if count == 0:
+            raise ValueError("لبه‌ای برای فیلت پیدا نشد.")
+        builder.Build()
+        if not builder.IsDone():
+            raise ValueError("عملیات Fillet ناموفق بود؛ شعاع را کاهش دهید.")
+        return self._accept_shape(builder.Shape())
+
+    def chamfer_edges(self, base_shape, distance: float):
+        """Apply a symmetric distance chamfer to every edge of a solid."""
+        if distance <= 0:
+            raise ValueError("فاصله پخ باید بزرگ‌تر از صفر باشد.")
+        builder = self._MakeChamfer(base_shape)
+        explorer = self._Explorer(base_shape, self._TopAbsEdge)
+        count = 0
+        while explorer.More():
+            builder.Add(float(distance), explorer.Current())
+            count += 1
+            explorer.Next()
+        if count == 0:
+            raise ValueError("لبه‌ای برای پخ پیدا نشد.")
+        builder.Build()
+        if not builder.IsDone():
+            raise ValueError("عملیات Chamfer ناموفق بود؛ فاصله را کاهش دهید.")
+        return self._accept_shape(builder.Shape())
+
     def rebuild_document(self, document):
         """Rebuild exact shapes from native parametric features."""
         self.clear_cache()
@@ -210,7 +250,7 @@ class OpenCascadeKernel:
                 by_id[feature.id] = self.revolve_profile(
                     feature.profile, feature.parameters["axis_x"],
                     feature.parameters["angle"])
-            elif feature.kind in ("pocket", "hole"):
+            elif feature.kind in ("pocket", "hole", "fillet", "chamfer"):
                 base = by_id.get(feature.target_id)
                 if base is None:
                     raise ValueError("حجم پایه عملیات در تاریخچه پیدا نشد.")
@@ -218,13 +258,17 @@ class OpenCascadeKernel:
                 if feature.kind == "pocket":
                     by_id[feature.id] = self.cut_profile(
                         base, feature.profile, top_z, feature.parameters["z"])
-                else:
+                elif feature.kind == "hole":
                     by_id[feature.id] = self.cut_cylinder(
                         base, feature.parameters["x"], top_z, feature.parameters["z"])
+                elif feature.kind == "fillet":
+                    by_id[feature.id] = self.fillet_edges(base, feature.parameters["radius"])
+                else:
+                    by_id[feature.id] = self.chamfer_edges(base, feature.parameters["distance"])
         consumed = {f.target_id for f in document.features
-                    if f.kind in ("pocket", "hole") and f.visible}
+                    if f.kind in ("pocket", "hole", "fillet", "chamfer") and f.visible}
         return [by_id[f.id] for f in document.features
-                if f.kind in ("box", "extrude", "revolve", "pocket", "hole")
+                if f.kind in ("box", "extrude", "revolve", "pocket", "hole", "fillet", "chamfer")
                 and f.visible and f.id in by_id and f.id not in consumed]
 
     def tessellate(self, shape, linear_deflection: float = 0.6):
