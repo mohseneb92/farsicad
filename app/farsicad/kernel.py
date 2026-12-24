@@ -43,14 +43,14 @@ class PreviewMeshKernel:
 class OpenCascadeKernel:
     """Build exact OCCT solids and export rebuilt project geometry as STEP."""
     def __init__(self):
-        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+        from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_Transform)
         from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
         from OCP.BRepCheck import BRepCheck_Analyzer
         from OCP.BRepPrimAPI import (BRepPrimAPI_MakeBox, BRepPrimAPI_MakePrism,
                                      BRepPrimAPI_MakeCylinder)
         from OCP.IFSelect import IFSelect_RetDone
         from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
-        from OCP.gp import gp_Pnt, gp_Vec, gp_Ax2, gp_Dir
+        from OCP.gp import gp_Pnt, gp_Vec, gp_Trsf
 
         self._MakeFace = BRepBuilderAPI_MakeFace
         self._MakePolygon = BRepBuilderAPI_MakePolygon
@@ -61,8 +61,8 @@ class OpenCascadeKernel:
         self._Cut = BRepAlgoAPI_Cut
         self._Point = gp_Pnt
         self._Vector = gp_Vec
-        self._Axis = gp_Ax2
-        self._Direction = gp_Dir
+        self._Transform = BRepBuilderAPI_Transform
+        self._Transform3D = gp_Trsf
         self._StepWriter = STEPControl_Writer
         self._StepAsIs = STEPControl_AsIs
         self._StepDone = IFSelect_RetDone
@@ -137,12 +137,17 @@ class OpenCascadeKernel:
         """Cut a centered cylindrical hole downward from a solid's top face."""
         if radius <= 0 or depth <= 0:
             raise ValueError("شعاع یا عمق سوراخ معتبر نیست.")
-        bottom = self._Point(0.0, 0.0, float(top_z) - float(depth))
-        axis = self._Axis(bottom, self._Direction(0.0, 0.0, 1.0))
-        tool = self._MakeCylinder(axis, float(radius), float(depth))
-        if not tool.IsDone():
+        # Build at the origin and translate to the required bottom elevation.
+        cylinder = self._MakeCylinder(float(radius), float(depth))
+        cylinder_shape = cylinder.Shape()
+        if cylinder_shape.IsNull():
             raise ValueError("ساخت ابزار استوانه‌ای Hole ناموفق بود.")
-        cut = self._Cut(base_shape, tool.Shape())
+        transform = self._Transform3D()
+        transform.SetTranslation(self._Vector(0.0, 0.0, float(top_z) - float(depth)))
+        placed_tool = self._Transform(cylinder_shape, transform, True)
+        if not placed_tool.IsDone() or placed_tool.Shape().IsNull():
+            raise ValueError("قراردهی ابزار استوانه‌ای Hole ناموفق بود.")
+        cut = self._Cut(base_shape, placed_tool.Shape())
         cut.Build()
         if not cut.IsDone():
             raise ValueError("عملیات سوراخ‌کاری Boolean ناموفق بود.")
