@@ -87,6 +87,19 @@ class MainWindow(QMainWindow):
     def add_circle_sketch(self):
         try: f=self.doc.add_sketch_circle(5.0); self._refresh_tree(); self.statusBar().showMessage(f"{f.name} ساخته شد",4000)
         except Exception as e: QMessageBox.warning(self,"خطا",str(e))
+    def add_extrude(self):
+        if not self.selected_id:
+            QMessageBox.information(self, "Pad", "ابتدا اسکچ مستطیلی را از درخت انتخاب کنید.")
+            return
+        try:
+            sketch = self.doc.get_feature(self.selected_id)
+            if sketch.kind != "sketch_rectangle":
+                raise ValueError("برای Pad باید اسکچ مستطیلی انتخاب شود.")
+            feature = self.doc.add_extrude(sketch.id, self.spin["z"].value())
+            self._refresh_tree()
+            self.statusBar().showMessage(f"{feature.name} ایجاد شد", 4000)
+        except Exception as e:
+            QMessageBox.warning(self, "خطای Pad", str(e))
     def add_pocket(self):
         if not self.selected_id:
             QMessageBox.information(self,"Pocket","ابتدا اسکچ مستطیلی را از درخت انتخاب کنید."); return
