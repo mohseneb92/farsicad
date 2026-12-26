@@ -375,24 +375,56 @@ class Document:
                 if dependent.kind == "loft" and feature_id in dependent.parameters.get("section_ids", []):
                     self._refresh_loft(dependent)
 
-    def update_feature(self, feature_id: str, parameters: dict[str, float]) -> None:
+    def update_feature(self, feature_id: str, parameters: dict[str, Any]) -> None:
+        """Edit supported feature parameters with validation before changing history."""
         feature = self.get_feature(feature_id)
-        if any(float(v) < 0 for k, v in parameters.items() if k not in ("center_x", "center_y", "elevation")):
-            raise ValueError("مقادیر نمی‌توانند منفی باشند.")
-        if feature.kind == "sketch_rectangle":
-            if parameters.get("x", feature.parameters["x"]) <= 0 or parameters.get("y", feature.parameters["y"]) <= 0:
-                raise ValueError("ابعاد اسکچ باید بزرگ‌تر از صفر باشند.")
-        elif feature.kind == "sketch_circle":
-            if parameters.get("x", feature.parameters["x"]) <= 0:
-                raise ValueError("شعاع دایره باید بزرگ‌تر از صفر باشد.")
-        elif any(float(v) <= 0 for v in parameters.values()):
-            raise ValueError("ابعاد باید بزرگ‌تر از صفر باشند.")
+        if not isinstance(parameters, dict) or not parameters:
+            raise ValueError("پارامترهای ویرایش خالی یا نامعتبر هستند.")
+
+        editable_by_kind = {
+            "box": {"x", "y", "z"},
+            "sketch_rectangle": {"x", "y", "center_x", "center_y", "elevation"},
+            "sketch_circle": {"x", "center_x", "center_y", "elevation"},
+            "extrude": {"z"},
+            "revolve": {"angle"},
+            "pocket": {"x", "y", "z"},
+            "hole": {"x", "z", "center_x", "center_y"},
+            "fillet": {"radius"},
+            "chamfer": {"distance"},
+            "linear_pattern": {"count", "spacing"},
+            "mirror": {"plane", "offset"},
+        }
+        allowed = editable_by_kind.get(feature.kind, set())
+        unknown = set(parameters) - allowed
+        if unknown:
+            raise ValueError("این پارامترها برای ویرایش این قابلیت پشتیبانی نمی‌شوند: " + ", ".join(sorted(unknown)))
+
+        validated: dict[str, Any] = {}
+        for key, value in parameters.items():
+            if key == "plane" and feature.kind == "mirror":
+                if value not in ("XY", "XZ", "YZ"):
+                    raise ValueError("صفحه آینه باید XY، XZ یا YZ باشد.")
+                validated[key] = value
+                continue
+            try:
+                numeric = float(value)
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ValueError(f"مقدار پارامتر {key} باید عددی معتبر باشد.") from exc
+            if not math.isfinite(numeric):
+                raise ValueError(f"مقدار پارامتر {key} باید محدود و معتبر باشد.")
+            if key not in ("center_x", "center_y", "elevation", "offset") and numeric <= 0:
+                raise ValueError(f"مقدار {key} باید بزرگ‌تر از صفر باشد.")
+            validated[key] = numeric
+
+        if feature.kind == "linear_pattern" and "count" in validated:
+            if not validated["count"].is_integer() or not 2 <= validated["count"] <= 100:
+                raise ValueError("تعداد نمونه‌های الگو باید عدد صحیحی بین ۲ تا ۱۰۰ باشد.")
+        if feature.kind == "revolve" and "angle" in validated and abs(validated["angle"] - 360.0) > 1e-7:
+            raise ValueError("در این نسخه فقط دوران کامل ۳۶۰ درجه پشتیبانی می‌شود.")
+
         self._checkpoint()
-        # Preserve internal metadata (target_id, base_top_z) and update only
-        # editable dimensions already owned by this feature.
-        editable = {k: float(v) for k, v in parameters.items()
-                    if k in feature.parameters and k != "base_top_z"}
-        feature.parameters.update(editable)
+        feature.parameters.update(validated)
+
         if feature.kind in self._SKETCH_DIMENSIONS:
             mapping = self._SKETCH_DIMENSIONS[feature.kind]
             for constraint in feature.constraints:
@@ -400,28 +432,25 @@ class Document:
                 if dimension in mapping:
                     feature.parameters[mapping[dimension]] = float(constraint["value"])
             self._refresh_sketch_dependents(feature)
-        if feature.kind == "sketch_rectangle":
-            w, h = feature.parameters["x"], feature.parameters["y"]
-            cx = feature.parameters.get("center_x", 0.0)
-            cy = feature.parameters.get("center_y", 0.0)
-            profile = [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
-                       (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
-            for dependent in self.features:
-                if dependent.source_id == feature_id and dependent.kind in ("extrude", "revolve", "pocket"):
-                    dependent.parameters["x"], dependent.parameters["y"] = w, h
-                    if dependent.kind == "revolve":
-                        dependent.parameters["axis_x"] = cx - w / 2.0
-                    dependent.profile = profile
-                if dependent.kind == "loft" and feature_id in dependent.parameters.get("section_ids", []):
-                    self._refresh_loft(dependent)
-        elif feature.kind == "sketch_circle":
-            for dependent in self.features:
-                if dependent.kind == "hole" and dependent.source_id == feature_id:
-                    dependent.parameters["x"] = feature.parameters["x"]
-                    dependent.parameters["center_x"] = feature.parameters.get("center_x", 0.0)
-                    dependent.parameters["center_y"] = feature.parameters.get("center_y", 0.0)
-                if dependent.kind == "loft" and feature_id in dependent.parameters.get("section_ids", []):
-                    self._refresh_loft(dependent)
+
+        elif feature.kind == "sketch_rectangle":
+            # The sketch refresh above also updates every dependent profile.
+            pass
+
+        elif feature.kind == "pocket" and feature.source_id:
+            sketch = self.get_feature(feature.source_id)
+            cx = float(sketch.parameters.get("center_x", 0.0))
+            cy = float(sketch.parameters.get("center_y", 0.0))
+            width, height = float(feature.parameters["x"]), float(feature.parameters["y"])
+            feature.profile = [(cx-width/2, cy-height/2), (cx+width/2, cy-height/2),
+                               (cx+width/2, cy+height/2), (cx-width/2, cy+height/2)]
+
+        elif feature.kind == "hole" and feature.source_id:
+            sketch = self.get_feature(feature.source_id)
+            feature.parameters["x"] = float(feature.parameters["x"])
+            # Preserve explicitly edited hole position; sketch edits continue
+            # to drive the hole through _refresh_sketch_dependents.
+
         elif feature.kind in ("box", "extrude"):
             new_top = self._top_z(feature)
             for dependent in self.features:
