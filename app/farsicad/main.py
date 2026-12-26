@@ -65,7 +65,12 @@ class MainWindow(QMainWindow):
     def _refresh_tree(self):
         self.tree.clear(); root=QTreeWidgetItem(["قطعه اصلی"]); self.tree.addTopLevelItem(root)
         for f in self.doc.features:
-            item=QTreeWidgetItem([f.name]); item.setData(0,Qt.ItemDataRole.UserRole,f.id); root.addChild(item)
+            label = f.name
+            if f.kind == "sketch_rectangle":
+                plane = f.parameters.get("plane", "XY")
+                elevation = float(f.parameters.get("elevation", 0.0))
+                label += f"  |  {plane}  |  Z={elevation:.2f} mm"
+            item=QTreeWidgetItem([label]); item.setData(0,Qt.ItemDataRole.UserRole,f.id); root.addChild(item)
         root.setExpanded(True); self.viewport.set_document(self.doc)
     def _tree_selection(self):
         items=self.tree.selectedItems()
