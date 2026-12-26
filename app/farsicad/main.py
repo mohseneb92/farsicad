@@ -30,6 +30,7 @@ class MainWindow(QMainWindow):
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self._build_menu(); self._build_command_manager(); self._build_panels()
         self.viewport=Viewport(); self.viewport.set_document(self.doc); self.setCentralWidget(self.viewport)
+        self.viewport.selectionChanged.connect(self._topology_selection_changed)
         self.setStatusBar(QStatusBar()); self.statusBar().showMessage("آماده | واحد: میلی‌متر")
         self._refresh_tree()
     def _build_menu(self):
@@ -46,7 +47,15 @@ class MainWindow(QMainWindow):
             b=QPushButton(label); b.clicked.connect(fn); row.addWidget(b)
         tabs.addTab(home,"مدل‌سازی")
         sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("پروفایل‌های دوبعدی پارامتریک")); tabs.addTab(sketch,"اسکچ")
-        view=QWidget(); vl=QHBoxLayout(view); vl.addWidget(QLabel("نمایش سه‌بعدی سبک")); fit=QPushButton("بازنمایی"); fit.clicked.connect(self.viewport.update); vl.addWidget(fit); tabs.addTab(view,"نمایش")
+        view=QWidget(); vl=QHBoxLayout(view); vl.addWidget(QLabel("حالت انتخاب:"))
+        edge=QPushButton("انتخاب لبه"); edge.setCheckable(True); edge.setChecked(True)
+        face=QPushButton("انتخاب سطح"); face.setCheckable(True)
+        edge.clicked.connect(lambda: (face.setChecked(False), self.viewport.set_selection_mode("edge")))
+        face.clicked.connect(lambda: (edge.setChecked(False), self.viewport.set_selection_mode("face")))
+        clear=QPushButton("پاک‌کردن انتخاب"); clear.clicked.connect(self._clear_topology_selection)
+        fit=QPushButton("بازنمایی"); fit.clicked.connect(self.viewport.update)
+        for control in (edge, face, clear, fit): vl.addWidget(control)
+        tabs.addTab(view,"نمایش")
         self.addToolBarBreak(); toolbar=QToolBar("CommandManager"); toolbar.addWidget(tabs); self.addToolBar(toolbar)
     def _build_panels(self):
         self.tree=QTreeWidget(); self.tree.setHeaderLabels(["درخت طراحی"]); self.tree.itemSelectionChanged.connect(self._tree_selection)
@@ -82,6 +91,14 @@ class MainWindow(QMainWindow):
                 if k in self.spin: self.spin[k].setValue(v)
             if f.kind == "sketch_rectangle": self.spin["z"].setValue(10.0)
             elif f.kind == "sketch_circle": self.spin["x"].setValue(f.parameters["x"]); self.spin["y"].setValue(0.0); self.spin["z"].setValue(10.0); self.spin["center_x"].setValue(f.parameters.get("center_x",0.0)); self.spin["center_y"].setValue(f.parameters.get("center_y",0.0))
+    def _topology_selection_changed(self, kind, count):
+        label = "لبه" if kind == "edge" else "سطح"
+        self.statusBar().showMessage(f"{count} {label} انتخاب شده | Ctrl برای انتخاب چندگانه", 5000)
+
+    def _clear_topology_selection(self):
+        self.viewport.clear_selection()
+        self.statusBar().showMessage("انتخاب هندسی پاک شد", 2500)
+
     def add_box(self):
         try: f=self.doc.add_box(50,50,50); self._refresh_tree(); self.statusBar().showMessage(f"{f.name} ساخته شد",4000)
         except Exception as e: QMessageBox.warning(self,"خطا",str(e))
@@ -160,7 +177,8 @@ class MainWindow(QMainWindow):
         if not accepted:
             return
         try:
-            feature = self.doc.add_fillet(value)
+            selected = self.viewport.selected_edge_references
+            feature = self.doc.add_fillet(value, edge_references=selected or None)
             self._refresh_tree()
             self.statusBar().showMessage(f"{feature.name} به تاریخچه اضافه شد", 4000)
         except Exception as e:
@@ -172,7 +190,8 @@ class MainWindow(QMainWindow):
         if not accepted:
             return
         try:
-            feature = self.doc.add_chamfer(value)
+            selected = self.viewport.selected_edge_references
+            feature = self.doc.add_chamfer(value, edge_references=selected or None)
             self._refresh_tree()
             self.statusBar().showMessage(f"{feature.name} به تاریخچه اضافه شد", 4000)
         except Exception as e:
