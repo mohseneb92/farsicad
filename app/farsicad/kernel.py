@@ -55,6 +55,7 @@ class OpenCascadeKernel:
         from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet, BRepFilletAPI_MakeChamfer
         from OCP.BRepPrimAPI import (BRepPrimAPI_MakeBox, BRepPrimAPI_MakePrism,
                                      BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeRevol)
+        from OCP.BRepOffsetAPI import BRepOffsetAPI_ThruSections
         from OCP.IFSelect import IFSelect_RetDone
         from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
         from OCP.gp import gp_Pnt, gp_Vec, gp_Trsf, gp_Ax1, gp_Ax2, gp_Dir
@@ -66,6 +67,7 @@ class OpenCascadeKernel:
         self._MakePrism = BRepPrimAPI_MakePrism
         self._MakeCylinder = BRepPrimAPI_MakeCylinder
         self._MakeRevol = BRepPrimAPI_MakeRevol
+        self._ThruSections = BRepOffsetAPI_ThruSections
         self._Axis = gp_Ax1
         self._Direction = gp_Dir
         self._Cut = BRepAlgoAPI_Cut
@@ -95,7 +97,7 @@ class OpenCascadeKernel:
     def capabilities(self) -> KernelCapabilities:
         return KernelCapabilities(
             "Open CASCADE Technology (OCP)", True, True,
-            ("exact_box_brep", "exact_polygon_extrusion_brep",
+            ("exact_box_brep", "exact_polygon_extrusion_brep", "solid_loft",
              "boolean_pocket", "boolean_hole", "full_revolve", "edge_fillet", "edge_chamfer", "linear_pattern", "mirror", "step_export", "shape_validation"),
         )
 
@@ -157,6 +159,30 @@ class OpenCascadeKernel:
         builder = self._MakeRevol(face, axis, 2.0 * pi, True)
         if not builder.IsDone():
             raise ValueError("عملیات Revolve در هسته هندسی ناموفق بود.")
+        return self._accept_shape(builder.Shape())
+
+    def loft_profiles(self, profiles, heights, ruled: bool = False):
+        """Build a solid OCCT loft through ordered closed polygon sections."""
+        if len(profiles) < 2 or len(profiles) != len(heights):
+            raise ValueError("Loft به حداقل دو مقطع و ارتفاع متناظر نیاز دارد.")
+        normalized = [tuple((float(x), float(y)) for x, y in profile) for profile in profiles]
+        count = len(normalized[0])
+        if count < 3 or any(len(profile) != count for profile in normalized):
+            raise ValueError("تعداد رأس‌های مقاطع Loft باید یکسان و حداقل سه باشد.")
+        if len(set(float(z) for z in heights)) != len(heights):
+            raise ValueError("ارتفاع مقاطع Loft باید متفاوت باشد.")
+        builder = self._ThruSections(True, bool(ruled), 1.0e-6)
+        for profile, z in zip(normalized, heights):
+            polygon = self._MakePolygon()
+            for x, y in profile:
+                polygon.Add(self._Point(x, y, float(z)))
+            polygon.Close()
+            if not polygon.IsDone():
+                raise ValueError("ساخت یکی از مقاطع Loft ناموفق بود.")
+            builder.AddWire(polygon.Wire())
+        builder.Build()
+        if not builder.IsDone() or builder.Shape().IsNull():
+            raise ValueError("ساخت حجم Loft در هسته هندسی ناموفق بود.")
         return self._accept_shape(builder.Shape())
 
     def cut_profile(self, base_shape, profile, top_z: float, depth: float):
@@ -285,6 +311,8 @@ class OpenCascadeKernel:
                 by_id[feature.id] = self.revolve_profile(
                     feature.profile, feature.parameters["axis_x"],
                     feature.parameters["angle"])
+            elif feature.kind == "loft":
+                by_id[feature.id] = self.loft_profiles(feature.parameters["sections"], feature.parameters["heights"])
             elif feature.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror"):
                 base = by_id.get(feature.target_id)
                 if base is None:
@@ -311,7 +339,7 @@ class OpenCascadeKernel:
         consumed = {f.target_id for f in document.features
                     if f.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror") and f.visible}
         return [by_id[f.id] for f in document.features
-                if f.kind in ("box", "extrude", "revolve", "pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror")
+                if f.kind in ("box", "extrude", "revolve", "loft", "pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror")
                 and f.visible and f.id in by_id and f.id not in consumed]
 
     def tessellate(self, shape, linear_deflection: float = 0.6):
