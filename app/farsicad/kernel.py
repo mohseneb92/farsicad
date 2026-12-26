@@ -779,10 +779,10 @@ class OpenCascadeKernel:
                 base = by_id.get(feature.target_id)
                 if base is None:
                     raise ValueError("حجم پایه عملیات در تاریخچه پیدا نشد.")
-                if feature.kind in ("fillet", "chamfer"):
+                if feature.kind in ("fillet", "chamfer", "linear_pattern", "mirror"):
                     body_index = feature.parameters.get("target_body_index", 0)
                     if isinstance(body_index, bool) or not isinstance(body_index, int) or body_index < 0:
-                        raise ValueError("شماره بدنه هدف برای Fillet/Chamfer نامعتبر است.")
+                        raise ValueError("شماره بدنه هدف برای عملیات بدنه نامعتبر است.")
                     if isinstance(base, list):
                         if body_index >= len(base):
                             raise ValueError("بدنه هدف در مجموعه STEP پیدا نشد.")
@@ -796,11 +796,19 @@ class OpenCascadeKernel:
                             target_shape, feature.parameters["radius"],
                             feature.parameters.get("edge_indices"),
                             feature.parameters.get("edge_references"))
-                    else:
+                    elif feature.kind == "chamfer":
                         changed_shape = self.chamfer_edges(
                             target_shape, feature.parameters["distance"],
                             feature.parameters.get("edge_indices"),
                             feature.parameters.get("edge_references"))
+                    elif feature.kind == "linear_pattern":
+                        changed_shape = self.linear_pattern(
+                            target_shape, int(feature.parameters["count"]),
+                            feature.parameters["spacing"])
+                    else:
+                        changed_shape = self.mirror(
+                            target_shape, feature.parameters.get("plane", "YZ"),
+                            feature.parameters.get("offset", 0.0))
                     if isinstance(base, list):
                         updated_bodies = list(base)
                         updated_bodies[body_index] = changed_shape
@@ -808,7 +816,7 @@ class OpenCascadeKernel:
                     else:
                         by_id[feature.id] = changed_shape
                 elif isinstance(base, list):
-                    raise ValueError("این عملیات فعلاً روی مجموعه چندبدنه‌ای واردشده پشتیبانی نمی‌شود؛ فقط Fillet و Chamfer بدنه انتخاب‌شده مجاز است.")
+                    raise ValueError("این عملیات فعلاً روی مجموعه چندبدنه‌ای واردشده پشتیبانی نمی‌شود؛ عملیات مستقل بدنه باید هدف‌گذاری شود.")
                 elif feature.kind == "pocket":
                     top_offset = float(feature.parameters.get("base_top_offset", feature.parameters["base_top_z"]))
                     by_id[feature.id] = self.cut_profile(

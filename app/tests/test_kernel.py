@@ -714,5 +714,46 @@ class KernelAdapterTests(unittest.TestCase):
                      {"feature_id": doc.features[-1].id, "body_index": 1}],
                 )
 
+    def test_pattern_and_mirror_modify_only_the_selected_imported_step_body(self):
+        for operation in ("linear_pattern", "mirror"):
+            with self.subTest(operation=operation), tempfile.TemporaryDirectory() as folder:
+                source = Path(folder) / "two_bodies.step"
+                writer_kernel = OpenCascadeKernel()
+                writer = writer_kernel._StepWriter()
+                first = writer_kernel._MakeBox(10.0, 8.0, 6.0).Shape()
+                second = writer_kernel._MakeBox(
+                    writer_kernel._Point(20.0, 0.0, 0.0),
+                    writer_kernel._Point(30.0, 8.0, 6.0),
+                ).Shape()
+                self.assertEqual(writer.Transfer(first, writer_kernel._StepAsIs),
+                                 writer_kernel._StepDone)
+                self.assertEqual(writer.Transfer(second, writer_kernel._StepAsIs),
+                                 writer_kernel._StepDone)
+                self.assertEqual(writer.Write(str(source)), writer_kernel._StepDone)
+
+                kernel = OpenCascadeKernel()
+                imported = kernel.import_step(source)
+                doc = Document("Target individual STEP body")
+                feature = doc.add_imported_step(source)
+                if operation == "linear_pattern":
+                    doc.add_linear_pattern(2, 20.0, target_id=feature.id,
+                                           target_body_index=1)
+                else:
+                    doc.add_mirror("XY", 0.0, target_id=feature.id,
+                                   target_body_index=1)
+
+                rebuilt = OpenCascadeKernel()
+                result = rebuilt.rebuild_document(doc)
+                self.assertEqual(len(result), 2)
+                reports = [rebuilt.validate_shape(shape) for shape in result]
+                self.assertTrue(all(report["is_valid"] for report in reports))
+                self.assertAlmostEqual(reports[0]["volume"], 480.0, delta=1.0e-5)
+                self.assertAlmostEqual(reports[1]["volume"], 960.0, delta=1.0e-4)
+                self.assertEqual(
+                    rebuilt.last_rebuild_body_sources,
+                    [{"feature_id": doc.features[-1].id, "body_index": 0},
+                     {"feature_id": doc.features[-1].id, "body_index": 1}],
+                )
+
 if __name__ == "__main__":
     unittest.main()

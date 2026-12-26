@@ -261,33 +261,39 @@ class Document:
         self.features.append(feature)
         return feature
 
-    def add_linear_pattern(self, count: int, spacing: float) -> Feature:
-        if int(count) < 2 or int(count) > 100:
+    def add_linear_pattern(self, count: int, spacing: float, target_id=None,
+                           target_body_index=0) -> Feature:
+        if isinstance(count, bool) or not isinstance(count, int) or count < 2 or count > 100:
             raise ValueError("تعداد نمونه‌ها باید بین ۲ تا ۱۰۰ باشد.")
-        if spacing <= 0:
-            raise ValueError("فاصله الگو باید بزرگ‌تر از صفر باشد.")
-        target = self._latest_solid()
+        if not math.isfinite(float(spacing)) or spacing <= 0:
+            raise ValueError("فاصله الگو باید بزرگ‌تر از صفر و معتبر باشد.")
+        target = self._resolve_solid_target(target_id, include_imported=True)
+        body_index = self._validate_body_index(target_body_index)
         self._checkpoint()
         feature = Feature(
             f"feature-{uuid.uuid4().hex[:12]}", "linear_pattern",
-            f"Linear Pattern ×{int(count)}",
-            {"count": float(int(count)), "spacing": float(spacing)},
+            f"Linear Pattern ×{count}",
+            {"count": float(count), "spacing": float(spacing),
+             "target_body_index": body_index},
             True, None, None, target.id)
         self.features.append(feature)
         return feature
 
-    def add_mirror(self, plane: str = "YZ", offset: float = 0.0) -> Feature:
-        """Mirror the latest solid about a selected principal plane and offset."""
+    def add_mirror(self, plane: str = "YZ", offset: float = 0.0, target_id=None,
+                   target_body_index=0) -> Feature:
+        """Mirror the selected solid or individual imported STEP body."""
         if plane not in ("XY", "XZ", "YZ"):
             raise ValueError("صفحه آینه باید XY، XZ یا YZ باشد.")
         if not math.isfinite(float(offset)):
             raise ValueError("فاصله صفحه آینه باید عددی معتبر باشد.")
-        target = self._latest_solid()
+        target = self._resolve_solid_target(target_id, include_imported=True)
+        body_index = self._validate_body_index(target_body_index)
         self._checkpoint()
         feature = Feature(
             f"feature-{uuid.uuid4().hex[:12]}", "mirror",
             f"Mirror ({plane}, {float(offset):g})",
-            {"plane": plane, "offset": float(offset)},
+            {"plane": plane, "offset": float(offset),
+             "target_body_index": body_index},
             True, None, None, target.id)
         self.features.append(feature)
         return feature

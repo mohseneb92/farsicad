@@ -728,5 +728,24 @@ class DocumentTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "بدنه قابل ویرایش"):
                 doc.add_chamfer(1.0, target_id=sketch.id)
 
+    def test_pattern_and_mirror_can_target_individual_imported_step_bodies(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "two_bodies.step"
+            source.write_bytes(b"STEP payload")
+            doc = Document("Imported body transforms")
+            imported = doc.add_imported_step(source)
+            pattern = doc.add_linear_pattern(3, 25.0, target_id=imported.id,
+                                             target_body_index=1)
+            self.assertEqual(pattern.target_id, imported.id)
+            self.assertEqual(pattern.parameters["target_body_index"], 1)
+            mirror = doc.add_mirror("XY", 12.0, target_id=imported.id,
+                                    target_body_index=0)
+            self.assertEqual(mirror.target_id, imported.id)
+            self.assertEqual(mirror.parameters["target_body_index"], 0)
+
+            for invalid in (-1, True, 1.5):
+                with self.assertRaises(ValueError):
+                    doc.add_mirror(target_id=imported.id, target_body_index=invalid)
+
 if __name__ == "__main__":
     unittest.main()

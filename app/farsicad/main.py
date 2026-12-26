@@ -239,7 +239,12 @@ class MainWindow(QMainWindow):
         spacing, ok = QInputDialog.getDouble(self, "Linear Pattern", "فاصله در راستای X (میلی‌متر):", 60.0, 0.01, 100000.0, 2)
         if not ok: return
         try:
-            feature = self.doc.add_linear_pattern(count, spacing)
+            target = self.viewport.selected_face_target or self.viewport.selected_edge_target
+            feature = self.doc.add_linear_pattern(
+                count, spacing,
+                target_id=target["feature_id"] if target else None,
+                target_body_index=target["body_index"] if target else 0,
+            )
             self._refresh_tree()
             self.statusBar().showMessage(f"{feature.name} ایجاد شد", 4000)
         except Exception as e:
@@ -247,7 +252,11 @@ class MainWindow(QMainWindow):
 
     def add_mirror(self):
         try:
-            feature = self.doc.add_mirror()
+            target = self.viewport.selected_face_target or self.viewport.selected_edge_target
+            feature = self.doc.add_mirror(
+                target_id=target["feature_id"] if target else None,
+                target_body_index=target["body_index"] if target else 0,
+            )
             self._refresh_tree()
             self.statusBar().showMessage(f"{feature.name} ایجاد شد", 4000)
         except Exception as e:
