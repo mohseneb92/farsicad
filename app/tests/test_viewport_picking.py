@@ -2,6 +2,7 @@ import unittest
 
 from farsicad.viewport_picking import (
     pick_edge_hit, pick_face_hit, point_segment_distance, triangle_hit_depth,
+    resolve_topology_target,
 )
 
 
@@ -75,3 +76,39 @@ class ViewportPickingTests(unittest.TestCase):
                                       (0, ""), (0, None)):
             with self.assertRaises(ValueError):
                 qualify_topology_reference(body_index, reference)
+
+    def test_topology_target_resolves_face_and_edge_ownership(self):
+        items = [
+            {"reference": "body:0:face-a", "source_reference": "face-a",
+             "target_feature_id": "step-1", "target_body_index": 0},
+            {"reference": "body:0:face-b", "source_reference": "face-b",
+             "target_feature_id": "step-1", "target_body_index": 0},
+        ]
+        target = resolve_topology_target(
+            ["body:0:face-a", "body:0:face-b"], items, "سطح"
+        )
+        self.assertEqual(target, {
+            "feature_id": "step-1", "body_index": 0,
+            "references": ["face-a", "face-b"],
+        })
+        self.assertIsNone(resolve_topology_target([], items, "سطح"))
+
+    def test_topology_target_rejects_stale_and_mixed_body_selection(self):
+        items = [
+            {"reference": "body:0:edge-a", "source_reference": "edge-a",
+             "target_feature_id": "step-1", "target_body_index": 0},
+            {"reference": "body:1:edge-b", "source_reference": "edge-b",
+             "target_feature_id": "step-1", "target_body_index": 1},
+        ]
+        with self.assertRaisesRegex(ValueError, "دیگر در هندسه"):
+            resolve_topology_target(["stale"], items, "لبه")
+        with self.assertRaisesRegex(ValueError, "یک بدنه"):
+            resolve_topology_target(
+                ["body:0:edge-a", "body:1:edge-b"], items, "لبه"
+            )
+
+    def test_topology_target_rejects_missing_owner_metadata(self):
+        items = [{"reference": "face", "source_reference": "face",
+                  "target_feature_id": None, "target_body_index": 0}]
+        with self.assertRaisesRegex(ValueError, "مالک بدنه"):
+            resolve_topology_target(["face"], items, "سطح")

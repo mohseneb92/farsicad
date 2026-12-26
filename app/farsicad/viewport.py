@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QWidget
 from .model import Document
 from .kernel import create_kernel
 from .viewport_picking import (pick_edge_hit, pick_face_hit,
-                               qualify_topology_reference)
+                               qualify_topology_reference, resolve_topology_target)
 
 
 class Viewport(QWidget):
@@ -33,23 +33,24 @@ class Viewport(QWidget):
 
     @property
     def selected_edge_target(self):
-        if not self.selected_edges:
-            return None
-        lookup = {item["reference"]: item for item in self._topology_items["edge"]}
-        selected = [lookup.get(reference) for reference in self.selected_edges]
-        if any(item is None for item in selected):
-            raise ValueError("یکی از لبه‌های انتخاب‌شده دیگر در هندسه فعلی وجود ندارد.")
-        owners = {(item["target_feature_id"], item["target_body_index"])
-                  for item in selected}
-        if len(owners) != 1:
-            raise ValueError("برای Fillet یا Chamfer، لبه‌ها را فقط از یک بدنه انتخاب کنید.")
-        feature_id, body_index = next(iter(owners))
-        return {"feature_id": feature_id, "body_index": body_index,
-                "references": [item["source_reference"] for item in selected]}
+        return resolve_topology_target(
+            self.selected_edges, self._topology_items["edge"], "لبه"
+        )
+
+    @property
+    def selected_face_target(self):
+        return resolve_topology_target(
+            self.selected_faces, self._topology_items["face"], "سطح"
+        )
 
     @property
     def selected_edge_references(self):
         target = self.selected_edge_target
+        return target["references"] if target else []
+
+    @property
+    def selected_face_references(self):
+        target = self.selected_face_target
         return target["references"] if target else []
 
     def set_selection_mode(self, mode: str):

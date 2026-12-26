@@ -86,6 +86,28 @@ def pick_face_hit(candidates, cursor):
     return min(hits)[1]
 
 
+
+def resolve_topology_target(selected_references, topology_items, kind="توپولوژی"):
+    """Resolve selected revision-local topology items to one owning feature/body."""
+    if not selected_references:
+        return None
+    lookup = {item["reference"]: item for item in topology_items}
+    selected = [lookup.get(reference) for reference in selected_references]
+    if any(item is None for item in selected):
+        raise ValueError(f"یکی از {kind}های انتخاب‌شده دیگر در هندسه فعلی وجود ندارد.")
+    owners = {(item.get("target_feature_id"), item.get("target_body_index"))
+              for item in selected}
+    if len(owners) != 1:
+        raise ValueError(f"برای عملیات روی {kind}، فقط از یک بدنه انتخاب کنید.")
+    feature_id, body_index = next(iter(owners))
+    if feature_id is None or body_index is None:
+        raise ValueError(f"مالک بدنه {kind} انتخاب‌شده مشخص نیست.")
+    return {
+        "feature_id": feature_id,
+        "body_index": body_index,
+        "references": [item["source_reference"] for item in selected],
+    }
+
 def qualify_topology_reference(body_index, reference):
     """Namespace a revision-local topology reference by its owning body."""
     if isinstance(body_index, bool) or not isinstance(body_index, int) or body_index < 0:
