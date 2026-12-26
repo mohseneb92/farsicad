@@ -379,6 +379,17 @@ class DocumentTests(unittest.TestCase):
                 doc.add_chamfer(1.0, indices)
 
 
+    def test_sketch_edit_keeps_legacy_zero_z_compatible(self):
+        doc = Document()
+        sketch = doc.add_sketch_rectangle(20, 10)
+        doc.update_feature(sketch.id, {"x": 24, "y": 12, "z": 0})
+        self.assertEqual(sketch.parameters["z"], 0.0)
+        self.assertEqual((sketch.parameters["x"], sketch.parameters["y"]), (24.0, 12.0))
+        before = doc._state()
+        with self.assertRaises(ValueError):
+            doc.update_feature(sketch.id, {"z": 2})
+        self.assertEqual(doc._state(), before)
+
     def test_direct_feature_edits_cover_supported_parameters(self):
         doc = Document()
         box = doc.add_box(10, 12, 14)
