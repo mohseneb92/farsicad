@@ -24,6 +24,28 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertFalse(kernel.shapes[-1].IsNull())
 
 
+    def test_topology_catalog_enumerates_real_faces_and_edges(self):
+        kernel = OpenCascadeKernel()
+        shape = kernel._MakeBox(10.0, 20.0, 30.0).Shape()
+
+        edges = kernel.topology_catalog(shape, "edge")
+        faces = kernel.topology_catalog(shape, "face")
+
+        self.assertEqual(len(edges), 12)
+        self.assertEqual(len(faces), 6)
+        self.assertEqual([item["index"] for item in edges], list(range(1, 13)))
+        self.assertEqual([item["index"] for item in faces], list(range(1, 7)))
+        self.assertEqual(len({item["reference"] for item in edges}), 12)
+        self.assertEqual(len({item["reference"] for item in faces}), 6)
+        self.assertTrue(all(item["measure"] > 0 for item in edges + faces))
+        self.assertTrue(all(len(item["center"]) == 3 for item in edges + faces))
+
+    def test_topology_catalog_rejects_unknown_subshape_kind(self):
+        kernel = OpenCascadeKernel()
+        shape = kernel._MakeBox(10.0, 10.0, 10.0).Shape()
+        with self.assertRaisesRegex(ValueError, "face یا edge"):
+            kernel.topology_catalog(shape, "vertex")
+
     def test_exact_shape_tessellation_for_viewport(self):
         kernel = OpenCascadeKernel()
         kernel.create_box(10, 20, 30)

@@ -72,6 +72,8 @@ class OpenCascadeKernel:
         self._Circle = gp_Circ
         self._Analyzer = BRepCheck_Analyzer
         self._VolumeProperties = BRepGProp.VolumeProperties_s
+        self._SurfaceProperties = BRepGProp.SurfaceProperties_s
+        self._LinearProperties = BRepGProp.LinearProperties_s
         self._GProps = GProp_GProps
         self._MakeBox = BRepPrimAPI_MakeBox
         self._MakePrism = BRepPrimAPI_MakePrism
@@ -306,6 +308,43 @@ class OpenCascadeKernel:
         if not cut.IsDone():
             raise ValueError("عملیات سوراخ‌کاری Boolean ناموفق بود.")
         return self._accept_cut_result(base_shape, cut.Shape(), "Hole")
+
+    def topology_catalog(self, shape, kind: str = "edge") -> list[dict]:
+        """Describe actual OCCT faces or edges for viewport/property selection.
+
+        References are deterministic for the current B-Rep revision. They are
+        intentionally revision-local: callers must refresh the catalog after
+        any operation that changes topology.
+        """
+        import hashlib
+
+        if kind not in ("face", "edge"):
+            raise ValueError("نوع انتخاب باید face یا edge باشد.")
+        top_abs = self._TopAbsFace if kind == "face" else self._TopAbsEdge
+        shape_map = self._IndexedShapeMap()
+        self._MapShapes(shape, top_abs, shape_map)
+        items = []
+        for index in range(1, shape_map.Extent() + 1):
+            subshape = shape_map.FindKey(index)
+            props = self._GProps()
+            if kind == "face":
+                self._SurfaceProperties(subshape, props)
+            else:
+                self._LinearProperties(subshape, props)
+            center = props.CentreOfMass()
+            measure = abs(float(props.Mass()))
+            coordinates = tuple(round(float(value), 6) for value in
+                                (center.X(), center.Y(), center.Z()))
+            fingerprint = f"{kind}:{measure:.6f}:{coordinates}"
+            reference = hashlib.sha1(fingerprint.encode("ascii")).hexdigest()[:16]
+            items.append({
+                "kind": kind,
+                "index": index,
+                "reference": reference,
+                "center": coordinates,
+                "measure": round(measure, 6),
+            })
+        return items
 
     def _selected_edges(self, base_shape, edge_indices=None):
         # MapShapes builds a unique topological map; Explorer alone repeats
