@@ -253,9 +253,6 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertEqual(len(mixed_shapes), 1)
         self.assertTrue(kernel._Analyzer(mixed_shapes[0]).IsValid())
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_positioned_hole_cuts_at_sketch_center(self):
         doc = Document("Positioned hole test")
         base = doc.add_sketch_rectangle(60, 40)
@@ -270,3 +267,6 @@ if __name__ == "__main__":
         self.assertGreater(len(triangles), 20)
         self.assertAlmostEqual(min(p[0] for p in vertices), -30.0, delta=0.1)
         self.assertAlmostEqual(max(p[0] for p in vertices), 30.0, delta=0.1)
+
+if __name__ == "__main__":
+    unittest.main()
