@@ -426,6 +426,21 @@ class Document:
                 raise ValueError(f"مقدار {key} باید بزرگ‌تر از صفر باشد.")
             validated[key] = numeric
 
+        if feature.kind in ("pocket", "hole") and feature.source_id:
+            source_sketch = self.get_feature(feature.source_id)
+            dimensions = ({"x": "width", "y": "height"} if feature.kind == "pocket"
+                          else {"x": "radius", "center_x": "center_x", "center_y": "center_y"})
+            constrained_dimensions = {
+                item.get("dimension"): float(item.get("value"))
+                for item in source_sketch.constraints
+            }
+            for key, dimension in dimensions.items():
+                if key in validated and dimension in constrained_dimensions:
+                    if abs(validated[key] - constrained_dimensions[dimension]) > 1e-9:
+                        raise ValueError(
+                            f"بُعد {dimension} اسکچ با قید اندازه‌گذاری کنترل می‌شود؛ ابتدا قید را ویرایش یا حذف کنید."
+                        )
+
         if feature.kind == "extrude" and feature.source_id:
             source_sketch = self.get_feature(feature.source_id)
             constrained_dimensions = {
@@ -461,17 +476,18 @@ class Document:
 
         elif feature.kind == "pocket" and feature.source_id:
             sketch = self.get_feature(feature.source_id)
-            cx = float(sketch.parameters.get("center_x", 0.0))
-            cy = float(sketch.parameters.get("center_y", 0.0))
-            width, height = float(feature.parameters["x"]), float(feature.parameters["y"])
-            feature.profile = [(cx-width/2, cy-height/2), (cx+width/2, cy-height/2),
-                               (cx+width/2, cy+height/2), (cx-width/2, cy+height/2)]
+            if "x" in validated:
+                sketch.parameters["x"] = validated["x"]
+            if "y" in validated:
+                sketch.parameters["y"] = validated["y"]
+            self._refresh_sketch_dependents(sketch)
 
         elif feature.kind == "hole" and feature.source_id:
             sketch = self.get_feature(feature.source_id)
-            feature.parameters["x"] = float(feature.parameters["x"])
-            # Preserve explicitly edited hole position; sketch edits continue
-            # to drive the hole through _refresh_sketch_dependents.
+            for key in ("x", "center_x", "center_y"):
+                if key in validated:
+                    sketch.parameters[key] = validated[key]
+            self._refresh_sketch_dependents(sketch)
 
         elif feature.kind == "extrude" and feature.source_id:
             source_sketch = self.get_feature(feature.source_id)

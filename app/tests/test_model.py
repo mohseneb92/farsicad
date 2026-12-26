@@ -110,6 +110,61 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(pocket.parameters["base_top_z"], 20.0)
         self.assertEqual(pocket.parameters["z"], 4.0)
 
+    def test_direct_pocket_edit_updates_source_sketch_and_undo(self):
+        doc = Document()
+        base = doc.add_sketch_rectangle(40, 30)
+        doc.add_extrude(base.id, 20)
+        profile = doc.add_sketch_rectangle(10, 8, 2, -3)
+        pocket = doc.add_pocket(profile.id, 6)
+
+        doc.update_feature(pocket.id, {"x": 14, "y": 9, "z": 4})
+        self.assertEqual((profile.parameters["x"], profile.parameters["y"]), (14.0, 9.0))
+        self.assertEqual((pocket.parameters["x"], pocket.parameters["y"], pocket.parameters["z"]),
+                         (14.0, 9.0, 4.0))
+        self.assertEqual(pocket.profile, [(-5.0, -7.5), (9.0, -7.5),
+                                          (9.0, 1.5), (-5.0, 1.5)])
+        self.assertTrue(doc.undo())
+        self.assertEqual((doc.get_feature(profile.id).parameters["x"],
+                          doc.get_feature(profile.id).parameters["y"]), (10.0, 8.0))
+
+    def test_direct_hole_edit_updates_source_circle_and_undo(self):
+        doc = Document()
+        base = doc.add_sketch_rectangle(60, 40)
+        doc.add_extrude(base.id, 20)
+        circle = doc.add_sketch_circle(3, 5, -4)
+        hole = doc.add_hole(circle.id, 12)
+
+        doc.update_feature(hole.id, {"x": 5, "center_x": -8, "center_y": 6, "z": 9})
+        self.assertEqual((circle.parameters["x"], circle.parameters["center_x"],
+                          circle.parameters["center_y"]), (5.0, -8.0, 6.0))
+        self.assertEqual((hole.parameters["x"], hole.parameters["center_x"],
+                          hole.parameters["center_y"], hole.parameters["z"]),
+                         (5.0, -8.0, 6.0, 9.0))
+        self.assertTrue(doc.undo())
+        restored = doc.get_feature(circle.id)
+        self.assertEqual((restored.parameters["x"], restored.parameters["center_x"],
+                          restored.parameters["center_y"]), (3.0, 5.0, -4.0))
+
+    def test_direct_cut_edit_respects_driving_sketch_constraints(self):
+        doc = Document()
+        base = doc.add_sketch_rectangle(60, 40)
+        doc.add_extrude(base.id, 20)
+        profile = doc.add_sketch_rectangle(10, 8)
+        pocket = doc.add_pocket(profile.id, 6)
+        doc.add_dimension_constraint(profile.id, "width", 10)
+        before = doc._state()
+        with self.assertRaises(ValueError):
+            doc.update_feature(pocket.id, {"x": 12})
+        self.assertEqual(doc._state(), before)
+
+        circle = doc.add_sketch_circle(3)
+        hole = doc.add_hole(circle.id, 8)
+        doc.add_dimension_constraint(circle.id, "radius", 3)
+        before = doc._state()
+        with self.assertRaises(ValueError):
+            doc.update_feature(hole.id, {"x": 4})
+        self.assertEqual(doc._state(), before)
+
     def test_direct_pad_edit_updates_source_sketch_and_dependents(self):
         doc = Document()
         base_sketch = doc.add_sketch_rectangle(40, 30)
