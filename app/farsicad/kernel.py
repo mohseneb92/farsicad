@@ -313,11 +313,20 @@ class OpenCascadeKernel:
             result = fuse.Shape()
         return self._accept_shape(result)
 
-    def mirror_yz(self, base_shape):
-        """Mirror a solid across the global YZ plane and fuse both halves."""
+    def mirror(self, base_shape, plane: str = "YZ", offset: float = 0.0):
+        """Mirror and fuse a solid across an offset principal plane."""
+        normals = {
+            "XY": (0.0, 0.0, 1.0),
+            "XZ": (0.0, 1.0, 0.0),
+            "YZ": (1.0, 0.0, 0.0),
+        }
+        if plane not in normals or not __import__("math").isfinite(float(offset)):
+            raise ValueError("صفحه یا فاصله Mirror معتبر نیست.")
+        normal = normals[plane]
+        origin = tuple(float(offset) * component for component in normal)
         transform = self._Transform3D()
-        plane = self._Axis2(self._Point(0.0, 0.0, 0.0), self._Direction(1.0, 0.0, 0.0))
-        transform.SetMirror(plane)
+        mirror_plane = self._Axis2(self._Point(*origin), self._Direction(*normal))
+        transform.SetMirror(mirror_plane)
         mirrored = self._Transform(base_shape, transform, True)
         if not mirrored.IsDone() or mirrored.Shape().IsNull():
             raise ValueError("تبدیل آینه‌ای هندسه ناموفق بود.")
@@ -326,6 +335,10 @@ class OpenCascadeKernel:
         if not fuse.IsDone() or fuse.Shape().IsNull():
             raise ValueError("ادغام هندسه آینه‌ای ناموفق بود.")
         return self._accept_shape(fuse.Shape())
+
+    def mirror_yz(self, base_shape):
+        """Backward-compatible YZ mirror."""
+        return self.mirror(base_shape, "YZ", 0.0)
 
     def rebuild_document(self, document):
         """Rebuild exact shapes from native parametric features."""
@@ -368,7 +381,9 @@ class OpenCascadeKernel:
                     by_id[feature.id] = self.linear_pattern(
                         base, int(feature.parameters["count"]), feature.parameters["spacing"])
                 else:
-                    by_id[feature.id] = self.mirror_yz(base)
+                    by_id[feature.id] = self.mirror(
+                        base, feature.parameters.get("plane", "YZ"),
+                        feature.parameters.get("offset", 0.0))
         consumed = {f.target_id for f in document.features
                     if f.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror") and f.visible}
         return [by_id[f.id] for f in document.features

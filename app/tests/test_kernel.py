@@ -304,3 +304,28 @@ class KernelAdapterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_mirror_supports_all_principal_planes_and_offsets(self):
+        from OCP.BRepGProp import BRepGProp
+        from OCP.GProp import GProp_GProps
+        kernel = OpenCascadeKernel()
+        base = kernel._MakeBox(10.0, 8.0, 6.0).Shape()
+        for plane, offset in (("YZ", 12.0), ("XZ", 15.0), ("XY", 10.0)):
+            mirrored = kernel.mirror(base, plane, offset)
+            self.assertTrue(kernel._Analyzer(mirrored).IsValid())
+            props = GProp_GProps()
+            BRepGProp.VolumeProperties_s(mirrored, props)
+            self.assertAlmostEqual(props.Mass(), 2.0 * 10.0 * 8.0 * 6.0, delta=1.0e-5)
+        with self.assertRaises(ValueError):
+            kernel.mirror(base, "AB", 0.0)
+
+    def test_document_rebuild_uses_selected_mirror_plane(self):
+        doc = Document("XZ mirror rebuild")
+        sketch = doc.add_sketch_rectangle(10, 8, center_x=0, center_y=0)
+        doc.add_extrude(sketch.id, 6)
+        doc.add_mirror("XZ", 15)
+        shapes = OpenCascadeKernel().rebuild_document(doc)
+        self.assertEqual(len(shapes), 1)
+        self.assertTrue(OpenCascadeKernel()._Analyzer(shapes[0]).IsValid())
+

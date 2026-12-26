@@ -380,3 +380,17 @@ class DocumentTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_mirror_feature_persists_plane_and_offset(self):
+        doc = Document("Mirror options")
+        sketch = doc.add_sketch_rectangle(10, 8)
+        doc.add_extrude(sketch.id, 6)
+        feature = doc.add_mirror("XZ", 12.5)
+        self.assertEqual(feature.parameters, {"plane": "XZ", "offset": 12.5})
+        self.assertIn("XZ", feature.name)
+        with self.assertRaises(ValueError):
+            doc.add_mirror("AB")
+        with self.assertRaises(ValueError):
+            doc.add_mirror("XY", float("nan"))
+

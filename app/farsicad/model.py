@@ -228,12 +228,19 @@ class Document:
         self.features.append(feature)
         return feature
 
-    def add_mirror(self) -> Feature:
+    def add_mirror(self, plane: str = "YZ", offset: float = 0.0) -> Feature:
+        """Mirror the latest solid about a selected principal plane and offset."""
+        if plane not in ("XY", "XZ", "YZ"):
+            raise ValueError("صفحه آینه باید XY، XZ یا YZ باشد.")
+        if not math.isfinite(float(offset)):
+            raise ValueError("فاصله صفحه آینه باید عددی معتبر باشد.")
         target = self._latest_solid()
         self._checkpoint()
         feature = Feature(
             f"feature-{uuid.uuid4().hex[:12]}", "mirror",
-            "Mirror (YZ Plane)", {}, True, None, None, target.id)
+            f"Mirror ({plane}, {float(offset):g})",
+            {"plane": plane, "offset": float(offset)},
+            True, None, None, target.id)
         self.features.append(feature)
         return feature
 
