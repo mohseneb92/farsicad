@@ -1,6 +1,7 @@
 """Native parametric document model for FarsiCAD."""
 from __future__ import annotations
 import json
+import math
 import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -16,6 +17,26 @@ class Feature:
     source_id: str | None = None
     profile: list[tuple[float, float]] | None = None
     target_id: str | None = None
+
+
+def _loft_profile(sketch: Feature, samples_per_edge: int = 8) -> list[tuple[float, float]]:
+    """Return a consistently sampled 32-point XY profile for Loft sections."""
+    params = sketch.parameters
+    cx, cy = float(params.get("center_x", 0.0)), float(params.get("center_y", 0.0))
+    if sketch.kind == "sketch_circle":
+        radius, count = float(params["x"]), samples_per_edge * 4
+        return [(cx + radius * math.cos(2.0 * math.pi * i / count), cy + radius * math.sin(2.0 * math.pi * i / count)) for i in range(count)]
+    if sketch.kind == "sketch_rectangle":
+        width, height = float(params["x"]), float(params["y"])
+        corners = [(cx-width/2, cy-height/2), (cx+width/2, cy-height/2), (cx+width/2, cy+height/2), (cx-width/2, cy+height/2)]
+        points = []
+        for index, start in enumerate(corners):
+            end = corners[(index + 1) % len(corners)]
+            for step in range(samples_per_edge):
+                t = step / samples_per_edge
+                points.append((start[0] + (end[0]-start[0])*t, start[1] + (end[1]-start[1])*t))
+        return points
+    raise ValueError("نوع اسکچ برای Loft پشتیبانی نمی‌شود.")
 
 def _feature_from_dict(data: dict[str, Any]) -> Feature:
     """Restore JSON arrays to the model's canonical tuple-based profile."""
@@ -69,14 +90,16 @@ class Document:
         self.features.append(feature)
         return feature
 
-    def add_sketch_circle(self, radius: float, center_x: float = 0.0, center_y: float = 0.0) -> Feature:
+    def add_sketch_circle(self, radius: float, center_x: float = 0.0, center_y: float = 0.0, plane: str = "XY", elevation: float = 0.0) -> Feature:
         if radius <= 0:
             raise ValueError("شعاع دایره باید بزرگ‌تر از صفر باشد.")
+        if plane not in ("XY", "XZ", "YZ"):
+            raise ValueError("صفحه اسکچ باید XY، XZ یا YZ باشد.")
         self._checkpoint()
         number = sum(f.kind.startswith("sketch") for f in self.features) + 1
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "sketch_circle",
                           f"اسکچ دایره {number}",
-                          {"x": float(radius), "y": 0.0, "z": 0.0, "center_x": float(center_x), "center_y": float(center_y)})
+                          {"x": float(radius), "y": 0.0, "z": 0.0, "center_x": float(center_x), "center_y": float(center_y), "plane": plane, "elevation": float(elevation)})
         self.features.append(feature)
         return feature
 
@@ -99,34 +122,26 @@ class Document:
         return feature
 
     def add_loft(self, sketch_ids: list[str]) -> Feature:
-        """Create a solid loft through two or more compatible rectangular XY sketches."""
+        """Create a solid loft through two or more rectangular/circular XY sketches."""
         if len(sketch_ids) < 2:
             raise ValueError("برای Loft حداقل دو اسکچ لازم است.")
         if len(set(sketch_ids)) != len(sketch_ids):
             raise ValueError("اسکچ‌های Loft نباید تکراری باشند.")
         sketches = [self.get_feature(sketch_id) for sketch_id in sketch_ids]
-        if any(sketch.kind != "sketch_rectangle" for sketch in sketches):
-            raise ValueError("فعلاً Loft فقط بین اسکچ‌های مستطیلی پشتیبانی می‌شود.")
+        if any(sketch.kind not in ("sketch_rectangle", "sketch_circle") for sketch in sketches):
+            raise ValueError("Loft فقط بین اسکچ‌های مستطیلی و دایره‌ای پشتیبانی می‌شود.")
         if any(sketch.parameters.get("plane", "XY") != "XY" for sketch in sketches):
             raise ValueError("فعلاً تمام مقاطع Loft باید روی صفحه XY باشند.")
         heights = [float(sketch.parameters.get("elevation", 0.0)) for sketch in sketches]
         if len(set(heights)) != len(heights):
             raise ValueError("ارتفاع مقاطع Loft باید متفاوت باشد.")
-        # OCCT expects sections in path order; normalize user selection by height.
         ordered = sorted(zip(heights, sketches), key=lambda item: item[0])
         heights = [height for height, _ in ordered]
         sketches = [sketch for _, sketch in ordered]
-        profiles = []
-        for sketch in sketches:
-            w, h = float(sketch.parameters["x"]), float(sketch.parameters["y"])
-            cx = float(sketch.parameters.get("center_x", 0.0))
-            cy = float(sketch.parameters.get("center_y", 0.0))
-            profiles.append([(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
-                             (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)])
+        profiles = [_loft_profile(sketch) for sketch in sketches]
         section_ids = [sketch.id for sketch in sketches]
         self._checkpoint()
-        feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "loft",
-                          f"Loft ({len(sketches)} مقطع)",
+        feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "loft", f"Loft ({len(sketches)} مقطع)",
                           {"section_ids": section_ids, "sections": profiles, "heights": heights},
                           True, section_ids[0], None)
         self.features.append(feature)
@@ -289,25 +304,28 @@ class Document:
                         dependent.parameters["axis_x"] = cx - w / 2.0
                     dependent.profile = profile
                 if dependent.kind == "loft" and feature_id in dependent.parameters.get("section_ids", []):
-                    updated_sections, updated_heights = [], []
-                    for section_id in dependent.parameters["section_ids"]:
-                        section = self.get_feature(section_id)
-                        sw, sh = float(section.parameters["x"]), float(section.parameters["y"])
-                        scx, scy = float(section.parameters.get("center_x", 0.0)), float(section.parameters.get("center_y", 0.0))
-                        updated_sections.append([(scx-sw/2, scy-sh/2), (scx+sw/2, scy-sh/2), (scx+sw/2, scy+sh/2), (scx-sw/2, scy+sh/2)])
-                        updated_heights.append(float(section.parameters.get("elevation", 0.0)))
-                    dependent.parameters["sections"], dependent.parameters["heights"] = updated_sections, updated_heights
+                    self._refresh_loft(dependent)
         elif feature.kind == "sketch_circle":
             for dependent in self.features:
                 if dependent.kind == "hole" and dependent.source_id == feature_id:
                     dependent.parameters["x"] = feature.parameters["x"]
                     dependent.parameters["center_x"] = feature.parameters.get("center_x", 0.0)
                     dependent.parameters["center_y"] = feature.parameters.get("center_y", 0.0)
+                if dependent.kind == "loft" and feature_id in dependent.parameters.get("section_ids", []):
+                    self._refresh_loft(dependent)
         elif feature.kind in ("box", "extrude"):
             new_top = self._top_z(feature)
             for dependent in self.features:
                 if dependent.target_id == feature_id and dependent.kind in ("pocket", "hole"):
                     dependent.parameters["base_top_z"] = new_top
+
+    def _refresh_loft(self, loft: Feature) -> None:
+        """Rebuild dependent Loft sections after any source sketch edit."""
+        sections = [self.get_feature(section_id) for section_id in loft.parameters.get("section_ids", [])]
+        ordered = sorted(sections, key=lambda section: float(section.parameters.get("elevation", 0.0)))
+        loft.parameters["section_ids"] = [section.id for section in ordered]
+        loft.parameters["sections"] = [_loft_profile(section) for section in ordered]
+        loft.parameters["heights"] = [float(section.parameters.get("elevation", 0.0)) for section in ordered]
 
     def delete_feature(self, feature_id: str) -> list[str]:
         """Delete a feature and every downstream feature that depends on it."""
