@@ -42,7 +42,7 @@ class MainWindow(QMainWindow):
     def _build_command_manager(self):
         tabs=QTabWidget(); tabs.setMaximumHeight(112)
         home=QWidget(); row=QHBoxLayout(home); row.setAlignment(Qt.AlignmentFlag.AlignRight)
-        for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("Hole",self.add_hole),("Revolve",self.add_revolve),("Fillet",self.add_fillet),("Chamfer",self.add_chamfer),("الگوی خطی",self.add_linear_pattern),("قرینه‌سازی",self.add_mirror),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
+        for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("Hole",self.add_hole),("Revolve",self.add_revolve),("Loft",self.add_loft),("Fillet",self.add_fillet),("Chamfer",self.add_chamfer),("الگوی خطی",self.add_linear_pattern),("قرینه‌سازی",self.add_mirror),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
             b=QPushButton(label); b.clicked.connect(fn); row.addWidget(b)
         tabs.addTab(home,"مدل‌سازی")
         sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("پروفایل‌های دوبعدی پارامتریک")); tabs.addTab(sketch,"اسکچ")
@@ -88,7 +88,9 @@ class MainWindow(QMainWindow):
             if not ok: return
             plane, ok = QInputDialog.getItem(self, "صفحه اسکچ", "صفحه مرجع:", ["XY", "XZ", "YZ"], 0, False)
             if not ok: return
-            feature = self.doc.add_sketch_rectangle(40.0, 30.0, center_x, center_y, plane)
+            elevation, ok = QInputDialog.getDouble(self, "ارتفاع صفحه اسکچ", "ارتفاع صفحه Z (میلی‌متر):", 0.0, -100000.0, 100000.0, 2)
+            if not ok: return
+            feature = self.doc.add_sketch_rectangle(40.0, 30.0, center_x, center_y, plane, elevation)
             self._refresh_tree()
             self.statusBar().showMessage(f"{feature.name} ساخته شد", 4000)
         except Exception as e:
@@ -114,6 +116,27 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"{feature.name} ایجاد شد", 4000)
         except Exception as e:
             QMessageBox.warning(self, "خطای Pad", str(e))
+    def add_loft(self):
+        if not self.selected_id:
+            QMessageBox.information(self, "Loft", "ابتدا اولین اسکچ مستطیلی را از درخت انتخاب کنید.")
+            return
+        try:
+            first = self.doc.get_feature(self.selected_id)
+            if first.kind != "sketch_rectangle":
+                raise ValueError("برای Loft باید اسکچ مستطیلی انتخاب شود.")
+            candidates = [f for f in self.doc.features if f.kind == "sketch_rectangle" and f.id != first.id and f.parameters.get("plane", "XY") == "XY"]
+            if not candidates:
+                raise ValueError("ابتدا حداقل یک اسکچ مستطیلی دیگر روی صفحه XY بسازید.")
+            labels = [f.name + " | Z=" + str(f.parameters.get("elevation", 0.0)) for f in candidates]
+            chosen, ok = QInputDialog.getItem(self, "مقاطع Loft", "مقطع دوم را انتخاب کنید:", labels, 0, False)
+            if not ok: return
+            second = candidates[labels.index(chosen)]
+            feature = self.doc.add_loft([first.id, second.id])
+            self._refresh_tree()
+            self.statusBar().showMessage(str(feature.name) + " ساخته شد", 4000)
+        except Exception as e:
+            QMessageBox.warning(self, "خطای Loft", str(e))
+
     def add_revolve(self):
         if not self.selected_id:
             QMessageBox.information(self, "Revolve", "ابتدا اسکچ مستطیلی را از درخت انتخاب کنید.")
