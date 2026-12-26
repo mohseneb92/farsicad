@@ -48,7 +48,7 @@ class OpenCascadeKernel:
         from OCP.BRepMesh import BRepMesh_IncrementalMesh
         from OCP.BRep import BRep_Tool
         from OCP.TopExp import TopExp, TopExp_Explorer
-        from OCP.TopTools import TopTools_IndexedMapOfShape
+        from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
         from OCP.TopAbs import TopAbs_FACE, TopAbs_EDGE, TopAbs_REVERSED
         from OCP.TopoDS import TopoDS
         from OCP.TopLoc import TopLoc_Location
@@ -81,7 +81,7 @@ class OpenCascadeKernel:
         self._Mesh = BRepMesh_IncrementalMesh
         self._Explorer = TopExp_Explorer
         self._MapShapes = TopExp.MapShapes_s
-        self._IndexedShapeMap = TopTools_IndexedMapOfShape
+        self._IndexedShapeMap = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
         self._TopAbsFace = TopAbs_FACE
         self._TopAbsEdge = TopAbs_EDGE
         self._MakeFillet = BRepFilletAPI_MakeFillet
