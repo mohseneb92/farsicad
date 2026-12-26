@@ -92,6 +92,8 @@ class OpenCascadeKernel:
         self._IndexedShapeMap = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
         self._TopAbsFace = TopAbs_FACE
         self._TopAbsEdge = TopAbs_EDGE
+        self._TopAbsSolid = TopAbs_SOLID
+        self._TopAbsShell = TopAbs_SHELL
         self._MakeFillet = BRepFilletAPI_MakeFillet
         self._MakeChamfer = BRepFilletAPI_MakeChamfer
         self._TopAbsReversed = TopAbs_REVERSED
@@ -140,8 +142,8 @@ class OpenCascadeKernel:
             return count
 
         analyzer_valid = bool(self._Analyzer(shape).IsValid())
-        solid_count = count_subshapes(TopAbs_SOLID)
-        shell_count = count_subshapes(TopAbs_SHELL)
+        solid_count = count_subshapes(self._TopAbsSolid)
+        shell_count = count_subshapes(self._TopAbsShell)
         face_count = count_subshapes(self._TopAbsFace)
         edge_count = count_subshapes(self._TopAbsEdge)
         volume_props, surface_props = self._GProps(), self._GProps()
