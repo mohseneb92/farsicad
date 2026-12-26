@@ -3,6 +3,8 @@ import unittest
 from pathlib import Path
 from farsicad.model import Document, box_mesh, extrude_mesh
 
+def square(w,h): return [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
+
 class DocumentTests(unittest.TestCase):
     def test_add_undo_redo(self):
         doc=Document(); doc.add_box(10,20,30)
@@ -306,9 +308,6 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(restored_loft.parameters["section_ids"], [circle.id, rectangle.id])
         self.assertEqual(restored_loft.parameters["heights"], [0.0, 30.0])
 
-if __name__=="__main__": unittest.main()
-
-def square(w,h): return [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
 
     def test_dimension_constraints_drive_sketch_and_dependents(self):
         doc = Document()
@@ -353,3 +352,6 @@ def square(w,h): return [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
             self.assertTrue(loaded.sketch_constraint_status(sketch.id)["fully_constrained"])
         self.assertTrue(doc.undo())
         self.assertFalse(doc.sketch_constraint_status(sketch.id)["fully_constrained"])
+
+if __name__ == "__main__":
+    unittest.main()
