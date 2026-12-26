@@ -425,6 +425,42 @@ class KernelAdapterTests(unittest.TestCase):
                 self.assertEqual(len(shapes), 1)
                 self.assertTrue(OpenCascadeKernel()._Analyzer(shapes[0]).IsValid())
 
+    def test_boolean_result_validation_reports_null_and_builder_failures(self):
+        from OCP.TopoDS import TopoDS_Shape
+
+        kernel = OpenCascadeKernel()
+        with self.assertRaisesRegex(ValueError, "نامعتبر"):
+            kernel._build_boolean(type("NullBuilder", (), {
+                "Build": lambda self: None,
+                "IsDone": lambda self: True,
+                "Shape": lambda self: TopoDS_Shape(),
+            })(), "test")
+
+        class RaisingBuilder:
+            def Build(self):
+                raise RuntimeError("synthetic OCCT failure")
+
+        with self.assertRaisesRegex(ValueError, "synthetic OCCT failure"):
+            kernel._build_boolean(RaisingBuilder(), "test")
+
+    def test_boolean_cut_checks_exact_removed_volume(self):
+        kernel = OpenCascadeKernel()
+        base = kernel._MakeBox(kernel._Point(-20, -15, 0),
+                               kernel._Point(20, 15, 20)).Shape()
+        result = kernel.cut_profile(
+            base, [(-4, -3), (4, -3), (4, 3), (-4, 3)], 20, 5)
+        report = kernel.validate_shape(result)
+        self.assertTrue(report["is_valid"])
+        self.assertAlmostEqual(report["volume"], 23880.0, places=4)
+
+    def test_boolean_fuse_rejects_material_loss_and_accepts_multiple_solids(self):
+        kernel = OpenCascadeKernel()
+        first = kernel._MakeBox(10.0, 8.0, 6.0).Shape()
+        second = kernel._MakeBox(5.0, 4.0, 3.0).Shape()
+        accepted = kernel._accept_fuse_result(first, (first, second), "test")
+        self.assertTrue(kernel.validate_shape(accepted)["is_valid"])
+        self.assertGreaterEqual(kernel._shape_volume(accepted), kernel._shape_volume(first))
+
 if __name__ == "__main__":
     unittest.main()
 

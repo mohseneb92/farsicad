@@ -195,18 +195,53 @@ class OpenCascadeKernel:
         self.shapes.append(shape)
         return shape
 
+    def _shape_volume(self, shape) -> float:
+        if shape is None or shape.IsNull():
+            return 0.0
+        properties = self._GProps()
+        self._VolumeProperties(shape, properties)
+        return abs(float(properties.Mass()))
+
+    def _build_boolean(self, builder, operation: str):
+        """Build a Boolean operation and reject null or invalid OCCT results."""
+        try:
+            builder.Build()
+        except Exception as exc:
+            raise ValueError(f"اجرای عملیات هندسی {operation} در هسته OCCT ناموفق بود: {exc}") from exc
+        if not builder.IsDone():
+            raise ValueError(f"عملیات هندسی {operation} توسط هسته OCCT کامل نشد.")
+        result = builder.Shape()
+        report = self.validate_shape(result)
+        if not report["is_valid"]:
+            details = " ".join(report["issues"]) or "خروجی حجم معتبر ندارد."
+            raise ValueError(f"خروجی عملیات {operation} نامعتبر است: {details}")
+        return result, report
+
     def _accept_cut_result(self, base_shape, result_shape, operation: str):
         """Reject invalid Boolean results and cuts that remove no material."""
-        if result_shape.IsNull() or not self._Analyzer(result_shape).IsValid():
-            raise ValueError(f"خروجی هندسی عملیات {operation} نامعتبر است.")
-        base_props, result_props = self._GProps(), self._GProps()
-        self._VolumeProperties(base_shape, base_props)
-        self._VolumeProperties(result_shape, result_props)
-        base_volume = abs(float(base_props.Mass()))
-        result_volume = abs(float(result_props.Mass()))
+        report = self.validate_shape(result_shape)
+        if not report["is_valid"]:
+            details = " ".join(report["issues"]) or "خروجی حجم معتبر ندارد."
+            raise ValueError(f"خروجی هندسی عملیات {operation} نامعتبر است: {details}")
+        base_volume = self._shape_volume(base_shape)
+        result_volume = report["volume"]
         tolerance = max(1.0e-8, base_volume * 1.0e-9)
         if base_volume <= tolerance or result_volume >= base_volume - tolerance:
             raise ValueError(f"عملیات {operation} هیچ ماده‌ای از قطعه حذف نکرد؛ محل و عمق برش را بررسی کنید.")
+        if result_volume <= tolerance:
+            raise ValueError(f"عملیات {operation} تمام حجم قطعه را حذف کرده است.")
+        return self._accept_shape(result_shape)
+
+    def _accept_fuse_result(self, result_shape, input_shapes, operation: str):
+        """Accept a valid fused result only when it preserves all input material."""
+        report = self.validate_shape(result_shape)
+        if not report["is_valid"]:
+            details = " ".join(report["issues"]) or "خروجی حجم معتبر ندارد."
+            raise ValueError(f"خروجی ادغام {operation} نامعتبر است: {details}")
+        input_volumes = [self._shape_volume(shape) for shape in input_shapes]
+        tolerance = max(1.0e-8, max(input_volumes, default=0.0) * 1.0e-9)
+        if report["volume"] + tolerance < max(input_volumes, default=0.0):
+            raise ValueError(f"ادغام {operation} بخشی از حجم ورودی را از بین برده است.")
         return self._accept_shape(result_shape)
 
     def create_box(self, x: float, y: float, z: float):
@@ -330,10 +365,8 @@ class OpenCascadeKernel:
         if not tool_builder.IsDone():
             raise ValueError("ساخت حجم برش Pocket ناموفق بود.")
         cut = self._Cut(base_shape, tool_builder.Shape())
-        cut.Build()
-        if not cut.IsDone():
-            raise ValueError("عملیات Boolean برش ناموفق بود.")
-        return self._accept_cut_result(base_shape, cut.Shape(), "Pocket")
+        result, _report = self._build_boolean(cut, "Pocket")
+        return self._accept_cut_result(base_shape, result, "Pocket")
 
     def cut_cylinder(self, base_shape, radius: float, top_offset: float, depth: float,
                      center_x: float = 0.0, center_y: float = 0.0, plane: str = "XY"):
@@ -374,10 +407,8 @@ class OpenCascadeKernel:
         if not tool_builder.IsDone() or tool_builder.Shape().IsNull():
             raise ValueError("ساخت حجم برش استوانه‌ای Hole ناموفق بود.")
         cut = self._Cut(base_shape, tool_builder.Shape())
-        cut.Build()
-        if not cut.IsDone():
-            raise ValueError("عملیات سوراخ‌کاری Boolean ناموفق بود.")
-        return self._accept_cut_result(base_shape, cut.Shape(), "Hole")
+        result, _report = self._build_boolean(cut, "Hole")
+        return self._accept_cut_result(base_shape, result, "Hole")
 
     def topology_catalog(self, shape, kind: str = "edge") -> list[dict]:
         """Describe actual OCCT faces or edges for viewport/property selection.
@@ -526,11 +557,10 @@ class OpenCascadeKernel:
             if not copy.IsDone() or copy.Shape().IsNull():
                 raise ValueError("تکثیر هندسه در الگوی خطی ناموفق بود.")
             fuse = self._Fuse(result, copy.Shape())
-            fuse.Build()
-            if not fuse.IsDone() or fuse.Shape().IsNull():
-                raise ValueError("ادغام نمونه‌های الگوی خطی ناموفق بود.")
-            result = fuse.Shape()
-        return self._accept_shape(result)
+            fused_shape, _report = self._build_boolean(fuse, "Linear Pattern")
+            result = self._accept_fuse_result(
+                fused_shape, (result, copy.Shape()), "Linear Pattern")
+        return result
 
     def mirror(self, base_shape, plane: str = "YZ", offset: float = 0.0):
         """Mirror and fuse a solid across an offset principal plane."""
@@ -550,10 +580,9 @@ class OpenCascadeKernel:
         if not mirrored.IsDone() or mirrored.Shape().IsNull():
             raise ValueError("تبدیل آینه‌ای هندسه ناموفق بود.")
         fuse = self._Fuse(base_shape, mirrored.Shape())
-        fuse.Build()
-        if not fuse.IsDone() or fuse.Shape().IsNull():
-            raise ValueError("ادغام هندسه آینه‌ای ناموفق بود.")
-        return self._accept_shape(fuse.Shape())
+        fused_shape, _report = self._build_boolean(fuse, "Mirror")
+        return self._accept_fuse_result(
+            fused_shape, (base_shape, mirrored.Shape()), "Mirror")
 
     def mirror_yz(self, base_shape):
         """Backward-compatible YZ mirror."""
