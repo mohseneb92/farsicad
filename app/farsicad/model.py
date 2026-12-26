@@ -340,51 +340,69 @@ class Document:
         # Backward-compatible XY top-face helper.
         return Document._cut_reference(feature)[1]
 
-    def add_pocket(self, sketch_id: str, depth: float) -> Feature:
+    def add_pocket(self, sketch_id: str, depth: float, target_id=None,
+                   target_body_index=0) -> Feature:
         sketch = self.get_feature(sketch_id)
         if sketch.kind != "sketch_rectangle":
             raise ValueError("برای Pocket باید یک اسکچ مستطیلی انتخاب شود.")
         plane = sketch.parameters.get("plane", "XY")
-        if depth <= 0:
+        if not math.isfinite(float(depth)) or depth <= 0:
             raise ValueError("عمق Pocket باید بزرگ‌تر از صفر باشد.")
-        target = self._latest_solid()
-        base_plane, top_offset = self._cut_reference(target)
-        if plane != base_plane:
-            raise ValueError("صفحه اسکچ Pocket باید با صفحه اصلی حجم پایه یکسان باشد.")
+        target = self._resolve_solid_target(target_id, include_imported=True)
+        body_index = self._validate_body_index(target_body_index)
+        if target.kind == "imported_step":
+            top_offset = float(sketch.parameters.get("elevation", 0.0))
+        else:
+            if body_index != 0:
+                raise ValueError("شماره بدنه هدف برای این حجم نامعتبر است.")
+            base_plane, top_offset = self._cut_reference(target)
+            if plane != base_plane:
+                raise ValueError("صفحه اسکچ Pocket باید با صفحه اصلی حجم پایه یکسان باشد.")
         self._checkpoint()
         w, h = sketch.parameters["x"], sketch.parameters["y"]
         cx, cy = sketch.parameters.get("center_x", 0.0), sketch.parameters.get("center_y", 0.0)
         profile = [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
                    (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
+        parameters = {"x": w, "y": h, "z": float(depth), "plane": plane,
+                      "base_top_offset": top_offset,
+                      "base_top_z": top_offset if plane == "XY" else 0.0}
+        if target.kind == "imported_step" or body_index != 0:
+            parameters["target_body_index"] = body_index
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "pocket",
-                          f"Pocket({sketch.name})",
-                          {"x": w, "y": h, "z": float(depth), "plane": plane,
-                           "base_top_offset": top_offset,
-                           "base_top_z": top_offset if plane == "XY" else 0.0},
+                          f"Pocket({sketch.name})", parameters,
                           True, sketch_id, profile, target.id)
         self.features.append(feature)
         return feature
 
-    def add_hole(self, sketch_id: str, depth: float) -> Feature:
+    def add_hole(self, sketch_id: str, depth: float, target_id=None,
+                 target_body_index=0) -> Feature:
         sketch = self.get_feature(sketch_id)
         if sketch.kind != "sketch_circle":
             raise ValueError("برای Hole باید یک اسکچ دایره‌ای انتخاب شود.")
         plane = sketch.parameters.get("plane", "XY")
-        if depth <= 0:
+        if not math.isfinite(float(depth)) or depth <= 0:
             raise ValueError("عمق سوراخ باید بزرگ‌تر از صفر باشد.")
-        target = self._latest_solid()
-        base_plane, top_offset = self._cut_reference(target)
-        if plane != base_plane:
-            raise ValueError("صفحه اسکچ Hole باید با صفحه اصلی حجم پایه یکسان باشد.")
+        target = self._resolve_solid_target(target_id, include_imported=True)
+        body_index = self._validate_body_index(target_body_index)
+        if target.kind == "imported_step":
+            top_offset = float(sketch.parameters.get("elevation", 0.0))
+        else:
+            if body_index != 0:
+                raise ValueError("شماره بدنه هدف برای این حجم نامعتبر است.")
+            base_plane, top_offset = self._cut_reference(target)
+            if plane != base_plane:
+                raise ValueError("صفحه اسکچ Hole باید با صفحه اصلی حجم پایه یکسان باشد.")
         self._checkpoint()
         radius = float(sketch.parameters["x"])
+        parameters = {"x": radius, "z": float(depth), "plane": plane,
+                      "center_x": sketch.parameters.get("center_x", 0.0),
+                      "center_y": sketch.parameters.get("center_y", 0.0),
+                      "base_top_offset": top_offset,
+                      "base_top_z": top_offset if plane == "XY" else 0.0}
+        if target.kind == "imported_step" or body_index != 0:
+            parameters["target_body_index"] = body_index
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "hole",
-                          f"Hole({sketch.name})",
-                          {"x": radius, "z": float(depth), "plane": plane,
-                           "center_x": sketch.parameters.get("center_x", 0.0),
-                           "center_y": sketch.parameters.get("center_y", 0.0),
-                           "base_top_offset": top_offset,
-                           "base_top_z": top_offset if plane == "XY" else 0.0},
+                          f"Hole({sketch.name})", parameters,
                           True, sketch_id, None, target.id)
         self.features.append(feature)
         return feature

@@ -779,56 +779,53 @@ class OpenCascadeKernel:
                 base = by_id.get(feature.target_id)
                 if base is None:
                     raise ValueError("حجم پایه عملیات در تاریخچه پیدا نشد.")
-                if feature.kind in ("fillet", "chamfer", "linear_pattern", "mirror"):
-                    body_index = feature.parameters.get("target_body_index", 0)
-                    if isinstance(body_index, bool) or not isinstance(body_index, int) or body_index < 0:
-                        raise ValueError("شماره بدنه هدف برای عملیات بدنه نامعتبر است.")
-                    if isinstance(base, list):
-                        if body_index >= len(base):
-                            raise ValueError("بدنه هدف در مجموعه STEP پیدا نشد.")
-                        target_shape = base[body_index]
-                    else:
-                        if body_index != 0:
-                            raise ValueError("شماره بدنه هدف برای این حجم نامعتبر است.")
-                        target_shape = base
-                    if feature.kind == "fillet":
-                        changed_shape = self.fillet_edges(
-                            target_shape, feature.parameters["radius"],
-                            feature.parameters.get("edge_indices"),
-                            feature.parameters.get("edge_references"))
-                    elif feature.kind == "chamfer":
-                        changed_shape = self.chamfer_edges(
-                            target_shape, feature.parameters["distance"],
-                            feature.parameters.get("edge_indices"),
-                            feature.parameters.get("edge_references"))
-                    elif feature.kind == "linear_pattern":
-                        changed_shape = self.linear_pattern(
-                            target_shape, int(feature.parameters["count"]),
-                            feature.parameters["spacing"])
-                    else:
-                        changed_shape = self.mirror(
-                            target_shape, feature.parameters.get("plane", "YZ"),
-                            feature.parameters.get("offset", 0.0))
-                    if isinstance(base, list):
-                        updated_bodies = list(base)
-                        updated_bodies[body_index] = changed_shape
-                        by_id[feature.id] = updated_bodies
-                    else:
-                        by_id[feature.id] = changed_shape
-                elif isinstance(base, list):
-                    raise ValueError("این عملیات فعلاً روی مجموعه چندبدنه‌ای واردشده پشتیبانی نمی‌شود؛ عملیات مستقل بدنه باید هدف‌گذاری شود.")
+                body_index = feature.parameters.get("target_body_index", 0)
+                if isinstance(body_index, bool) or not isinstance(body_index, int) or body_index < 0:
+                    raise ValueError("شماره بدنه هدف برای عملیات بدنه نامعتبر است.")
+                if isinstance(base, list):
+                    if body_index >= len(base):
+                        raise ValueError("بدنه هدف در مجموعه STEP پیدا نشد.")
+                    target_shape = base[body_index]
+                else:
+                    if body_index != 0:
+                        raise ValueError("شماره بدنه هدف برای این حجم نامعتبر است.")
+                    target_shape = base
+                if feature.kind == "fillet":
+                    changed_shape = self.fillet_edges(
+                        target_shape, feature.parameters["radius"],
+                        feature.parameters.get("edge_indices"),
+                        feature.parameters.get("edge_references"))
+                elif feature.kind == "chamfer":
+                    changed_shape = self.chamfer_edges(
+                        target_shape, feature.parameters["distance"],
+                        feature.parameters.get("edge_indices"),
+                        feature.parameters.get("edge_references"))
+                elif feature.kind == "linear_pattern":
+                    changed_shape = self.linear_pattern(
+                        target_shape, int(feature.parameters["count"]),
+                        feature.parameters["spacing"])
+                elif feature.kind == "mirror":
+                    changed_shape = self.mirror(
+                        target_shape, feature.parameters.get("plane", "YZ"),
+                        feature.parameters.get("offset", 0.0))
                 elif feature.kind == "pocket":
                     top_offset = float(feature.parameters.get("base_top_offset", feature.parameters["base_top_z"]))
-                    by_id[feature.id] = self.cut_profile(
-                        base, feature.profile, top_offset, feature.parameters["z"],
+                    changed_shape = self.cut_profile(
+                        target_shape, feature.profile, top_offset, feature.parameters["z"],
                         feature.parameters.get("plane", "XY"))
-                elif feature.kind == "hole":
+                else:
                     top_offset = float(feature.parameters.get("base_top_offset", feature.parameters["base_top_z"]))
-                    by_id[feature.id] = self.cut_cylinder(
-                        base, feature.parameters["x"], top_offset, feature.parameters["z"],
+                    changed_shape = self.cut_cylinder(
+                        target_shape, feature.parameters["x"], top_offset, feature.parameters["z"],
                         feature.parameters.get("center_x", 0.0),
                         feature.parameters.get("center_y", 0.0),
                         feature.parameters.get("plane", "XY"))
+                if isinstance(base, list):
+                    updated_bodies = list(base)
+                    updated_bodies[body_index] = changed_shape
+                    by_id[feature.id] = updated_bodies
+                else:
+                    by_id[feature.id] = changed_shape
                 elif feature.kind == "linear_pattern":
                     by_id[feature.id] = self.linear_pattern(
                         base, int(feature.parameters["count"]), feature.parameters["spacing"])
