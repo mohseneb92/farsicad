@@ -156,8 +156,9 @@ class Document:
         sketch = self.get_feature(sketch_id)
         if sketch.kind != "sketch_rectangle":
             raise ValueError("برای Revolve باید یک اسکچ مستطیلی انتخاب شود.")
-        if sketch.parameters.get("plane", "XY") != "XY":
-            raise ValueError("Revolve فعلاً فقط از اسکچ روی صفحه XY پشتیبانی می‌کند.")
+        plane = sketch.parameters.get("plane", "XY")
+        if plane not in ("XY", "XZ", "YZ"):
+            raise ValueError("صفحه اسکچ برای Revolve معتبر نیست.")
         self._checkpoint()
         w, h = float(sketch.parameters["x"]), float(sketch.parameters["y"])
         cx, cy = sketch.parameters.get("center_x", 0.0), sketch.parameters.get("center_y", 0.0)
@@ -165,7 +166,7 @@ class Document:
                    (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
         feature = Feature(
             f"feature-{uuid.uuid4().hex[:12]}", "revolve",
-            f"Revolve({sketch.name})", {"angle": 360.0, "axis_x": cx-w/2},
+            f"Revolve({sketch.name})", {"angle": 360.0, "axis_x": cx-w/2, "plane": plane},
             True, sketch_id, profile)
         self.features.append(feature)
         return feature

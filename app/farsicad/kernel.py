@@ -158,25 +158,38 @@ class OpenCascadeKernel:
             self._shape_cache[key] = self._accept_shape(prism.Shape())
         return extrude_mesh(profile, depth)
 
-    def revolve_profile(self, profile, axis_x: float, angle_degrees: float = 360.0):
-        """Create an exact solid by revolving a planar closed profile around Y."""
+    def revolve_profile(self, profile, axis_x: float, angle_degrees: float = 360.0,
+                        plane: str = "XY"):
+        """Create an exact 360-degree revolve on any principal sketch plane."""
         from math import pi
         normalized = tuple((float(x), float(y)) for x, y in profile)
         if len(normalized) < 3 or not 0 < angle_degrees <= 360:
             raise ValueError("پروفایل یا زاویه Revolve معتبر نیست.")
         if abs(float(angle_degrees) - 360.0) > 1e-7:
             raise ValueError("در این نسخه فقط دوران کامل ۳۶۰ درجه پشتیبانی می‌شود.")
+        if plane not in ("XY", "XZ", "YZ"):
+            raise ValueError("صفحه Revolve باید XY، XZ یا YZ باشد.")
         if any(x < float(axis_x) - 1e-7 for x, _ in normalized):
             raise ValueError("پروفایل نباید از محور دوران عبور کند.")
+        point_map = {
+            "XY": lambda x, y: (x, y, 0.0),
+            "XZ": lambda x, y: (x, 0.0, y),
+            "YZ": lambda x, y: (0.0, x, y),
+        }
+        axis_map = {
+            "XY": ((float(axis_x), 0.0, 0.0), (0.0, 1.0, 0.0)),
+            "XZ": ((float(axis_x), 0.0, 0.0), (0.0, 0.0, 1.0)),
+            "YZ": ((0.0, float(axis_x), 0.0), (0.0, 0.0, 1.0)),
+        }
         polygon = self._MakePolygon()
         for x, y in normalized:
-            polygon.Add(self._Point(x, y, 0.0))
+            polygon.Add(self._Point(*point_map[plane](x, y)))
         polygon.Close()
         if not polygon.IsDone():
             raise ValueError("ساخت پروفایل Revolve ناموفق بود.")
         face = self._MakeFace(polygon.Wire()).Face()
-        axis = self._Axis(self._Point(float(axis_x), 0.0, 0.0),
-                          self._Direction(0.0, 1.0, 0.0))
+        axis_origin, axis_direction = axis_map[plane]
+        axis = self._Axis(self._Point(*axis_origin), self._Direction(*axis_direction))
         builder = self._MakeRevol(face, axis, 2.0 * pi, True)
         if not builder.IsDone():
             raise ValueError("عملیات Revolve در هسته هندسی ناموفق بود.")
@@ -356,7 +369,7 @@ class OpenCascadeKernel:
             elif feature.kind == "revolve":
                 by_id[feature.id] = self.revolve_profile(
                     feature.profile, feature.parameters["axis_x"],
-                    feature.parameters["angle"])
+                    feature.parameters["angle"], feature.parameters.get("plane", "XY"))
             elif feature.kind == "loft":
                 by_id[feature.id] = self.loft_profiles(feature.parameters["sections"], feature.parameters["heights"])
             elif feature.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror"):

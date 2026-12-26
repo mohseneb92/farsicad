@@ -52,6 +52,24 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertGreater(len(vertices), 20)
         self.assertGreater(len(triangles), 20)
 
+    def test_exact_revolve_supports_all_principal_sketch_planes(self):
+        for plane in ("XY", "XZ", "YZ"):
+            with self.subTest(plane=plane):
+                doc = Document(f"Revolve on {plane}")
+                sketch = doc.add_sketch_rectangle(12, 20, plane=plane)
+                doc.add_revolve(sketch.id)
+                kernel = OpenCascadeKernel()
+                shapes = kernel.rebuild_document(doc)
+                self.assertEqual(len(shapes), 1)
+                self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
+                vertices, triangles = kernel.tessellate(shapes[0], 0.8)
+                self.assertGreater(len(vertices), 20)
+                self.assertGreater(len(triangles), 20)
+                spans = [max(p[i] for p in vertices) - min(p[i] for p in vertices)
+                         for i in range(3)]
+                axial_axis = {"XY": 1, "XZ": 2, "YZ": 2}[plane]
+                self.assertAlmostEqual(spans[axial_axis], 20.0, delta=0.2)
+
     def test_step_export_from_parametric_document(self):
         doc = Document("STEP export test")
         sketch = doc.add_sketch_rectangle(40, 20)
