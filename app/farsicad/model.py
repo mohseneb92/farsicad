@@ -385,7 +385,7 @@ class Document:
             "box": {"x", "y", "z"},
             "sketch_rectangle": {"x", "y", "z", "center_x", "center_y", "elevation"},
             "sketch_circle": {"x", "z", "center_x", "center_y", "elevation"},
-            "extrude": {"z"},
+            "extrude": {"x", "y", "z"},
             "revolve": {"angle"},
             "pocket": {"x", "y", "z"},
             "hole": {"x", "z", "center_x", "center_y"},
@@ -425,6 +425,18 @@ class Document:
                 raise ValueError(f"مقدار {key} باید بزرگ‌تر از صفر باشد.")
             validated[key] = numeric
 
+        if feature.kind == "extrude" and feature.source_id:
+            source_sketch = self.get_feature(feature.source_id)
+            constrained_dimensions = {
+                item.get("dimension"): float(item.get("value"))
+                for item in source_sketch.constraints
+                if item.get("dimension") in ("width", "height")
+            }
+            for key, dimension in (("x", "width"), ("y", "height")):
+                if key in validated and dimension in constrained_dimensions:
+                    if abs(validated[key] - constrained_dimensions[dimension]) > 1e-9:
+                        raise ValueError(f"بُعد {dimension} اسکچ با قید اندازه‌گذاری کنترل می‌شود؛ ابتدا قید را ویرایش یا حذف کنید.")
+
         if feature.kind == "linear_pattern" and "count" in validated:
             if not validated["count"].is_integer() or not 2 <= validated["count"] <= 100:
                 raise ValueError("تعداد نمونه‌های الگو باید عدد صحیحی بین ۲ تا ۱۰۰ باشد.")
@@ -460,7 +472,20 @@ class Document:
             # Preserve explicitly edited hole position; sketch edits continue
             # to drive the hole through _refresh_sketch_dependents.
 
-        elif feature.kind in ("box", "extrude"):
+        elif feature.kind == "extrude" and feature.source_id:
+            source_sketch = self.get_feature(feature.source_id)
+            if "x" in validated:
+                source_sketch.parameters["x"] = validated["x"]
+            if "y" in validated:
+                source_sketch.parameters["y"] = validated["y"]
+            if "x" in validated or "y" in validated:
+                self._refresh_sketch_dependents(source_sketch)
+            new_top = self._top_z(feature)
+            for dependent in self.features:
+                if dependent.target_id == feature_id and dependent.kind in ("pocket", "hole"):
+                    dependent.parameters["base_top_z"] = new_top
+
+        elif feature.kind == "box":
             new_top = self._top_z(feature)
             for dependent in self.features:
                 if dependent.target_id == feature_id and dependent.kind in ("pocket", "hole"):

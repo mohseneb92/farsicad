@@ -110,6 +110,39 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(pocket.parameters["base_top_z"], 20.0)
         self.assertEqual(pocket.parameters["z"], 4.0)
 
+    def test_direct_pad_edit_updates_source_sketch_and_dependents(self):
+        doc = Document()
+        base_sketch = doc.add_sketch_rectangle(40, 30)
+        pad = doc.add_extrude(base_sketch.id, 20)
+        cut_sketch = doc.add_sketch_rectangle(10, 8)
+        pocket = doc.add_pocket(cut_sketch.id, 6)
+
+        doc.update_feature(pad.id, {"x": 45, "y": 35, "z": 25})
+        self.assertEqual((base_sketch.parameters["x"], base_sketch.parameters["y"]), (45.0, 35.0))
+        self.assertEqual((pad.parameters["x"], pad.parameters["y"], pad.parameters["z"]), (45.0, 35.0, 25.0))
+        self.assertEqual(pad.profile, [(-22.5, -17.5), (22.5, -17.5),
+                                       (22.5, 17.5), (-22.5, 17.5)])
+        self.assertEqual(pocket.parameters["base_top_z"], 25.0)
+
+        self.assertTrue(doc.undo())
+        restored_sketch = doc.get_feature(base_sketch.id)
+        restored_pad = doc.get_feature(pad.id)
+        restored_pocket = doc.get_feature(pocket.id)
+        self.assertEqual((restored_sketch.parameters["x"], restored_sketch.parameters["y"]), (40.0, 30.0))
+        self.assertEqual(restored_pad.profile, [(-20.0, -15.0), (20.0, -15.0),
+                                                (20.0, 15.0), (-20.0, 15.0)])
+        self.assertEqual(restored_pocket.parameters["base_top_z"], 20.0)
+
+    def test_direct_pad_edit_respects_driving_sketch_constraints(self):
+        doc = Document()
+        sketch = doc.add_sketch_rectangle(40, 30)
+        pad = doc.add_extrude(sketch.id, 20)
+        doc.add_dimension_constraint(sketch.id, "width", 40)
+        before = doc._state()
+        with self.assertRaises(ValueError):
+            doc.update_feature(pad.id, {"x": 45})
+        self.assertEqual(doc._state(), before)
+
     def test_editing_base_updates_dependent_cut_reference(self):
         doc = Document()
         base_sketch = doc.add_sketch_rectangle(40, 30)
