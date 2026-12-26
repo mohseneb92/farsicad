@@ -52,6 +52,8 @@ class OpenCascadeKernel:
         from OCP.TopoDS import TopoDS
         from OCP.TopLoc import TopLoc_Location
         from OCP.BRepCheck import BRepCheck_Analyzer
+        from OCP.BRepGProp import BRepGProp
+        from OCP.GProp import GProp_GProps
         from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet, BRepFilletAPI_MakeChamfer
         from OCP.BRepPrimAPI import (BRepPrimAPI_MakeBox, BRepPrimAPI_MakePrism,
                                      BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeRevol)
@@ -63,6 +65,8 @@ class OpenCascadeKernel:
         self._MakeFace = BRepBuilderAPI_MakeFace
         self._MakePolygon = BRepBuilderAPI_MakePolygon
         self._Analyzer = BRepCheck_Analyzer
+        self._VolumeProperties = BRepGProp.VolumeProperties_s
+        self._GProps = GProp_GProps
         self._MakeBox = BRepPrimAPI_MakeBox
         self._MakePrism = BRepPrimAPI_MakePrism
         self._MakeCylinder = BRepPrimAPI_MakeCylinder
@@ -110,6 +114,20 @@ class OpenCascadeKernel:
             raise ValueError("هسته هندسی نتوانست یک حجم معتبر بسازد.")
         self.shapes.append(shape)
         return shape
+
+    def _accept_cut_result(self, base_shape, result_shape, operation: str):
+        """Reject invalid Boolean results and cuts that remove no material."""
+        if result_shape.IsNull() or not self._Analyzer(result_shape).IsValid():
+            raise ValueError(f"خروجی هندسی عملیات {operation} نامعتبر است.")
+        base_props, result_props = self._GProps(), self._GProps()
+        self._VolumeProperties(base_shape, base_props)
+        self._VolumeProperties(result_shape, result_props)
+        base_volume = abs(float(base_props.Mass()))
+        result_volume = abs(float(result_props.Mass()))
+        tolerance = max(1.0e-8, base_volume * 1.0e-9)
+        if base_volume <= tolerance or result_volume >= base_volume - tolerance:
+            raise ValueError(f"عملیات {operation} هیچ ماده‌ای از قطعه حذف نکرد؛ محل و عمق برش را بررسی کنید.")
+        return self._accept_shape(result_shape)
 
     def create_box(self, x: float, y: float, z: float):
         key = ("box", float(x), float(y), float(z))
@@ -204,7 +222,7 @@ class OpenCascadeKernel:
         cut.Build()
         if not cut.IsDone():
             raise ValueError("عملیات Boolean برش ناموفق بود.")
-        return self._accept_shape(cut.Shape())
+        return self._accept_cut_result(base_shape, cut.Shape(), "Pocket")
 
     def cut_cylinder(self, base_shape, radius: float, top_z: float, depth: float, center_x: float = 0.0, center_y: float = 0.0):
         """Cut a positioned cylindrical hole downward from a solid's top face."""
@@ -224,7 +242,7 @@ class OpenCascadeKernel:
         cut.Build()
         if not cut.IsDone():
             raise ValueError("عملیات سوراخ‌کاری Boolean ناموفق بود.")
-        return self._accept_shape(cut.Shape())
+        return self._accept_cut_result(base_shape, cut.Shape(), "Hole")
 
     def fillet_edges(self, base_shape, radius: float):
         """Apply a constant-radius fillet to every edge of a solid."""

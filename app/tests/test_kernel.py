@@ -268,5 +268,19 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertAlmostEqual(min(p[0] for p in vertices), -30.0, delta=0.1)
         self.assertAlmostEqual(max(p[0] for p in vertices), 30.0, delta=0.1)
 
+    def test_pocket_rejects_profile_that_does_not_intersect_base_solid(self):
+        kernel = OpenCascadeKernel()
+        base = kernel._MakeBox(kernel._Point(-10, -10, -5),
+                               kernel._Point(10, 10, 5)).Shape()
+        with self.assertRaisesRegex(ValueError, "هیچ ماده‌ای"):
+            kernel.cut_profile(base, [(40, 40), (45, 40), (45, 45), (40, 45)], 5, 3)
+
+    def test_hole_rejects_circle_that_does_not_intersect_base_solid(self):
+        kernel = OpenCascadeKernel()
+        base = kernel._MakeBox(kernel._Point(-10, -10, -5),
+                               kernel._Point(10, 10, 5)).Shape()
+        with self.assertRaisesRegex(ValueError, "هیچ ماده‌ای"):
+            kernel.cut_cylinder(base, 2, 5, 3, 40, 40)
+
 if __name__ == "__main__":
     unittest.main()
