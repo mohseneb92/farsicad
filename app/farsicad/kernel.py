@@ -230,6 +230,23 @@ class OpenCascadeKernel:
             raise ValueError(f"عملیات {operation} هیچ ماده‌ای از قطعه حذف نکرد؛ محل و عمق برش را بررسی کنید.")
         if result_volume <= tolerance:
             raise ValueError(f"عملیات {operation} تمام حجم قطعه را حذف کرده است.")
+
+        # A smaller total volume is not sufficient: a faulty cut result could
+        # also contain unrelated material outside the original body.
+        try:
+            added_material = self._Cut(result_shape, base_shape)
+            added_material.Build()
+            if not added_material.IsDone():
+                raise ValueError("محاسبه ماده خارج از قطعه کامل نشد.")
+            added_volume = self._shape_volume(added_material.Shape())
+        except Exception as exc:
+            raise ValueError(
+                f"کنترل عدم افزودن ماده در عملیات {operation} ناموفق بود: {exc}"
+            ) from exc
+        if added_volume > tolerance:
+            raise ValueError(
+                f"خروجی عملیات {operation} شامل ماده‌ای خارج از قطعه پایه است."
+            )
         return self._accept_shape(result_shape)
 
     def _accept_fuse_result(self, result_shape, input_shapes, operation: str):

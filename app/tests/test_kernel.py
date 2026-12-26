@@ -485,6 +485,30 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertTrue(report["is_valid"])
         self.assertAlmostEqual(report["volume"], 23760.0, places=4)
 
+    def test_boolean_cut_rejects_material_outside_base_shape(self):
+        kernel = OpenCascadeKernel()
+        base = kernel._MakeBox(40.0, 30.0, 20.0).Shape()
+        cutter = kernel._MakeBox(8.0, 6.0, 5.0).Shape()
+        cutter_move = kernel._Transform3D()
+        cutter_move.SetTranslation(kernel._Vector(0.0, 0.0, 5.0))
+        cutter = kernel._Transform(cutter, cutter_move, True).Shape()
+        cut_builder = kernel._Cut(base, cutter)
+        cut_builder.Build()
+        self.assertTrue(cut_builder.IsDone())
+        valid_cut = cut_builder.Shape()
+
+        outside = kernel._MakeBox(1.0, 1.0, 1.0).Shape()
+        outside_move = kernel._Transform3D()
+        outside_move.SetTranslation(kernel._Vector(50.0, 0.0, 0.0))
+        outside = kernel._Transform(outside, outside_move, True).Shape()
+        fuse = kernel._Fuse(valid_cut, outside)
+        fuse.Build()
+        self.assertTrue(fuse.IsDone())
+        contaminated_result = fuse.Shape()
+
+        with self.assertRaisesRegex(ValueError, "ماده‌ای خارج"):
+            kernel._accept_cut_result(base, contaminated_result, "test cut")
+
     def test_boolean_fuse_checks_that_every_input_is_preserved(self):
         from OCP.gp import gp_Trsf, gp_Vec
         from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
