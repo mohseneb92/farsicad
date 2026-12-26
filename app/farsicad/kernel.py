@@ -767,8 +767,38 @@ class OpenCascadeKernel:
                 self.create_box(**feature.parameters)
                 by_id[feature.id] = self.shapes[-1]
             elif feature.kind == "extrude":
-                self.extrude_profile(feature.profile, feature.parameters["z"], feature.parameters.get("plane", "XY"))
-                by_id[feature.id] = self.shapes[-1]
+                extruded_shape = self.extrude_profile(
+                    feature.profile, feature.parameters["z"],
+                    feature.parameters.get("plane", "XY"))
+                if feature.target_id is None:
+                    by_id[feature.id] = self.shapes[-1]
+                else:
+                    base = by_id.get(feature.target_id)
+                    if base is None:
+                        raise ValueError("حجم پایه Pad در تاریخچه پیدا نشد.")
+                    body_index = feature.parameters.get("target_body_index", 0)
+                    if isinstance(body_index, bool) or not isinstance(body_index, int) or body_index < 0:
+                        raise ValueError("شماره بدنه هدف Pad نامعتبر است.")
+                    if isinstance(base, list):
+                        if body_index >= len(base):
+                            raise ValueError("بدنه هدف Pad در مجموعه STEP پیدا نشد.")
+                        target_shape = base[body_index]
+                    else:
+                        if body_index != 0:
+                            raise ValueError("شماره بدنه هدف برای این حجم نامعتبر است.")
+                        target_shape = base
+                    fuse = self._Fuse(target_shape, self._shape_cache[
+                        ("extrude", tuple((float(x), float(y)) for x, y in feature.profile),
+                         float(feature.parameters["z"]), feature.parameters.get("plane", "XY"))])
+                    fused_shape, _report = self._build_boolean(fuse, "Pad")
+                    changed_shape = self._accept_fuse_result(
+                        fused_shape, (target_shape,), "Pad")
+                    if isinstance(base, list):
+                        updated_bodies = list(base)
+                        updated_bodies[body_index] = changed_shape
+                        by_id[feature.id] = updated_bodies
+                    else:
+                        by_id[feature.id] = changed_shape
             elif feature.kind == "revolve":
                 revolved_shape = self.revolve_profile(
                     feature.profile, feature.parameters["axis_x"],
@@ -854,8 +884,8 @@ class OpenCascadeKernel:
                 else:
                     by_id[feature.id] = changed_shape
         consumed = {f.target_id for f in document.features
-                    if (f.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror") or
-                        (f.kind == "revolve" and f.target_id is not None)) and f.visible}
+                    if ((f.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror") or
+                         (f.kind in ("revolve", "extrude") and f.target_id is not None)) and f.visible)}
         result_shapes = []
         body_sources = []
         for feature in document.features:

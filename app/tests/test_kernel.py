@@ -759,6 +759,42 @@ class KernelAdapterTests(unittest.TestCase):
                      {"feature_id": doc.features[-1].id, "body_index": 1}],
                 )
 
+    def test_targeted_pad_fuses_into_only_selected_imported_step_body(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "two_bodies.step"
+            writer_kernel = OpenCascadeKernel()
+            writer = writer_kernel._StepWriter()
+            first = writer_kernel._MakeBox(10.0, 8.0, 6.0).Shape()
+            second = writer_kernel._MakeBox(
+                writer_kernel._Point(20.0, 0.0, 0.0),
+                writer_kernel._Point(30.0, 8.0, 6.0),
+            ).Shape()
+            self.assertEqual(writer.Transfer(first, writer_kernel._StepAsIs),
+                             writer_kernel._StepDone)
+            self.assertEqual(writer.Transfer(second, writer_kernel._StepAsIs),
+                             writer_kernel._StepDone)
+            self.assertEqual(writer.Write(str(source)), writer_kernel._StepDone)
+
+            doc = Document("Pad into selected imported STEP body")
+            imported = doc.add_imported_step(source)
+            sketch = doc.add_sketch_rectangle(
+                4.0, 4.0, center_x=31.0, center_y=4.0, plane="XY")
+            doc.add_extrude(sketch.id, 3.0, target_id=imported.id,
+                            target_body_index=1)
+
+            kernel = OpenCascadeKernel()
+            result = kernel.rebuild_document(doc)
+            self.assertEqual(len(result), 2)
+            reports = [kernel.validate_shape(shape) for shape in result]
+            self.assertTrue(all(report["is_valid"] for report in reports))
+            self.assertAlmostEqual(reports[0]["volume"], 480.0, delta=1e-5)
+            self.assertAlmostEqual(reports[1]["volume"], 516.0, delta=1e-5)
+            self.assertEqual(
+                kernel.last_rebuild_body_sources,
+                [{"feature_id": doc.features[-1].id, "body_index": 0},
+                 {"feature_id": doc.features[-1].id, "body_index": 1}],
+            )
+
     def test_targeted_revolve_fuses_into_only_selected_imported_step_body(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "two_bodies.step"

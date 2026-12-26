@@ -128,21 +128,30 @@ class Document:
         self.features.append(feature)
         return feature
 
-    def add_extrude(self, sketch_id: str, depth: float) -> Feature:
+    def add_extrude(self, sketch_id: str, depth: float, target_id=None,
+                    target_body_index=0) -> Feature:
         sketch = self.get_feature(sketch_id)
         if sketch.kind != "sketch_rectangle":
             raise ValueError("برای Pad باید یک اسکچ مستطیلی انتخاب شود.")
-        if depth <= 0:
-            raise ValueError("طول اکسترود باید بزرگ‌تر از صفر باشد.")
+        if not math.isfinite(float(depth)) or depth <= 0:
+            raise ValueError("طول اکسترود باید عددی محدود و بزرگ‌تر از صفر باشد.")
+        target = None
+        body_index = self._validate_body_index(target_body_index)
+        if target_id is not None:
+            target = self._resolve_solid_target(target_id, include_imported=True)
         self._checkpoint()
         w, h = sketch.parameters["x"], sketch.parameters["y"]
         cx, cy = sketch.parameters.get("center_x", 0.0), sketch.parameters.get("center_y", 0.0)
         profile = [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
                    (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
+        parameters = {"x": w, "y": h, "z": float(depth),
+                      "plane": sketch.parameters.get("plane", "XY")}
+        if target is not None:
+            parameters["target_body_index"] = body_index
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "extrude",
-                          f"Pad({sketch.name})",
-                          {"x": w, "y": h, "z": float(depth), "plane": sketch.parameters.get("plane", "XY")},
-                          True, sketch_id, profile)
+                          f"Pad({sketch.name})", parameters,
+                          True, sketch_id, profile,
+                          target.id if target is not None else None)
         self.features.append(feature)
         return feature
 
