@@ -16,6 +16,7 @@ hiddenimports = [
     "OCP.BRepCheck",
     "OCP.BRepFilletAPI",
     "OCP.BRepPrimAPI",
+    "OCP.BRepOffsetAPI",
     "OCP.IFSelect",
     "OCP.STEPControl",
     "OCP.gp",
