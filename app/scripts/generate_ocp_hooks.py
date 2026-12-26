@@ -2,20 +2,19 @@
 from __future__ import annotations
 
 import ast
-import importlib.util
 from pathlib import Path
+
+import OCP
 
 
 def main() -> int:
-    spec = importlib.util.find_spec("OCP")
-    if spec is None or not spec.submodule_search_locations:
-        raise RuntimeError("The installed OCP package could not be located.")
-    package_root = Path(next(iter(spec.submodule_search_locations)))
+    package_root = Path(OCP.__file__).resolve().parent
     output = Path(__file__).resolve().parents[1] / "pyinstaller_hooks" / "pre_safe_import_module"
     output.mkdir(parents=True, exist_ok=True)
 
     dynamic_names: set[str] = {"OCP.OCP"}
-    for source in package_root.rglob("*.py"):
+    sources = sorted(set(package_root.rglob("*.py")) | set(package_root.rglob("*.pyi")))
+    for source in sources:
         relative = source.relative_to(package_root)
         parts = list(relative.with_suffix("").parts)
         if parts and parts[-1] == "__init__":
@@ -43,6 +42,8 @@ def main() -> int:
             raise RuntimeError(f"Unexpected generated import name: {name!r}")
         (output / f"hook-{name}.py").write_text(template, encoding="utf-8")
 
+    print(f"OCP package root: {package_root}")
+    print(f"Inspected {len(sources)} wrapper source/stub files.")
     print(f"Generated {len(dynamic_names)} exact OCP runtime-import hooks.")
     return len(dynamic_names)
 
