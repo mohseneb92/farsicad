@@ -93,7 +93,7 @@ jobs:
           if ($exitCode -ne 0) {
             throw "Packaged OCP runtime test failed with exit code $exitCode."
           }
-          $expected = 'OK: box, pad, pocket, hole, fillet, chamfer, revolve, linear_pattern, mirror, step_export'
+          $expected = 'OK: box, pad, loft, pocket, hole, fillet, chamfer, revolve, linear_pattern, mirror, step_export'
           if (-not (Test-Path $log) -or (Get-Content $log -Raw).Trim() -ne $expected) {
             throw "Packaged OCP runtime test did not complete every required operation. Expected: $expected"
           }
