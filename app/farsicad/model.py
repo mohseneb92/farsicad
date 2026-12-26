@@ -292,18 +292,6 @@ class Document:
                         updated_sections.append([(scx-sw/2, scy-sh/2), (scx+sw/2, scy-sh/2), (scx+sw/2, scy+sh/2), (scx-sw/2, scy+sh/2)])
                         updated_heights.append(float(section.parameters.get("elevation", 0.0)))
                     dependent.parameters["sections"], dependent.parameters["heights"] = updated_sections, updated_heights
-        elif feature.kind == "sketch_rectangle":
-            for dependent in self.features:
-                if dependent.kind == "loft" and feature_id in dependent.parameters.get("section_ids", []):
-                    updated_sections = []
-                    for section_id in dependent.parameters["section_ids"]:
-                        section = self.get_feature(section_id)
-                        sw, sh = float(section.parameters["x"]), float(section.parameters["y"])
-                        scx = float(section.parameters.get("center_x", 0.0))
-                        scy = float(section.parameters.get("center_y", 0.0))
-                        updated_sections.append([(scx-sw/2, scy-sh/2), (scx+sw/2, scy-sh/2),
-                                                 (scx+sw/2, scy+sh/2), (scx-sw/2, scy+sh/2)])
-                    dependent.parameters["sections"] = updated_sections
         elif feature.kind == "sketch_circle":
             for dependent in self.features:
                 if dependent.kind == "hole" and dependent.source_id == feature_id:
