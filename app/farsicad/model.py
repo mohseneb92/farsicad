@@ -19,7 +19,7 @@ class Feature:
     target_id: str | None = None
 
 
-def _loft_profile(sketch: Feature, samples_per_edge: int = 8) -> list[tuple[float, float]]:
+def _loft_profile(sketch: Feature, samples_per_edge: int = 8, sample_rectangle: bool = True) -> list[tuple[float, float]]:
     """Return a consistently sampled 32-point XY profile for Loft sections."""
     params = sketch.parameters
     cx, cy = float(params.get("center_x", 0.0)), float(params.get("center_y", 0.0))
@@ -29,6 +29,8 @@ def _loft_profile(sketch: Feature, samples_per_edge: int = 8) -> list[tuple[floa
     if sketch.kind == "sketch_rectangle":
         width, height = float(params["x"]), float(params["y"])
         corners = [(cx-width/2, cy-height/2), (cx+width/2, cy-height/2), (cx+width/2, cy+height/2), (cx-width/2, cy+height/2)]
+        if not sample_rectangle:
+            return corners
         points = []
         for index, start in enumerate(corners):
             end = corners[(index + 1) % len(corners)]
@@ -138,7 +140,8 @@ class Document:
         ordered = sorted(zip(heights, sketches), key=lambda item: item[0])
         heights = [height for height, _ in ordered]
         sketches = [sketch for _, sketch in ordered]
-        profiles = [_loft_profile(sketch) for sketch in sketches]
+        sample_rectangle = any(sketch.kind == "sketch_circle" for sketch in sketches)
+        profiles = [_loft_profile(sketch, sample_rectangle=sample_rectangle) for sketch in sketches]
         section_ids = [sketch.id for sketch in sketches]
         self._checkpoint()
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "loft", f"Loft ({len(sketches)} مقطع)",
@@ -324,7 +327,8 @@ class Document:
         sections = [self.get_feature(section_id) for section_id in loft.parameters.get("section_ids", [])]
         ordered = sorted(sections, key=lambda section: float(section.parameters.get("elevation", 0.0)))
         loft.parameters["section_ids"] = [section.id for section in ordered]
-        loft.parameters["sections"] = [_loft_profile(section) for section in ordered]
+        sample_rectangle = any(section.kind == "sketch_circle" for section in ordered)
+        loft.parameters["sections"] = [_loft_profile(section, sample_rectangle=sample_rectangle) for section in ordered]
         loft.parameters["heights"] = [float(section.parameters.get("elevation", 0.0)) for section in ordered]
 
     def delete_feature(self, feature_id: str) -> list[str]:
