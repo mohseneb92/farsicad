@@ -320,6 +320,28 @@ class KernelAdapterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 kernel._selected_edges(shape, indices)
 
+    def test_exact_pocket_and_hole_cut_on_all_principal_planes(self):
+        for plane in ("XY", "XZ", "YZ"):
+            with self.subTest(plane=plane):
+                doc = Document(f"Pocket {plane}")
+                base = doc.add_sketch_rectangle(40, 30, plane=plane)
+                doc.add_extrude(base.id, 20)
+                profile = doc.add_sketch_rectangle(8, 6, plane=plane)
+                doc.add_pocket(profile.id, 5)
+                kernel = OpenCascadeKernel()
+                shapes = kernel.rebuild_document(doc)
+                self.assertEqual(len(shapes), 1)
+                self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
+
+                doc = Document(f"Hole {plane}")
+                base = doc.add_sketch_rectangle(40, 30, plane=plane)
+                doc.add_extrude(base.id, 20)
+                circle = doc.add_sketch_circle(3, plane=plane)
+                doc.add_hole(circle.id, 5)
+                shapes = OpenCascadeKernel().rebuild_document(doc)
+                self.assertEqual(len(shapes), 1)
+                self.assertTrue(OpenCascadeKernel()._Analyzer(shapes[0]).IsValid())
+
 if __name__ == "__main__":
     unittest.main()
 

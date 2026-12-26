@@ -607,6 +607,42 @@ class DocumentTests(unittest.TestCase):
         self.assertTrue(kernel._Analyzer(restored).IsValid())
         self.assertAlmostEqual(doc.get_feature(revolve.id).parameters["axis_x"], -10.0)
 
+    def test_pocket_and_hole_accept_all_matching_pad_planes(self):
+        from farsicad.kernel import OpenCascadeKernel
+        for plane in ("XY", "XZ", "YZ"):
+            with self.subTest(plane=plane):
+                doc = Document()
+                base = doc.add_sketch_rectangle(40, 30, plane=plane)
+                doc.add_extrude(base.id, 20)
+                profile = doc.add_sketch_rectangle(8, 6, plane=plane)
+                pocket = doc.add_pocket(profile.id, 5)
+                self.assertEqual(pocket.parameters["plane"], plane)
+                self.assertEqual(pocket.parameters["base_top_offset"], 20.0)
+                shapes = OpenCascadeKernel().rebuild_document(doc)
+                self.assertEqual(len(shapes), 1)
+                self.assertTrue(OpenCascadeKernel()._Analyzer(shapes[0]).IsValid())
+
+                doc = Document()
+                base = doc.add_sketch_rectangle(40, 30, plane=plane)
+                doc.add_extrude(base.id, 20)
+                circle = doc.add_sketch_circle(3, plane=plane)
+                hole = doc.add_hole(circle.id, 5)
+                self.assertEqual(hole.parameters["plane"], plane)
+                shapes = OpenCascadeKernel().rebuild_document(doc)
+                self.assertEqual(len(shapes), 1)
+                self.assertTrue(OpenCascadeKernel()._Analyzer(shapes[0]).IsValid())
+
+    def test_pocket_and_hole_reject_mismatched_base_plane(self):
+        doc = Document()
+        base = doc.add_sketch_rectangle(40, 30, plane="XZ")
+        doc.add_extrude(base.id, 20)
+        wrong = doc.add_sketch_rectangle(8, 6, plane="XY")
+        with self.assertRaisesRegex(ValueError, "یکسان"):
+            doc.add_pocket(wrong.id, 5)
+        circle = doc.add_sketch_circle(3, plane="XY")
+        with self.assertRaisesRegex(ValueError, "یکسان"):
+            doc.add_hole(circle.id, 5)
+
 if __name__ == "__main__":
     unittest.main()
 

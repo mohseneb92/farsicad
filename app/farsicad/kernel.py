@@ -219,19 +219,37 @@ class OpenCascadeKernel:
             raise ValueError("ساخت حجم Loft در هسته هندسی ناموفق بود.")
         return self._accept_shape(builder.Shape())
 
-    def cut_profile(self, base_shape, profile, top_z: float, depth: float):
-        """Cut a closed XY profile downward from the top face of a solid."""
+    @staticmethod
+    def _plane_point(plane: str, x: float, y: float, offset: float):
+        """Map sketch-local coordinates and a positive Pad-normal offset to XYZ."""
+        if plane == "XY":
+            return (x, y, offset)
+        if plane == "XZ":
+            return (x, -offset, y)
+        if plane == "YZ":
+            return (offset, x, y)
+        raise ValueError("صفحه برش باید XY، XZ یا YZ باشد.")
+
+    @staticmethod
+    def _cut_direction(plane: str):
+        return {"XY": (0.0, 0.0, -1.0),
+                "XZ": (0.0, 1.0, 0.0),
+                "YZ": (-1.0, 0.0, 0.0)}[plane]
+
+    def cut_profile(self, base_shape, profile, top_offset: float, depth: float, plane: str = "XY"):
+        """Cut a closed sketch profile inward from the Pad-normal face on any principal plane."""
         normalized = tuple((float(x), float(y)) for x, y in profile)
-        if len(normalized) < 3 or depth <= 0:
-            raise ValueError("پروفایل یا عمق Pocket معتبر نیست.")
+        if len(normalized) < 3 or depth <= 0 or plane not in ("XY", "XZ", "YZ"):
+            raise ValueError("پروفایل، صفحه یا عمق Pocket معتبر نیست.")
         polygon = self._MakePolygon()
         for x, y in normalized:
-            polygon.Add(self._Point(x, y, float(top_z)))
+            polygon.Add(self._Point(*self._plane_point(plane, x, y, float(top_offset))))
         polygon.Close()
         if not polygon.IsDone():
             raise ValueError("ساخت ابزار برش Pocket ناموفق بود.")
         face = self._MakeFace(polygon.Wire()).Face()
-        tool_builder = self._MakePrism(face, self._Vector(0.0, 0.0, -float(depth)))
+        direction = self._cut_direction(plane)
+        tool_builder = self._MakePrism(face, self._Vector(*(v * float(depth) for v in direction)))
         if not tool_builder.IsDone():
             raise ValueError("ساخت حجم برش Pocket ناموفق بود.")
         cut = self._Cut(base_shape, tool_builder.Shape())
@@ -240,21 +258,18 @@ class OpenCascadeKernel:
             raise ValueError("عملیات Boolean برش ناموفق بود.")
         return self._accept_cut_result(base_shape, cut.Shape(), "Pocket")
 
-    def cut_cylinder(self, base_shape, radius: float, top_z: float, depth: float, center_x: float = 0.0, center_y: float = 0.0):
-        """Cut a positioned cylindrical hole downward from a solid's top face."""
-        if radius <= 0 or depth <= 0:
-            raise ValueError("شعاع یا عمق سوراخ معتبر نیست.")
-        # Build at the origin and translate to the required bottom elevation.
-        cylinder = self._MakeCylinder(float(radius), float(depth))
-        cylinder_shape = cylinder.Shape()
-        if cylinder_shape.IsNull():
+    def cut_cylinder(self, base_shape, radius: float, top_offset: float, depth: float,
+                     center_x: float = 0.0, center_y: float = 0.0, plane: str = "XY"):
+        """Cut a positioned cylindrical hole inward from any principal sketch plane."""
+        if radius <= 0 or depth <= 0 or plane not in ("XY", "XZ", "YZ"):
+            raise ValueError("شعاع، صفحه یا عمق سوراخ معتبر نیست.")
+        origin = self._plane_point(plane, float(center_x), float(center_y), float(top_offset))
+        direction = self._cut_direction(plane)
+        axis = self._Axis2(self._Point(*origin), self._Direction(*direction))
+        cylinder = self._MakeCylinder(axis, float(radius), float(depth))
+        if not cylinder.IsDone() or cylinder.Shape().IsNull():
             raise ValueError("ساخت ابزار استوانه‌ای Hole ناموفق بود.")
-        transform = self._Transform3D()
-        transform.SetTranslation(self._Vector(float(center_x), float(center_y), float(top_z) - float(depth)))
-        placed_tool = self._Transform(cylinder_shape, transform, True)
-        if not placed_tool.IsDone() or placed_tool.Shape().IsNull():
-            raise ValueError("قراردهی ابزار استوانه‌ای Hole ناموفق بود.")
-        cut = self._Cut(base_shape, placed_tool.Shape())
+        cut = self._Cut(base_shape, cylinder.Shape())
         cut.Build()
         if not cut.IsDone():
             raise ValueError("عملیات سوراخ‌کاری Boolean ناموفق بود.")
@@ -377,15 +392,17 @@ class OpenCascadeKernel:
                 if base is None:
                     raise ValueError("حجم پایه عملیات در تاریخچه پیدا نشد.")
                 if feature.kind == "pocket":
-                    top_z = float(feature.parameters["base_top_z"])
+                    top_offset = float(feature.parameters.get("base_top_offset", feature.parameters["base_top_z"]))
                     by_id[feature.id] = self.cut_profile(
-                        base, feature.profile, top_z, feature.parameters["z"])
+                        base, feature.profile, top_offset, feature.parameters["z"],
+                        feature.parameters.get("plane", "XY"))
                 elif feature.kind == "hole":
-                    top_z = float(feature.parameters["base_top_z"])
+                    top_offset = float(feature.parameters.get("base_top_offset", feature.parameters["base_top_z"]))
                     by_id[feature.id] = self.cut_cylinder(
-                        base, feature.parameters["x"], top_z, feature.parameters["z"],
+                        base, feature.parameters["x"], top_offset, feature.parameters["z"],
                         feature.parameters.get("center_x", 0.0),
-                        feature.parameters.get("center_y", 0.0))
+                        feature.parameters.get("center_y", 0.0),
+                        feature.parameters.get("plane", "XY"))
                 elif feature.kind == "fillet":
                     by_id[feature.id] = self.fillet_edges(base, feature.parameters["radius"], feature.parameters.get("edge_indices"))
                 elif feature.kind == "chamfer":
