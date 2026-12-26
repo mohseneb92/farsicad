@@ -309,3 +309,47 @@ class DocumentTests(unittest.TestCase):
 if __name__=="__main__": unittest.main()
 
 def square(w,h): return [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
+
+    def test_dimension_constraints_drive_sketch_and_dependents(self):
+        doc = Document()
+        sketch = doc.add_sketch_rectangle(20, 10, 4, -3)
+        pad = doc.add_extrude(sketch.id, 12)
+        constraint = doc.add_dimension_constraint(sketch.id, "width", 35)
+        self.assertEqual(sketch.parameters["x"], 35.0)
+        self.assertEqual(pad.profile[1][0], 21.5)
+        doc.update_feature(sketch.id, {"x": 50, "y": 14})
+        self.assertEqual(sketch.parameters["x"], 35.0)
+        self.assertEqual(sketch.parameters["y"], 14.0)
+        self.assertEqual(pad.parameters["x"], 35.0)
+        self.assertTrue(doc.remove_sketch_constraint(sketch.id, constraint["id"]))
+        doc.update_feature(sketch.id, {"x": 50})
+        self.assertEqual(sketch.parameters["x"], 50.0)
+
+    def test_dimension_constraints_validate_duplicates_and_values(self):
+        doc = Document()
+        sketch = doc.add_sketch_circle(5)
+        doc.add_dimension_constraint(sketch.id, "radius", 7)
+        with self.assertRaises(ValueError):
+            doc.add_dimension_constraint(sketch.id, "radius", 8)
+        with self.assertRaises(ValueError):
+            doc.add_dimension_constraint(sketch.id, "radius", 0)
+        with self.assertRaises(ValueError):
+            doc.add_dimension_constraint(sketch.id, "diameter", 14)
+        with self.assertRaises(ValueError):
+            doc.add_dimension_constraint(sketch.id, "center_x", float("nan"))
+
+    def test_constraint_status_and_persistence_and_undo(self):
+        doc = Document("Sketch constraints")
+        sketch = doc.add_sketch_circle(5)
+        for dimension, value in (("radius", 5), ("center_x", 0), ("center_y", 0), ("elevation", 0)):
+            doc.add_dimension_constraint(sketch.id, dimension, value)
+        self.assertEqual(doc.sketch_constraint_status(sketch.id),
+                         {"constrained": 4, "required": 4, "remaining": 0, "fully_constrained": True})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "constraints.fcd"
+            doc.save(path)
+            loaded = Document.load(path)
+            self.assertEqual(len(loaded.features[0].constraints), 4)
+            self.assertTrue(loaded.sketch_constraint_status(sketch.id)["fully_constrained"])
+        self.assertTrue(doc.undo())
+        self.assertFalse(doc.sketch_constraint_status(sketch.id)["fully_constrained"])

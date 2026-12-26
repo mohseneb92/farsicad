@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import math
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +17,7 @@ class Feature:
     source_id: str | None = None
     profile: list[tuple[float, float]] | None = None
     target_id: str | None = None
+    constraints: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _loft_profile(sketch: Feature, samples_per_edge: int = 8, sample_rectangle: bool = True) -> list[tuple[float, float]]:
@@ -276,6 +277,78 @@ class Document:
         self.features.append(feature)
         return feature
 
+    _SKETCH_DIMENSIONS = {
+        "sketch_rectangle": {"width": "x", "height": "y", "center_x": "center_x", "center_y": "center_y", "elevation": "elevation"},
+        "sketch_circle": {"radius": "x", "center_x": "center_x", "center_y": "center_y", "elevation": "elevation"},
+    }
+
+    def add_dimension_constraint(self, sketch_id: str, dimension: str, value: float) -> dict[str, Any]:
+        """Add a persistent driving dimension to a sketch."""
+        sketch = self.get_feature(sketch_id)
+        mapping = self._SKETCH_DIMENSIONS.get(sketch.kind)
+        if mapping is None or dimension not in mapping:
+            raise ValueError("نوع یا بُعد قید برای این اسکچ پشتیبانی نمی‌شود.")
+        numeric = float(value)
+        if not math.isfinite(numeric):
+            raise ValueError("مقدار قید باید عددی معتبر باشد.")
+        if dimension in ("width", "height", "radius") and numeric <= 0:
+            raise ValueError("طول، عرض و شعاع باید بزرگ‌تر از صفر باشند.")
+        if any(item.get("dimension") == dimension for item in sketch.constraints):
+            raise ValueError("برای این بُعد از قبل قید اندازه‌گذاری وجود دارد.")
+        self._checkpoint()
+        constraint = {"id": f"constraint-{uuid.uuid4().hex[:12]}",
+                      "kind": "dimension", "dimension": dimension, "value": numeric}
+        sketch.constraints.append(constraint)
+        sketch.parameters[mapping[dimension]] = numeric
+        self._refresh_sketch_dependents(sketch)
+        return constraint
+
+    def remove_sketch_constraint(self, sketch_id: str, constraint_id: str) -> bool:
+        sketch = self.get_feature(sketch_id)
+        index = next((i for i, item in enumerate(sketch.constraints)
+                      if item.get("id") == constraint_id), None)
+        if index is None:
+            return False
+        self._checkpoint()
+        sketch.constraints.pop(index)
+        return True
+
+    def sketch_constraint_status(self, sketch_id: str) -> dict[str, Any]:
+        sketch = self.get_feature(sketch_id)
+        dimensions = self._SKETCH_DIMENSIONS.get(sketch.kind)
+        if dimensions is None:
+            raise ValueError("این ویژگی اسکچ قابل قیدگذاری نیست.")
+        required = len(dimensions)
+        constrained = len({item.get("dimension") for item in sketch.constraints})
+        return {"constrained": constrained, "required": required,
+                "remaining": max(0, required - constrained),
+                "fully_constrained": constrained == required}
+
+    def _refresh_sketch_dependents(self, sketch: Feature) -> None:
+        feature_id = sketch.id
+        if sketch.kind == "sketch_rectangle":
+            w, h = float(sketch.parameters["x"]), float(sketch.parameters["y"])
+            cx = float(sketch.parameters.get("center_x", 0.0))
+            cy = float(sketch.parameters.get("center_y", 0.0))
+            profile = [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
+                       (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
+            for dependent in self.features:
+                if dependent.source_id == feature_id and dependent.kind in ("extrude", "revolve", "pocket"):
+                    dependent.parameters["x"], dependent.parameters["y"] = w, h
+                    if dependent.kind == "revolve":
+                        dependent.parameters["axis_x"] = cx - w / 2.0
+                    dependent.profile = profile
+                if dependent.kind == "loft" and feature_id in dependent.parameters.get("section_ids", []):
+                    self._refresh_loft(dependent)
+        elif sketch.kind == "sketch_circle":
+            for dependent in self.features:
+                if dependent.kind == "hole" and dependent.source_id == feature_id:
+                    dependent.parameters["x"] = float(sketch.parameters["x"])
+                    dependent.parameters["center_x"] = float(sketch.parameters.get("center_x", 0.0))
+                    dependent.parameters["center_y"] = float(sketch.parameters.get("center_y", 0.0))
+                if dependent.kind == "loft" and feature_id in dependent.parameters.get("section_ids", []):
+                    self._refresh_loft(dependent)
+
     def update_feature(self, feature_id: str, parameters: dict[str, float]) -> None:
         feature = self.get_feature(feature_id)
         if any(float(v) < 0 for k, v in parameters.items() if k not in ("center_x", "center_y", "elevation")):
@@ -294,6 +367,13 @@ class Document:
         editable = {k: float(v) for k, v in parameters.items()
                     if k in feature.parameters and k != "base_top_z"}
         feature.parameters.update(editable)
+        if feature.kind in self._SKETCH_DIMENSIONS:
+            mapping = self._SKETCH_DIMENSIONS[feature.kind]
+            for constraint in feature.constraints:
+                dimension = constraint.get("dimension")
+                if dimension in mapping:
+                    feature.parameters[mapping[dimension]] = float(constraint["value"])
+            self._refresh_sketch_dependents(feature)
         if feature.kind == "sketch_rectangle":
             w, h = feature.parameters["x"], feature.parameters["y"]
             cx = feature.parameters.get("center_x", 0.0)
