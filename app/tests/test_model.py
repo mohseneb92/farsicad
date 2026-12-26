@@ -315,6 +315,34 @@ class DocumentTests(unittest.TestCase):
         self.assertTrue(doc.redo())
         self.assertEqual(doc.get_feature(pattern.id).parameters["axis"], "Y")
 
+    def test_rectangular_pattern_is_parametric_and_supports_undo(self):
+        doc = Document("Rectangular pattern history")
+        base = doc.add_box(4, 4, 4)
+        pattern = doc.add_rectangular_pattern(3, 2, 12, 10)
+        self.assertEqual(pattern.kind, "rectangular_pattern")
+        self.assertEqual(pattern.target_id, base.id)
+        self.assertEqual(pattern.parameters, {
+            "count_x": 3.0, "count_y": 2.0, "spacing_x": 12.0, "spacing_y": 10.0})
+        doc.update_feature(pattern.id, {"count_x": 2, "count_y": 3, "spacing_y": 14})
+        self.assertEqual(doc.get_feature(pattern.id).parameters["count_x"], 2.0)
+        self.assertEqual(doc.get_feature(pattern.id).parameters["count_y"], 3.0)
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(pattern.id).parameters["count_y"], 2.0)
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(pattern.id).parameters["count_y"], 3.0)
+
+    def test_rectangular_pattern_rejects_invalid_parameters(self):
+        doc = Document()
+        doc.add_box(10, 10, 10)
+        for args in ((1, 1, 10, 10), (101, 2, 10, 10), (2, 2, 0, 10),
+                     (2, 2, 10, float("inf")), (True, 2, 10, 10)):
+            with self.assertRaises(ValueError):
+                doc.add_rectangular_pattern(*args)
+        pattern = doc.add_rectangular_pattern(2, 2, 10, 10)
+        for update in ({"count_x": 1.5}, {"count_y": 0}, {"spacing_x": 0}):
+            with self.assertRaises(ValueError):
+                doc.update_feature(pattern.id, update)
+
     def test_circular_pattern_rejects_invalid_parameters(self):
         doc = Document()
         doc.add_box(10, 10, 10)

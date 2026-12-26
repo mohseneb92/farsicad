@@ -297,6 +297,23 @@ class KernelAdapterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 kernel.circular_pattern(base, *args)
 
+    def test_exact_rectangular_pattern_builds_valid_grid(self):
+        kernel = OpenCascadeKernel()
+        base = kernel.create_box(4, 4, 4)
+        result = kernel.rectangular_pattern(base, 3, 2, 12, 10)
+        report = kernel.validate_shape(result)
+        self.assertTrue(report["is_valid"])
+        self.assertEqual(report["solid_count"], 6)
+        self.assertAlmostEqual(report["volume"], 6 * 4 * 4 * 4, places=5)
+
+    def test_rectangular_pattern_rejects_invalid_counts_and_spacing(self):
+        kernel = OpenCascadeKernel()
+        base = kernel.create_box(4, 4, 4)
+        for args in ((1, 1, 10, 10), (11, 10, 10, 10), (2, 2, 0, 10),
+                     (2, 2, 10, float("nan")), (True, 2, 10, 10)):
+            with self.assertRaises(ValueError):
+                kernel.rectangular_pattern(base, *args)
+
     def test_exact_mirror_builds_valid_solid(self):
         doc = Document("Mirror test")
         sketch = doc.add_sketch_rectangle(10, 8)

@@ -324,6 +324,39 @@ class Document:
         self.features.append(feature)
         return feature
 
+    def add_rectangular_pattern(self, count_x: int, count_y: int,
+                                spacing_x: float, spacing_y: float, target_id=None,
+                                target_body_index=0) -> Feature:
+        """Create a parametric two-direction pattern on a selected solid body."""
+        for label, count in (("X", count_x), ("Y", count_y)):
+            if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 100:
+                raise ValueError(f"تعداد نمونه‌های جهت {label} باید عدد صحیحی بین ۱ تا ۱۰۰ باشد.")
+        if count_x * count_y < 2 or count_x * count_y > 100:
+            raise ValueError("تعداد کل نمونه‌های الگوی مستطیلی باید بین ۲ تا ۱۰۰ باشد.")
+        try:
+            dx, dy = float(spacing_x), float(spacing_y)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("فاصله‌های الگوی مستطیلی معتبر نیستند.") from exc
+        if not math.isfinite(dx) or not math.isfinite(dy):
+            raise ValueError("فاصله‌های الگوی مستطیلی باید اعداد محدود باشند.")
+        if (count_x > 1 and dx <= 0) or (count_y > 1 and dy <= 0):
+            raise ValueError("فاصله هر جهت فعال باید بزرگ‌تر از صفر باشد.")
+        target = self._resolve_solid_target(target_id, include_imported=True)
+        body_index = self._validate_body_index(target_body_index)
+        self._checkpoint()
+        parameters = {
+            "count_x": float(count_x), "count_y": float(count_y),
+            "spacing_x": dx, "spacing_y": dy,
+        }
+        if target_id is not None or body_index != 0:
+            parameters["target_body_index"] = body_index
+        feature = Feature(
+            f"feature-{uuid.uuid4().hex[:12]}", "rectangular_pattern",
+            f"Rectangular Pattern {count_x}×{count_y}", parameters,
+            True, None, None, target.id)
+        self.features.append(feature)
+        return feature
+
     def add_mirror(self, plane: str = "YZ", offset: float = 0.0, target_id=None,
                    target_body_index=0) -> Feature:
         """Mirror the selected solid or individual imported STEP body."""
@@ -352,7 +385,7 @@ class Document:
 
     def _resolve_solid_target(self, target_id=None, include_imported=False) -> Feature:
         allowed = {"box", "extrude", "revolve", "loft", "pocket", "hole",
-                   "fillet", "chamfer", "linear_pattern", "circular_pattern", "mirror"}
+                   "fillet", "chamfer", "linear_pattern", "circular_pattern", "rectangular_pattern", "mirror"}
         if include_imported:
             allowed.add("imported_step")
         if target_id is None:
@@ -541,6 +574,7 @@ class Document:
             "chamfer": {"distance"},
             "linear_pattern": {"count", "spacing"},
             "circular_pattern": {"count", "angle_degrees", "axis"},
+            "rectangular_pattern": {"count_x", "count_y", "spacing_x", "spacing_y"},
             "mirror": {"plane", "offset"},
         }
         allowed = editable_by_kind.get(feature.kind, set())
@@ -612,6 +646,20 @@ class Document:
         if feature.kind == "circular_pattern" and "angle_degrees" in validated:
             if not 0.0 < validated["angle_degrees"] <= 360.0:
                 raise ValueError("زاویه الگوی دورانی باید بزرگ‌تر از صفر و حداکثر ۳۶۰ درجه باشد.")
+        if feature.kind == "rectangular_pattern":
+            current_counts = {
+                "count_x": float(feature.parameters["count_x"]),
+                "count_y": float(feature.parameters["count_y"]),
+            }
+            current_counts.update({key: validated[key] for key in ("count_x", "count_y") if key in validated})
+            if any(not value.is_integer() or not 1 <= value <= 100 for value in current_counts.values()):
+                raise ValueError("تعداد نمونه‌های هر جهت باید عدد صحیحی بین ۱ تا ۱۰۰ باشد.")
+            if current_counts["count_x"] * current_counts["count_y"] < 2 or current_counts["count_x"] * current_counts["count_y"] > 100:
+                raise ValueError("تعداد کل نمونه‌های الگوی مستطیلی باید بین ۲ تا ۱۰۰ باشد.")
+            for key, count_key in (("spacing_x", "count_x"), ("spacing_y", "count_y")):
+                spacing = validated.get(key, float(feature.parameters[key]))
+                if current_counts[count_key] > 1 and spacing <= 0:
+                    raise ValueError("فاصله هر جهت فعال باید بزرگ‌تر از صفر باشد.")
         if feature.kind == "revolve" and "angle" in validated and abs(validated["angle"] - 360.0) > 1e-7:
             raise ValueError("در این نسخه فقط دوران کامل ۳۶۰ درجه پشتیبانی می‌شود.")
 

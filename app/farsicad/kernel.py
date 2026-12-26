@@ -122,7 +122,7 @@ class OpenCascadeKernel:
         return KernelCapabilities(
             "Open CASCADE Technology (OCP)", True, True,
             ("exact_box_brep", "exact_polygon_extrusion_brep", "solid_loft",
-             "boolean_pocket", "boolean_hole", "full_revolve", "edge_fillet", "edge_chamfer", "linear_pattern", "circular_pattern", "mirror", "step_import", "step_export", "shape_validation"),
+             "boolean_pocket", "boolean_hole", "full_revolve", "edge_fillet", "edge_chamfer", "linear_pattern", "circular_pattern", "rectangular_pattern", "mirror", "step_import", "step_export", "shape_validation"),
         )
 
     def clear_cache(self):
@@ -731,6 +731,46 @@ class OpenCascadeKernel:
             result = self._accept_shape(fused_shape)
         return result
 
+    def rectangular_pattern(self, base_shape, count_x: int, count_y: int,
+                            spacing_x: float, spacing_y: float):
+        """Create a validated two-direction rectangular pattern of exact solids."""
+        from math import isfinite
+        for label, count in (("X", count_x), ("Y", count_y)):
+            if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 100:
+                raise ValueError(f"تعداد نمونه‌های جهت {label} باید عدد صحیحی بین ۱ تا ۱۰۰ باشد.")
+        if count_x * count_y < 2 or count_x * count_y > 100:
+            raise ValueError("تعداد کل نمونه‌های الگوی مستطیلی باید بین ۲ تا ۱۰۰ باشد.")
+        try:
+            dx, dy = float(spacing_x), float(spacing_y)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("فاصله‌های الگوی مستطیلی معتبر نیستند.") from exc
+        if not isfinite(dx) or not isfinite(dy):
+            raise ValueError("فاصله‌های الگوی مستطیلی باید اعداد محدود باشند.")
+        if (count_x > 1 and dx <= 0) or (count_y > 1 and dy <= 0):
+            raise ValueError("فاصله هر جهت فعال باید بزرگ‌تر از صفر باشد.")
+        base_report = self.validate_shape(base_shape)
+        if not base_report["is_valid"] or base_report["solid_count"] < 1:
+            raise ValueError("بدنه پایه الگوی مستطیلی معتبر نیست.")
+        result = base_shape
+        for ix in range(count_x):
+            for iy in range(count_y):
+                if ix == 0 and iy == 0:
+                    continue
+                transform = self._Transform3D()
+                transform.SetTranslation(self._Vector(ix * dx, iy * dy, 0.0))
+                copy_builder = self._Transform(base_shape, transform, True)
+                if not copy_builder.IsDone() or copy_builder.Shape().IsNull():
+                    raise ValueError("تکثیر نمونه در الگوی مستطیلی ناموفق بود.")
+                fuse = self._Fuse(result, copy_builder.Shape())
+                fused_shape, _report = self._build_boolean(fuse, "Rectangular Pattern")
+                result = self._accept_fuse_result(
+                    fused_shape, (result, copy_builder.Shape()), "Rectangular Pattern")
+        final_report = self.validate_shape(result)
+        if not final_report["is_valid"] or final_report["solid_count"] < 1:
+            details = " ".join(final_report["issues"]) or "خروجی الگوی مستطیلی معتبر نیست."
+            raise ValueError(f"خروجی الگوی مستطیلی نامعتبر است: {details}")
+        return self._accept_shape(result)
+
     def linear_pattern(self, base_shape, count: int, spacing: float):
         """Create a fused linear pattern along the global X axis."""
         if count < 2 or count > 100 or spacing <= 0:
@@ -896,7 +936,7 @@ class OpenCascadeKernel:
                         by_id[feature.id] = updated_bodies
                     else:
                         by_id[feature.id] = changed_shape
-            elif feature.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "circular_pattern", "mirror"):
+            elif feature.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "circular_pattern", "rectangular_pattern", "mirror"):
                 base = by_id.get(feature.target_id)
                 if base is None:
                     raise ValueError("حجم پایه عملیات در تاریخچه پیدا نشد.")
@@ -929,6 +969,11 @@ class OpenCascadeKernel:
                     changed_shape = self.circular_pattern(
                         target_shape, int(feature.parameters["count"]),
                         feature.parameters["angle_degrees"], feature.parameters.get("axis", "Z"))
+                elif feature.kind == "rectangular_pattern":
+                    changed_shape = self.rectangular_pattern(
+                        target_shape, int(feature.parameters["count_x"]),
+                        int(feature.parameters["count_y"]), feature.parameters["spacing_x"],
+                        feature.parameters["spacing_y"])
                 elif feature.kind == "mirror":
                     changed_shape = self.mirror(
                         target_shape, feature.parameters.get("plane", "YZ"),
@@ -952,7 +997,7 @@ class OpenCascadeKernel:
                 else:
                     by_id[feature.id] = changed_shape
         consumed = {f.target_id for f in document.features
-                    if ((f.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "circular_pattern", "mirror") or
+                    if ((f.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "circular_pattern", "rectangular_pattern", "mirror") or
                          (f.kind in ("revolve", "extrude", "loft") and f.target_id is not None)) and f.visible)}
         result_shapes = []
         body_sources = []
