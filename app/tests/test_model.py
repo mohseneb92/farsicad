@@ -302,8 +302,9 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(loft.parameters["heights"], [30.0, 45.0])
         self.assertAlmostEqual(loft.parameters["sections"][1][0][0], 7.0)
         self.assertTrue(doc.undo())
-        self.assertEqual(loft.parameters["section_ids"], [circle.id, rectangle.id])
-        self.assertEqual(loft.parameters["heights"], [0.0, 30.0])
+        restored_loft = doc.get_feature(loft.id)
+        self.assertEqual(restored_loft.parameters["section_ids"], [circle.id, rectangle.id])
+        self.assertEqual(restored_loft.parameters["heights"], [0.0, 30.0])
 
 if __name__=="__main__": unittest.main()
 
