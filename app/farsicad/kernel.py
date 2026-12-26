@@ -264,10 +264,15 @@ class OpenCascadeKernel:
         if radius <= 0 or depth <= 0 or plane not in ("XY", "XZ", "YZ"):
             raise ValueError("شعاع، صفحه یا عمق سوراخ معتبر نیست.")
         origin = self._plane_point(plane, float(center_x), float(center_y), float(top_offset))
-        # Build the cylinder with OCCT's proven default +Z constructor, then
-        # rotate and translate the tool. This avoids gp_Ax2 frame-construction
-        # failures seen with non-default axis directions in the bundled OCP.
-        cylinder = self._MakeCylinder(float(radius), float(depth))
+        # Construct the primitive on OCCT's canonical +Z axis explicitly.
+        # The two-argument MakeCylinder overload is not consistently exposed
+        # by the bundled OCP build, so use the documented gp_Ax2 overload.
+        from math import pi
+        canonical_axis = self._Axis2(
+            self._Point(0.0, 0.0, 0.0),
+            self._Direction(0.0, 0.0, 1.0),
+        )
+        cylinder = self._MakeCylinder(canonical_axis, float(radius), float(depth))
         if not cylinder.IsDone() or cylinder.Shape().IsNull():
             raise ValueError("ساخت ابزار استوانه‌ای Hole ناموفق بود.")
         rotation_axis, rotation_angle = {
