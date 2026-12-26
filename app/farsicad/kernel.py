@@ -965,7 +965,7 @@ class OpenCascadeKernel:
                     result_shapes.append(shape)
                     body_sources.append({"feature_id": feature.id, "body_index": body_index})
             elif feature.kind in ("box", "extrude", "revolve", "loft", "pocket", "hole",
-                                  "fillet", "chamfer", "linear_pattern", "mirror"):
+                                  "fillet", "chamfer", "linear_pattern", "circular_pattern", "mirror"):
                 result_shapes.append(value)
                 body_sources.append({"feature_id": feature.id, "body_index": 0})
         self.last_rebuild_body_sources = body_sources

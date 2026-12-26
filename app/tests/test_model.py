@@ -311,9 +311,9 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(pattern.parameters["angle_degrees"], 180.0)
         self.assertEqual(pattern.parameters["axis"], "Y")
         self.assertTrue(doc.undo())
-        self.assertEqual(pattern.parameters["count"], 4.0)
+        self.assertEqual(doc.get_feature(pattern.id).parameters["count"], 4.0)
         self.assertTrue(doc.redo())
-        self.assertEqual(pattern.parameters["axis"], "Y")
+        self.assertEqual(doc.get_feature(pattern.id).parameters["axis"], "Y")
 
     def test_circular_pattern_rejects_invalid_parameters(self):
         doc = Document()
