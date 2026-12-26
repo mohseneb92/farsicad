@@ -1,4 +1,4 @@
-"""Generate PyInstaller pre-safe hooks for OCP's pybind11-exported names."""
+"""Generate PyInstaller registrations for OCP's pybind11-exported names."""
 from __future__ import annotations
 
 import ast
@@ -23,20 +23,14 @@ def main() -> int:
     dynamic_names: set[str] = {"OCP.OCP"}
     wrapper_sources = sorted(set(package_root.rglob("*.py")) | set(package_root.rglob("*.pyi")))
     for source in wrapper_sources:
-        relative = source.relative_to(package_root)
-        wrapper = _module_name(relative)
+        wrapper = _module_name(source.relative_to(package_root))
         if wrapper != "OCP":
-            # Every wrapper namespace is provided by the single native OCP extension.
             dynamic_names.add("OCP.OCP." + wrapper.removeprefix("OCP."))
-        try:
-            tree = ast.parse(source.read_text(encoding="utf-8"))
-        except (OSError, SyntaxError, UnicodeError) as exc:
-            raise RuntimeError(f"Cannot inspect OCP wrapper {source}: {exc}") from exc
+        tree = ast.parse(source.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("OCP.OCP"):
                 dynamic_names.add(node.module)
 
-    # From-list C++ symbols are attributes exported by wrapper modules, not files.
     for source in app_root.glob("*.py"):
         tree = ast.parse(source.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
@@ -45,17 +39,17 @@ def main() -> int:
                     if imported.name != "*":
                         dynamic_names.add(f"{node.module}.{imported.name}")
 
+    # OCP.OCP is a single extension module, so its pre-safe hook must register
+    # every runtime-provided namespace before PyInstaller traverses its imports.
     for old in output.glob("hook-OCP*.py"):
         old.unlink()
-    template = "def pre_safe_import_module(api):\n    api.add_runtime_module(api.module_name)\n"
-    for name in sorted(dynamic_names):
-        if not name.startswith("OCP.") or any(ch in name for ch in "/\\:"):
-            raise RuntimeError(f"Unexpected generated import name: {name!r}")
-        (output / f"hook-{name}.py").write_text(template, encoding="utf-8")
+    lines = ["def pre_safe_import_module(api):"]
+    lines.extend(f"    api.add_runtime_module({name!r})" for name in sorted(dynamic_names))
+    (output / "hook-OCP.OCP.py").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     print(f"OCP package root: {package_root}")
     print(f"Inspected {len(wrapper_sources)} wrapper source/stub files.")
-    print(f"Generated {len(dynamic_names)} exact OCP runtime-import hooks.")
+    print(f"Registered {len(dynamic_names)} exact OCP runtime namespaces and exported symbols.")
     return len(dynamic_names)
 
 
