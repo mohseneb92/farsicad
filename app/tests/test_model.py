@@ -235,6 +235,20 @@ class DocumentTests(unittest.TestCase):
         self.assertTrue(doc.undo())
         self.assertEqual(doc.get_feature(upper.id).parameters["x"], 15.0)
 
+    def test_editing_sketch_elevation_updates_dependent_loft_and_undo(self):
+        doc = Document("Loft elevation edit test")
+        lower = doc.add_sketch_rectangle(30, 20, elevation=0)
+        upper = doc.add_sketch_rectangle(15, 10, elevation=40)
+        loft = doc.add_loft([lower.id, upper.id])
+
+        doc.update_feature(upper.id, {"elevation": 65})
+        self.assertEqual(doc.get_feature(upper.id).parameters["elevation"], 65.0)
+        self.assertEqual(loft.parameters["heights"], [0.0, 65.0])
+
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(upper.id).parameters["elevation"], 40.0)
+        self.assertEqual(doc.get_feature(loft.id).parameters["heights"], [0.0, 40.0])
+
     def test_deleting_any_loft_section_deletes_dependent_feature(self):
         doc = Document()
         first = doc.add_sketch_rectangle(30, 20, elevation=0)
