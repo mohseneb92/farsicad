@@ -49,6 +49,7 @@ class OpenCascadeKernel:
         from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
         from OCP.BRepMesh import BRepMesh_IncrementalMesh
         from OCP.BRep import BRep_Tool
+        from OCP.BRepAdaptor import BRepAdaptor_Curve
         from OCP.TopExp import TopExp, TopExp_Explorer
         from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
         from OCP.TopAbs import TopAbs_FACE, TopAbs_EDGE, TopAbs_REVERSED
@@ -96,6 +97,7 @@ class OpenCascadeKernel:
         self._TopAbsReversed = TopAbs_REVERSED
         self._TopoDS = TopoDS
         self._Triangulation = BRep_Tool.Triangulation_s
+        self._CurveAdaptor = BRepAdaptor_Curve
         self._Location = TopLoc_Location
         self._Point = gp_Pnt
         self._Vector = gp_Vec
@@ -337,13 +339,46 @@ class OpenCascadeKernel:
                                 (center.X(), center.Y(), center.Z()))
             fingerprint = f"{kind}:{measure:.6f}:{coordinates}"
             reference = hashlib.sha1(fingerprint.encode("ascii")).hexdigest()[:16]
-            items.append({
+            item = {
                 "kind": kind,
                 "index": index,
                 "reference": reference,
                 "center": coordinates,
                 "measure": round(measure, 6),
-            })
+            }
+            if kind == "edge":
+                # Sample the actual 3D curve, including curved edges, rather
+                # than using its center of mass as a clickable target.
+                curve = self._CurveAdaptor(subshape)
+                first, last = float(curve.FirstParameter()), float(curve.LastParameter())
+                if first == last:
+                    samples = [center]
+                else:
+                    samples = []
+                    for sample_index in range(25):
+                        parameter = first + (last - first) * sample_index / 24
+                        point = curve.Value(parameter)
+                        samples.append((float(point.X()), float(point.Y()), float(point.Z())))
+                item["points"] = samples
+            else:
+                # Store a per-face triangulation so face picking can test the
+                # actual projected surface and resolve overlapping faces.
+                self._Mesh(subshape, 0.6, False, 0.5, True)
+                location = self._Location()
+                triangulation = self._Triangulation(subshape, location)
+                points, triangles = [], []
+                if triangulation is not None:
+                    transform = location.Transformation()
+                    for node_index in range(1, triangulation.NbNodes() + 1):
+                        point = triangulation.Node(node_index)
+                        point.Transform(transform)
+                        points.append((float(point.X()), float(point.Y()), float(point.Z())))
+                    for triangle_index in range(1, triangulation.NbTriangles() + 1):
+                        a, b, c = triangulation.Triangle(triangle_index).Get()
+                        triangles.append((a - 1, b - 1, c - 1))
+                item["points"] = points
+                item["triangles"] = triangles
+            items.append(item)
         return items
 
     def _selected_edges(self, base_shape, edge_indices=None, edge_references=None):

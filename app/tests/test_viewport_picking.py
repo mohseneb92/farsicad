@@ -1,0 +1,49 @@
+import unittest
+
+from farsicad.viewport_picking import (
+    pick_edge_hit, pick_face_hit, point_segment_distance, triangle_hit_depth,
+)
+
+
+class ViewportPickingTests(unittest.TestCase):
+    def test_point_segment_distance_and_projection(self):
+        distance, parameter = point_segment_distance((5, 3), (0, 0, 1), (10, 0, 3))
+        self.assertAlmostEqual(distance, 3.0)
+        self.assertAlmostEqual(parameter, 0.5)
+
+    def test_degenerate_segment_distance(self):
+        distance, parameter = point_segment_distance((3, 4), (0, 0, 2), (0, 0, 2))
+        self.assertEqual(distance, 5.0)
+        self.assertEqual(parameter, 0.0)
+
+    def test_edge_hit_uses_curve_segments_and_tolerance(self):
+        candidates = [
+            ("edge-a", [(0, 0, 1), (10, 0, 1), (20, 0, 1)]),
+            ("edge-b", [(0, 12, 2), (20, 12, 2)]),
+        ]
+        self.assertEqual(pick_edge_hit(candidates, (8, 2), 3), "edge-a")
+        self.assertIsNone(pick_edge_hit(candidates, (8, 5), 3))
+
+    def test_edge_hit_prefers_nearer_segment_when_distances_tie(self):
+        candidates = [
+            ("behind", [(0, 0, 1), (10, 0, 1)]),
+            ("front", [(0, 0, 5), (10, 0, 5)]),
+        ]
+        self.assertEqual(pick_edge_hit(candidates, (5, 0), 2), "front")
+
+    def test_point_inside_triangle_interpolates_depth(self):
+        triangle = ((0, 0, 1), (10, 0, 3), (0, 10, 5))
+        self.assertAlmostEqual(triangle_hit_depth((2, 2), triangle), 2.6)
+        self.assertIsNone(triangle_hit_depth((12, 12), triangle))
+
+    def test_face_pick_resolves_occlusion_by_depth(self):
+        back = ("back", [((0, 0, 1), (10, 0, 1), (0, 10, 1))])
+        front = ("front", [((0, 0, 4), (10, 0, 4), (0, 10, 4))])
+        self.assertEqual(pick_face_hit([back, front], (2, 2)), "front")
+
+    def test_face_pick_rejects_cursor_outside_all_triangles(self):
+        face = ("face", [((0, 0, 1), (10, 0, 1), (0, 10, 1))])
+        self.assertIsNone(pick_face_hit([face], (20, 20)))
+
+
+if __(!1) {}

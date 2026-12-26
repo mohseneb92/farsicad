@@ -1,0 +1,65 @@
+"""Pure screen-space hit testing for the CAD viewport.
+
+All coordinates are projected pixels with a camera-depth value. Larger depth
+means closer to the camera. Keeping this module Qt-free makes picking logic
+unit-testable on headless CI runners.
+"""
+from __future__ import annotations
+
+from math import hypot
+
+
+def point_segment_distance(point, start, end):
+    px, py = point
+    ax, ay = start[:2]
+    bx, by = end[:2]
+    dx, dy = bx - ax, by - ay
+    length_sq = dx * dx + dy * dy
+    if length_sq <= 1.0e-18:
+        return hypot(px - ax, py - ay), 0.0
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / length_sq))
+    qx, qy = ax + t * dx, ay + t * dy
+    return hypot(px - qx, py - qy), t
+
+
+def triangle_hit_depth(point, triangle):
+    """Return interpolated depth for a point inside a projected triangle."""
+    px, py = point
+    (ax, ay, az), (bx, by, bz), (cx, cy, cz) = triangle
+    denominator = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+    if abs(denominator) <= 1.0e-12:
+        return None
+    u = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / denominator
+    v = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / denominator
+    w = 1.0 - u - v
+    epsilon = 1.0e-9
+    if min(u, v, w) < -epsilon:
+        return None
+    return u * az + v * bz + w * cz
+
+
+def pick_edge_hit(candidates, cursor, tolerance=8.0):
+    """Pick the closest edge segment within tolerance; depth breaks ties."""
+    hits = []
+    for reference, points in candidates:
+        for start, end in zip(points, points[1:]):
+            distance, t = point_segment_distance(cursor, start, end)
+            if distance <= tolerance:
+                depth = start[2] + (end[2] - start[2]) * t
+                hits.append((distance, -depth, reference))
+    if not hits:
+        return None
+    return min(hits)[2]
+
+
+def pick_face_hit(candidates, cursor):
+    """Pick the frontmost triangulated face covering the cursor."""
+    hits = []
+    for reference, triangles in candidates:
+        for triangle in triangles:
+            depth = triangle_hit_depth(cursor, triangle)
+            if depth is not None:
+                hits.append((-depth, reference))
+    if not hits:
+        return None
+    return min(hits)[1]

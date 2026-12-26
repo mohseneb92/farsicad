@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QWidget
 
 from .model import Document
 from .kernel import create_kernel
+from .viewport_picking import pick_edge_hit, pick_face_hit
 
 
 class Viewport(QWidget):
@@ -100,16 +101,33 @@ class Viewport(QWidget):
         items = self._topology_items.get(kind, [])
         if not items:
             return
-        cursor = QPointF(event.position().x(), event.position().y())
-        nearest = min(items, key=lambda item: self._distance(
-            cursor, self._screen_point(item["center"])))
-        hit_distance = self._distance(cursor, self._screen_point(nearest["center"]))
-        # Current picker targets the topological center of mass. It is
-        # deterministic and works well for straight edges and face centers.
-        if hit_distance > 20.0:
+        cursor = (float(event.position().x()), float(event.position().y()))
+        if kind == "edge":
+            candidates = []
+            for item in items:
+                projected = []
+                for point in item.get("points", []):
+                    screen = self._screen_point(point)
+                    projected.append((screen.x(), screen.y(), self._camera_depth(point)))
+                if len(projected) >= 2:
+                    candidates.append((item["reference"], projected))
+            reference = pick_edge_hit(candidates, cursor, tolerance=8.0)
+        else:
+            candidates = []
+            for item in items:
+                points = item.get("points", [])
+                triangles = item.get("triangles", [])
+                projected = [self._screen_point(point) for point in points]
+                depth_points = [(p.x(), p.y(), self._camera_depth(world))
+                                for p, world in zip(projected, points)]
+                face_triangles = [tuple(depth_points[index] for index in triangle)
+                                  for triangle in triangles]
+                if face_triangles:
+                    candidates.append((item["reference"], face_triangles))
+            reference = pick_face_hit(candidates, cursor)
+        if reference is None:
             return
         selected = self.selected_edges if kind == "edge" else self.selected_faces
-        reference = nearest["reference"]
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
             if reference in selected:
                 selected.remove(reference)
@@ -154,12 +172,20 @@ class Viewport(QWidget):
         if not selected:
             return
         kind = self.selection_mode
-        painter.setPen(QPen(QColor("#ff9b45"), 2))
-        painter.setBrush(QBrush(QColor("#ff9b45")))
+        painter.setPen(QPen(QColor("#ff9b45"), 3))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
         for item in self._topology_items[kind]:
-            if item["reference"] in selected:
-                point = self._screen_point(item["center"])
-                painter.drawEllipse(point, 6, 6)
+            if item["reference"] not in selected:
+                continue
+            points = [self._screen_point(point) for point in item.get("points", [])]
+            if kind == "edge" and len(points) >= 2:
+                painter.drawPolyline(QPolygonF(points))
+            elif kind == "face":
+                painter.setBrush(QBrush(QColor(255, 155, 69, 75)))
+                for triangle in item.get("triangles", []):
+                    if all(0 <= index < len(points) for index in triangle):
+                        painter.drawPolygon(QPolygonF([points[index] for index in triangle]))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
 
     def _draw_preview(self, painter):
         visible = [f for f in (self.document.features if self.document else [])
