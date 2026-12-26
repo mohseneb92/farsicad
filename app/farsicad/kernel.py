@@ -386,28 +386,63 @@ class OpenCascadeKernel:
         return self._accept_shape(builder.Shape())
 
     def loft_profiles(self, profiles, heights, ruled: bool = False):
-        """Build a solid OCCT loft through ordered closed polygon sections."""
+        """Build a validated solid OCCT loft through ordered closed polygon sections."""
+        from math import isfinite
+
         if len(profiles) < 2 or len(profiles) != len(heights):
             raise ValueError("Loft به حداقل دو مقطع و ارتفاع متناظر نیاز دارد.")
-        normalized = [tuple((float(x), float(y)) for x, y in profile) for profile in profiles]
+        try:
+            normalized = [
+                tuple((float(x), float(y)) for x, y in profile)
+                for profile in profiles
+            ]
+            levels = tuple(float(z) for z in heights)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("مختصات یا ارتفاع مقاطع Loft عددی و معتبر نیست.") from exc
+
+        if any(not isfinite(value) for z in levels for value in (z,)):
+            raise ValueError("ارتفاع مقاطع Loft باید عدد محدود و معتبر باشد.")
+        if any(not isfinite(value) for profile in normalized for point in profile for value in point):
+            raise ValueError("مختصات مقاطع Loft باید عدد محدود و معتبر باشد.")
         count = len(normalized[0])
         if count < 3 or any(len(profile) != count for profile in normalized):
             raise ValueError("تعداد رأس‌های مقاطع Loft باید یکسان و حداقل سه باشد.")
-        if len(set(float(z) for z in heights)) != len(heights):
+        if len(set(levels)) != len(levels):
             raise ValueError("ارتفاع مقاطع Loft باید متفاوت باشد.")
+
         builder = self._ThruSections(True, bool(ruled), 1.0e-6)
-        for profile, z in zip(normalized, heights):
+        for profile, z in zip(normalized, levels):
+            if len(set(profile)) < 3:
+                raise ValueError("هر مقطع Loft باید حداقل سه رأس متمایز داشته باشد.")
             polygon = self._MakePolygon()
             for x, y in profile:
-                polygon.Add(self._Point(x, y, float(z)))
+                polygon.Add(self._Point(x, y, z))
             polygon.Close()
             if not polygon.IsDone():
                 raise ValueError("ساخت یکی از مقاطع Loft ناموفق بود.")
+            try:
+                section_face = self._MakeFace(polygon.Wire()).Face()
+            except Exception as exc:
+                raise ValueError(f"مقطع Loft یک سطح بسته و معتبر تشکیل نمی‌دهد: {exc}") from exc
+            if not self._Analyzer(section_face).IsValid():
+                raise ValueError("یکی از مقاطع Loft خودتقاطع یا از نظر هندسی نامعتبر است.")
             builder.AddWire(polygon.Wire())
-        builder.Build()
-        if not builder.IsDone() or builder.Shape().IsNull():
-            raise ValueError("ساخت حجم Loft در هسته هندسی ناموفق بود.")
-        return self._accept_shape(builder.Shape())
+
+        try:
+            builder.Build()
+            if not builder.IsDone():
+                raise ValueError("ساخت حجم Loft در هسته هندسی کامل نشد.")
+            result = builder.Shape()
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError(f"ساخت حجم Loft در هسته OCCT ناموفق بود: {exc}") from exc
+
+        report = self.validate_shape(result)
+        if not report["is_valid"] or report["solid_count"] != 1:
+            details = " ".join(report["issues"]) or "Loft باید دقیقاً یک حجم بسته معتبر تولید کند."
+            raise ValueError(f"خروجی Loft نامعتبر است: {details}")
+        return self._accept_shape(result)
 
     @staticmethod
     def _plane_point(plane: str, x: float, y: float, offset: float):

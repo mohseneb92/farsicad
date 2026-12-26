@@ -268,6 +268,27 @@ class KernelAdapterTests(unittest.TestCase):
             axis = {"XY": 2, "XZ": 1, "YZ": 0}[plane]
             self.assertAlmostEqual(spans[axis], 8.0, delta=0.1)
 
+    def test_loft_rejects_non_finite_coordinates_and_heights(self):
+        kernel = OpenCascadeKernel()
+        valid = [[(0, 0), (10, 0), (10, 10), (0, 10)],
+                 [(0, 0), (8, 0), (8, 8), (0, 8)]]
+        for profiles, heights in (
+            ([[ (0, 0), (float("inf"), 0), (10, 10), (0, 10)], valid[1]], [0, 10]),
+            (valid, [0, float("nan")]),
+        ):
+            with self.assertRaisesRegex(ValueError, "محدود و معتبر"):
+                kernel.loft_profiles(profiles, heights)
+
+    def test_loft_rejects_degenerate_and_self_intersecting_sections(self):
+        kernel = OpenCascadeKernel()
+        valid = [(0, 0), (10, 0), (10, 10), (0, 10)]
+        with self.assertRaisesRegex(ValueError, "سه رأس متمایز"):
+            kernel.loft_profiles([[(0, 0), (1, 0), (1, 0), (0, 0)],
+                                  [(0, 0), (2, 0), (2, 2), (0, 2)]], [0, 10])
+        bow_tie = [(0, 0), (10, 10), (0, 10), (10, 0)]
+        with self.assertRaisesRegex(ValueError, "خودتقاطع"):
+            kernel.loft_profiles([bow_tie, valid], [0, 10])
+
     def test_preview_backend_rejects_step_export(self):
         with self.assertRaises(RuntimeError):
             PreviewMeshKernel().export_step(Document(), "unused.step")
