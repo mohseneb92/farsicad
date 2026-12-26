@@ -826,13 +826,6 @@ class OpenCascadeKernel:
                     by_id[feature.id] = updated_bodies
                 else:
                     by_id[feature.id] = changed_shape
-                elif feature.kind == "linear_pattern":
-                    by_id[feature.id] = self.linear_pattern(
-                        base, int(feature.parameters["count"]), feature.parameters["spacing"])
-                else:
-                    by_id[feature.id] = self.mirror(
-                        base, feature.parameters.get("plane", "YZ"),
-                        feature.parameters.get("offset", 0.0))
         consumed = {f.target_id for f in document.features
                     if f.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror") and f.visible}
         result_shapes = []
