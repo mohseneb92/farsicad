@@ -383,8 +383,8 @@ class Document:
 
         editable_by_kind = {
             "box": {"x", "y", "z"},
-            "sketch_rectangle": {"x", "y", "center_x", "center_y", "elevation"},
-            "sketch_circle": {"x", "center_x", "center_y", "elevation"},
+            "sketch_rectangle": {"x", "y", "z", "center_x", "center_y", "elevation"},
+            "sketch_circle": {"x", "z", "center_x", "center_y", "elevation"},
             "extrude": {"z"},
             "revolve": {"angle"},
             "pocket": {"x", "y", "z"},
@@ -401,6 +401,15 @@ class Document:
 
         validated: dict[str, Any] = {}
         for key, value in parameters.items():
+            if key == "z" and feature.kind in ("sketch_rectangle", "sketch_circle"):
+                try:
+                    legacy_z = float(value)
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise ValueError("مقدار z در اسکچ باید صفر باشد؛ برای جابه‌جایی ارتفاع از elevation استفاده کنید.") from exc
+                if not math.isfinite(legacy_z) or abs(legacy_z) > 1e-9:
+                    raise ValueError("مقدار z در اسکچ باید صفر باشد؛ برای جابه‌جایی ارتفاع از elevation استفاده کنید.")
+                validated[key] = 0.0
+                continue
             if key == "plane" and feature.kind == "mirror":
                 if value not in ("XY", "XZ", "YZ"):
                     raise ValueError("صفحه آینه باید XY، XZ یا YZ باشد.")
