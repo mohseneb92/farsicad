@@ -361,6 +361,38 @@ class KernelAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "هیچ ماده‌ای"):
             kernel.cut_cylinder(base, 2, 5, 3, 40, 40)
 
+    def test_feature_result_rejects_unchanged_and_invalid_shapes(self):
+        from OCP.TopoDS import TopoDS_Shape
+
+        kernel = OpenCascadeKernel()
+        base = kernel._MakeBox(kernel._Point(-10, -10, -10),
+                               kernel._Point(10, 10, 10)).Shape()
+        with self.assertRaisesRegex(ValueError, "هیچ تغییری"):
+            kernel._accept_feature_result(base, base, "Fillet")
+        with self.assertRaisesRegex(ValueError, "نامعتبر"):
+            kernel._accept_feature_result(base, TopoDS_Shape(), "Chamfer")
+
+    def test_fillet_and_chamfer_normalize_occt_builder_exceptions(self):
+        kernel = OpenCascadeKernel()
+        base = kernel._MakeBox(kernel._Point(-10, -10, -10),
+                               kernel._Point(10, 10, 10)).Shape()
+
+        class RaisingBuilder:
+            def Add(self, *args):
+                return None
+
+            def Build(self):
+                raise RuntimeError("synthetic feature failure")
+
+        for factory_name, operation in (("_MakeFillet", "Fillet"),
+                                        ("_MakeChamfer", "Chamfer")):
+            setattr(kernel, factory_name, lambda shape: RaisingBuilder())
+            with self.assertRaisesRegex(ValueError, "synthetic feature failure"):
+                if operation == "Fillet":
+                    kernel.fillet_edges(base, 1.0, [1])
+                else:
+                    kernel.chamfer_edges(base, 1.0, [1])
+
     def test_fillet_and_chamfer_accept_only_selected_edges(self):
         kernel = OpenCascadeKernel()
         shape = kernel._MakeBox(kernel._Point(-10, -10, -10),

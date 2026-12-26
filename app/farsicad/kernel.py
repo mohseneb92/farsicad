@@ -19,6 +19,43 @@ class KernelCapabilities:
 class GeometryKernel(Protocol):
     @property
     def capabilities(self) -> KernelCapabilities: ...
+    def _accept_feature_result(self, base_shape, result_shape, operation: str):
+        """Accept a valid feature result only when it preserves the body's solid structure and changes geometry."""
+        base_report = self.validate_shape(base_shape)
+        if not base_report["is_valid"]:
+            raise ValueError(f"هندسه ورودی عملیات {operation} نامعتبر است.")
+        result_report = self.validate_shape(result_shape)
+        if not result_report["is_valid"]:
+            details = " ".join(result_report["issues"]) or "خروجی حجم معتبر ندارد."
+            raise ValueError(f"خروجی عملیات {operation} نامعتبر است: {details}")
+        if result_report["solid_count"] != base_report["solid_count"]:
+            raise ValueError(f"عملیات {operation} ساختار تعداد حجم‌های قطعه را تغییر داده است.")
+        volume_tolerance = max(1.0e-8, base_report["volume"] * 1.0e-9)
+        area_tolerance = max(1.0e-8, base_report["surface_area"] * 1.0e-9)
+        volume_changed = abs(result_report["volume"] - base_report["volume"]) > volume_tolerance
+        area_changed = abs(result_report["surface_area"] - base_report["surface_area"]) > area_tolerance
+        topology_changed = (
+            result_report["face_count"] != base_report["face_count"]
+            or result_report["edge_count"] != base_report["edge_count"]
+        )
+        if not (volume_changed or area_changed or topology_changed):
+            raise ValueError(f"عملیات {operation} هیچ تغییری در هندسه ایجاد نکرده است.")
+        return self._accept_shape(result_shape)
+
+    def _build_feature(self, builder, base_shape, operation: str):
+        """Build a feature operation and normalize OCCT failures into actionable errors."""
+        try:
+            builder.Build()
+        except Exception as exc:
+            raise ValueError(f"اجرای عملیات {operation} در هسته OCCT ناموفق بود: {exc}") from exc
+        if not builder.IsDone():
+            raise ValueError(f"عملیات {operation} ناموفق بود؛ هندسه ورودی و پارامترها را بررسی کنید.")
+        try:
+            result = builder.Shape()
+        except Exception as exc:
+            raise ValueError(f"دریافت خروجی عملیات {operation} از هسته OCCT ناموفق بود: {exc}") from exc
+        return self._accept_feature_result(base_shape, result, operation)
+
     def create_box(self, x: float, y: float, z: float): ...
     def extrude_profile(self, profile, depth: float, plane: str = "XY"): ...
 
@@ -546,13 +583,13 @@ class OpenCascadeKernel:
         edges = self._selected_edges(base_shape, edge_indices, edge_references)
         if not edges:
             raise ValueError("لبه‌ای برای فیلت پیدا نشد.")
-        builder = self._MakeFillet(base_shape)
-        for edge in edges:
-            builder.Add(float(radius), edge)
-        builder.Build()
-        if not builder.IsDone():
-            raise ValueError("عملیات Fillet ناموفق بود؛ لبه‌ها یا شعاع را بررسی کنید.")
-        return self._accept_shape(builder.Shape())
+        try:
+            builder = self._MakeFillet(base_shape)
+            for edge in edges:
+                builder.Add(float(radius), edge)
+        except Exception as exc:
+            raise ValueError(f"آماده‌سازی عملیات Fillet ناموفق بود: {exc}") from exc
+        return self._build_feature(builder, base_shape, "Fillet")
 
     def chamfer_edges(self, base_shape, distance: float, edge_indices=None, edge_references=None):
         """Apply a symmetric distance chamfer to selected 1-based edge indices."""
@@ -561,13 +598,13 @@ class OpenCascadeKernel:
         edges = self._selected_edges(base_shape, edge_indices, edge_references)
         if not edges:
             raise ValueError("لبه‌ای برای پخ پیدا نشد.")
-        builder = self._MakeChamfer(base_shape)
-        for edge in edges:
-            builder.Add(float(distance), edge)
-        builder.Build()
-        if not builder.IsDone():
-            raise ValueError("عملیات Chamfer ناموفق بود؛ لبه‌ها یا فاصله را بررسی کنید.")
-        return self._accept_shape(builder.Shape())
+        try:
+            builder = self._MakeChamfer(base_shape)
+            for edge in edges:
+                builder.Add(float(distance), edge)
+        except Exception as exc:
+            raise ValueError(f"آماده‌سازی عملیات Chamfer ناموفق بود: {exc}") from exc
+        return self._build_feature(builder, base_shape, "Chamfer")
 
     def linear_pattern(self, base_shape, count: int, spacing: float):
         """Create a fused linear pattern along the global X axis."""
