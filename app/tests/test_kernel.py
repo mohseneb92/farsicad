@@ -46,6 +46,45 @@ class KernelAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "face یا edge"):
             kernel.topology_catalog(shape, "vertex")
 
+    def test_shape_validation_reports_valid_solid_metrics(self):
+        kernel = OpenCascadeKernel()
+        shape = kernel._MakeBox(10.0, 20.0, 30.0).Shape()
+        report = kernel.validate_shape(shape)
+        self.assertTrue(report["is_valid"])
+        self.assertTrue(report["is_solid"])
+        self.assertEqual(report["solid_count"], 1)
+        self.assertEqual(report["shell_count"], 1)
+        self.assertEqual(report["face_count"], 6)
+        self.assertEqual(report["edge_count"], 12)
+        self.assertAlmostEqual(report["volume"], 6000.0, places=5)
+        self.assertGreater(report["surface_area"], 0.0)
+        self.assertEqual(report["issues"], [])
+
+    def test_shape_validation_identifies_open_non_solid_geometry(self):
+        kernel = OpenCascadeKernel()
+        polygon = kernel._MakePolygon()
+        for point in ((0, 0, 0), (10, 0, 0), (0, 10, 0)):
+            polygon.Add(kernel._Point(*point))
+        polygon.Close()
+        face = kernel._MakeFace(polygon.Wire()).Face()
+        report = kernel.validate_shape(face)
+        self.assertFalse(report["is_valid"])
+        self.assertFalse(report["is_solid"])
+        self.assertEqual(report["solid_count"], 0)
+        self.assertTrue(any("Solid" in issue for issue in report["issues"]))
+
+    def test_shape_validation_handles_null_and_collections(self):
+        from OCP.TopoDS import TopoDS_Shape
+        kernel = OpenCascadeKernel()
+        null_report = kernel.validate_shape(TopoDS_Shape())
+        self.assertFalse(null_report["is_valid"])
+        self.assertIn("تهی", null_report["issues"][0])
+        solid = kernel._MakeBox(2.0, 3.0, 4.0).Shape()
+        collection = kernel.validate_shapes([solid, TopoDS_Shape()])
+        self.assertFalse(collection["is_valid"])
+        self.assertEqual(collection["shape_count"], 2)
+        self.assertEqual(collection["invalid_indices"], [1])
+
     def test_exact_shape_tessellation_for_viewport(self):
         kernel = OpenCascadeKernel()
         kernel.create_box(10, 20, 30)

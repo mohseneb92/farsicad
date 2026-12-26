@@ -52,7 +52,7 @@ class OpenCascadeKernel:
         from OCP.BRepAdaptor import BRepAdaptor_Curve
         from OCP.TopExp import TopExp, TopExp_Explorer
         from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher
-        from OCP.TopAbs import TopAbs_FACE, TopAbs_EDGE, TopAbs_REVERSED
+        from OCP.TopAbs import TopAbs_FACE, TopAbs_EDGE, TopAbs_SOLID, TopAbs_SHELL, TopAbs_REVERSED
         from OCP.TopoDS import TopoDS
         from OCP.TopLoc import TopLoc_Location
         from OCP.BRepCheck import BRepCheck_Analyzer
@@ -120,6 +120,72 @@ class OpenCascadeKernel:
     def clear_cache(self):
         self.shapes.clear()
         self._shape_cache.clear()
+
+    def validate_shape(self, shape) -> dict:
+        """Return actionable B-Rep integrity diagnostics without modifying the shape."""
+        if shape is None or shape.IsNull():
+            return {
+                "is_valid": False, "is_solid": False, "solid_count": 0,
+                "shell_count": 0, "face_count": 0, "edge_count": 0,
+                "volume": 0.0, "surface_area": 0.0,
+                "issues": ["هندسه تهی است."],
+            }
+
+        def count_subshapes(kind):
+            explorer = self._Explorer(shape, kind)
+            count = 0
+            while explorer.More():
+                count += 1
+                explorer.Next()
+            return count
+
+        analyzer_valid = bool(self._Analyzer(shape).IsValid())
+        solid_count = count_subshapes(TopAbs_SOLID)
+        shell_count = count_subshapes(TopAbs_SHELL)
+        face_count = count_subshapes(self._TopAbsFace)
+        edge_count = count_subshapes(self._TopAbsEdge)
+        volume_props, surface_props = self._GProps(), self._GProps()
+        self._VolumeProperties(shape, volume_props)
+        self._SurfaceProperties(shape, surface_props)
+        volume = abs(float(volume_props.Mass()))
+        surface_area = abs(float(surface_props.Mass()))
+        issues = []
+        if not analyzer_valid:
+            issues.append("کنترل توپولوژی OCCT خطا یا ناسازگاری هندسی گزارش کرد.")
+        if solid_count == 0:
+            issues.append("هیچ حجم بسته‌ای (Solid) در هندسه وجود ندارد.")
+        if solid_count > 1:
+            issues.append(f"هندسه شامل {solid_count} حجم مستقل است.")
+        if face_count == 0:
+            issues.append("هندسه فاقد سطح (Face) است.")
+        if edge_count == 0:
+            issues.append("هندسه فاقد لبه (Edge) است.")
+        if solid_count and volume <= 1.0e-12:
+            issues.append("حجم هندسی صفر یا بسیار کوچک است.")
+        is_solid = analyzer_valid and solid_count > 0 and volume > 1.0e-12
+        return {
+            "is_valid": analyzer_valid and is_solid,
+            "is_solid": is_solid,
+            "solid_count": solid_count,
+            "shell_count": shell_count,
+            "face_count": face_count,
+            "edge_count": edge_count,
+            "volume": volume,
+            "surface_area": surface_area,
+            "issues": issues,
+        }
+
+    def validate_shapes(self, shapes) -> dict:
+        """Validate a collection and retain per-shape diagnostics."""
+        reports = [self.validate_shape(shape) for shape in shapes]
+        invalid_indices = [index for index, report in enumerate(reports)
+                           if not report["is_valid"]]
+        return {
+            "is_valid": not invalid_indices,
+            "shape_count": len(reports),
+            "invalid_indices": invalid_indices,
+            "shapes": reports,
+        }
 
     def _accept_shape(self, shape):
         if shape.IsNull() or not self._Analyzer(shape).IsValid():
