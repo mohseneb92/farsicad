@@ -33,7 +33,8 @@ class ViewportPickingTests(unittest.TestCase):
 
     def test_point_inside_triangle_interpolates_depth(self):
         triangle = ((0, 0, 1), (10, 0, 3), (0, 10, 5))
-        self.assertAlmostEqual(triangle_hit_depth((2, 2), triangle), 2.6)
+        # Barycentric weights at (2, 2) are 0.6, 0.2, 0.2.
+        self.assertAlmostEqual(triangle_hit_depth((2, 2), triangle), 2.2)
         self.assertIsNone(triangle_hit_depth((12, 12), triangle))
 
     def test_face_pick_resolves_occlusion_by_depth(self):
