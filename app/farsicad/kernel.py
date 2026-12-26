@@ -43,7 +43,9 @@ class PreviewMeshKernel:
 class OpenCascadeKernel:
     """Build exact OCCT solids and export rebuilt project geometry as STEP."""
     def __init__(self):
-        from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_Transform)
+        from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon,
+                                        BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire,
+                                        BRepBuilderAPI_Transform)
         from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
         from OCP.BRepMesh import BRepMesh_IncrementalMesh
         from OCP.BRep import BRep_Tool
@@ -61,10 +63,13 @@ class OpenCascadeKernel:
         from OCP.BRepOffsetAPI import BRepOffsetAPI_ThruSections
         from OCP.IFSelect import IFSelect_RetDone
         from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
-        from OCP.gp import gp_Pnt, gp_Vec, gp_Trsf, gp_Ax1, gp_Ax2, gp_Dir
+        from OCP.gp import gp_Pnt, gp_Vec, gp_Trsf, gp_Ax1, gp_Ax2, gp_Dir, gp_Circ
 
         self._MakeFace = BRepBuilderAPI_MakeFace
         self._MakePolygon = BRepBuilderAPI_MakePolygon
+        self._MakeEdge = BRepBuilderAPI_MakeEdge
+        self._MakeWire = BRepBuilderAPI_MakeWire
+        self._Circle = gp_Circ
         self._Analyzer = BRepCheck_Analyzer
         self._VolumeProperties = BRepGProp.VolumeProperties_s
         self._GProps = GProp_GProps
@@ -264,33 +269,39 @@ class OpenCascadeKernel:
         if radius <= 0 or depth <= 0 or plane not in ("XY", "XZ", "YZ"):
             raise ValueError("شعاع، صفحه یا عمق سوراخ معتبر نیست.")
         origin = self._plane_point(plane, float(center_x), float(center_y), float(top_offset))
-        # Construct the primitive on OCCT's canonical +Z axis explicitly.
-        # The two-argument MakeCylinder overload is not consistently exposed
-        # by the bundled OCP build, so use the documented gp_Ax2 overload.
-        from math import pi
-        canonical_axis = self._Axis2(
-            self._Point(0.0, 0.0, 0.0),
-            self._Direction(0.0, 0.0, 1.0),
+        # Build the circular cutting face from an exact OCCT circle and
+        # extrude it along the inward direction. This uses the same proven
+        # face/prism path as Pocket and avoids MakeCylinder builder failures
+        # in the bundled OCP 8.0.1.1 Windows wheel.
+        plane_frame = {
+            "XY": ((0.0, 0.0, 1.0), (1.0, 0.0, 0.0)),
+            "XZ": ((0.0, -1.0, 0.0), (1.0, 0.0, 0.0)),
+            "YZ": ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+        }
+        normal, x_direction = plane_frame[plane]
+        circle_axis = self._Axis2(
+            self._Point(*origin),
+            self._Direction(*normal),
+            self._Direction(*x_direction),
         )
-        cylinder = self._MakeCylinder(canonical_axis, float(radius), float(depth))
-        if not cylinder.IsDone() or cylinder.Shape().IsNull():
-            raise ValueError("ساخت ابزار استوانه‌ای Hole ناموفق بود.")
-        rotation_axis, rotation_angle = {
-            "XY": ((1.0, 0.0, 0.0), pi),
-            "XZ": ((1.0, 0.0, 0.0), -pi / 2.0),
-            "YZ": ((0.0, 1.0, 0.0), -pi / 2.0),
-        }[plane]
-        transform = self._Transform3D()
-        transform.SetRotation(
-            self._Axis(self._Point(0.0, 0.0, 0.0),
-                       self._Direction(*rotation_axis)),
-            float(rotation_angle),
+        circle = self._Circle(circle_axis, float(radius))
+        edge_builder = self._MakeEdge(circle)
+        if not edge_builder.IsDone():
+            raise ValueError("ساخت لبه دایره‌ای ابزار Hole ناموفق بود.")
+        wire_builder = self._MakeWire(edge_builder.Edge())
+        if not wire_builder.IsDone():
+            raise ValueError("ساخت مرز بسته ابزار Hole ناموفق بود.")
+        face_builder = self._MakeFace(wire_builder.Wire())
+        if not face_builder.IsDone():
+            raise ValueError("ساخت سطح دایره‌ای ابزار Hole ناموفق بود.")
+        direction = self._cut_direction(plane)
+        tool_builder = self._MakePrism(
+            face_builder.Face(),
+            self._Vector(*(component * float(depth) for component in direction)),
         )
-        transform.SetTranslation(self._Vector(*origin))
-        placed_tool = self._Transform(cylinder.Shape(), transform, True)
-        if not placed_tool.IsDone() or placed_tool.Shape().IsNull():
-            raise ValueError("قراردهی ابزار استوانه‌ای Hole ناموفق بود.")
-        cut = self._Cut(base_shape, placed_tool.Shape())
+        if not tool_builder.IsDone() or tool_builder.Shape().IsNull():
+            raise ValueError("ساخت حجم برش استوانه‌ای Hole ناموفق بود.")
+        cut = self._Cut(base_shape, tool_builder.Shape())
         cut.Build()
         if not cut.IsDone():
             raise ValueError("عملیات سوراخ‌کاری Boolean ناموفق بود.")
