@@ -531,6 +531,75 @@ class DocumentTests(unittest.TestCase):
         vertices, _ = kernel.tessellate(shapes[0])
         self.assertAlmostEqual(max(point[2] for point in vertices), 15.0, delta=0.1)
 
+
+    def test_direct_modifier_edits_rebuild_exact_geometry_and_undo(self):
+        from farsicad.kernel import OpenCascadeKernel
+
+        def mesh_signature(document):
+            kernel = OpenCascadeKernel()
+            shapes = kernel.rebuild_document(document)
+            self.assertEqual(len(shapes), 1)
+            self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
+            vertices, triangles = kernel.tessellate(shapes[0])
+            return (len(vertices), len(triangles),
+                    tuple(round(max(point[axis] for point in vertices), 4) for axis in range(3)))
+
+        # Fillet and Chamfer edits must rebuild the downstream exact B-Rep.
+        for operation, initial, changed, parameter in (
+            ("fillet", 1.0, 2.0, "radius"),
+            ("chamfer", 1.0, 2.0, "distance"),
+        ):
+            doc = Document()
+            sketch = doc.add_sketch_rectangle(30, 20)
+            doc.add_extrude(sketch.id, 12)
+            feature = doc.add_fillet(initial) if operation == "fillet" else doc.add_chamfer(initial)
+            before = mesh_signature(doc)
+            doc.update_feature(feature.id, {parameter: changed})
+            after = mesh_signature(doc)
+            self.assertNotEqual(after[:2], before[:2], operation)
+            self.assertTrue(doc.undo())
+            self.assertEqual(mesh_signature(doc), before)
+
+        # Pattern count/spacing and mirror plane/offset must affect rebuilt geometry.
+        doc = Document()
+        sketch = doc.add_sketch_rectangle(10, 8)
+        doc.add_extrude(sketch.id, 6)
+        pattern = doc.add_linear_pattern(2, 20)
+        before = mesh_signature(doc)
+        doc.update_feature(pattern.id, {"count": 3, "spacing": 30})
+        after = mesh_signature(doc)
+        self.assertNotEqual(after, before)
+        self.assertTrue(doc.undo())
+        self.assertEqual(mesh_signature(doc), before)
+
+        doc = Document()
+        sketch = doc.add_sketch_rectangle(10, 8)
+        doc.add_extrude(sketch.id, 6)
+        mirror = doc.add_mirror("YZ", 0)
+        before = mesh_signature(doc)
+        doc.update_feature(mirror.id, {"plane": "XZ", "offset": 15})
+        after = mesh_signature(doc)
+        self.assertNotEqual(after, before)
+        self.assertTrue(doc.undo())
+        self.assertEqual(mesh_signature(doc), before)
+
+    def test_direct_revolve_source_edit_rebuilds_valid_solid_and_undo(self):
+        from farsicad.kernel import OpenCascadeKernel
+        doc = Document()
+        sketch = doc.add_sketch_rectangle(20, 12)
+        revolve = doc.add_revolve(sketch.id)
+        kernel = OpenCascadeKernel()
+        original = kernel.rebuild_document(doc)[0]
+        self.assertTrue(kernel._Analyzer(original).IsValid())
+        doc.update_feature(sketch.id, {"x": 28, "y": 18})
+        updated = kernel.rebuild_document(doc)[0]
+        self.assertTrue(kernel._Analyzer(updated).IsValid())
+        self.assertNotEqual(original, updated)
+        self.assertTrue(doc.undo())
+        restored = kernel.rebuild_document(doc)[0]
+        self.assertTrue(kernel._Analyzer(restored).IsValid())
+        self.assertAlmostEqual(revolve.parameters["axis_x"], -10.0)
+
 if __name__ == "__main__":
     unittest.main()
 
