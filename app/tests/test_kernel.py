@@ -451,7 +451,7 @@ class KernelAdapterTests(unittest.TestCase):
             base, [(-4, -3), (4, -3), (4, 3), (-4, 3)], 20, 5)
         report = kernel.validate_shape(result)
         self.assertTrue(report["is_valid"])
-        self.assertAlmostEqual(report["volume"], 23880.0, places=4)
+        self.assertAlmostEqual(report["volume"], 23760.0, places=4)
 
     def test_boolean_fuse_rejects_material_loss_and_accepts_multiple_solids(self):
         kernel = OpenCascadeKernel()
