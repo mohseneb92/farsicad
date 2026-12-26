@@ -299,7 +299,9 @@ class KernelAdapterTests(unittest.TestCase):
 
     def test_exact_rectangular_pattern_builds_valid_grid(self):
         kernel = OpenCascadeKernel()
-        base = kernel.create_box(4, 4, 4)
+        # create_box intentionally returns a preview mesh; pattern operations
+        # require an exact OCCT B-Rep shape.
+        base = kernel._MakeBox(4.0, 4.0, 4.0).Shape()
         result = kernel.rectangular_pattern(base, 3, 2, 12, 10)
         report = kernel.validate_shape(result)
         self.assertTrue(report["is_valid"])
