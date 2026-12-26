@@ -21,7 +21,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install ./app pyinstaller==6.3.0
+          python -m pip install ./app pyinstaller==6.22.3
       - name: Run model tests
         working-directory: app
         run: python -m unittest discover -s tests -v
@@ -34,13 +34,14 @@ jobs:
       - name: Verify OCP packaging warnings
         shell: pwsh
         run: |
-          $matches = Select-String -Path build/FarsiCAD/warn-FarsiCAD.txt -Pattern 'OCP\.TopoDS'
-          if ($matches) { $matches | ForEach-Object { Write-Host $_.Line } }
-          $unexpected = $matches | Where-Object { $_.Line -notmatch 'OCP\.TopoDS\.OCP|OCP\.OCP\.TopoDS' }
-          if ($unexpected) { $unexpected | ForEach-Object { Write-Error $_.Line }; throw 'Unexpected OCP.TopoDS packaging warning.' }
-          Write-Host 'Only known phantom OCP namespace references were found; required OCP.TopoDS is explicitly bundled and covered by geometry tests.'
+          $ocpWarnings = Select-String -Path build/FarsiCAD/warn-FarsiCAD.txt -Pattern 'OCP\\.'
+          if ($ocpWarnings) {
+            $ocpWarnings | ForEach-Object { Write-Host $_.Line }
+            throw 'OCP import-analysis warnings remain. Fix the dependency graph; no OCP warnings are permitted.'
+          }
+          Write-Host 'No OCP import-analysis warnings remain.'
       - name: Upload portable build
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: FarsiCAD-Windows-x64
           path: dist/FarsiCAD/
