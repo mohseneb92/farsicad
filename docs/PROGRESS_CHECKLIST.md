@@ -310,12 +310,14 @@
 | FC-A003 | Revolve روی بدنه انتخابی STEP | پیاده‌سازی و CI تأییدشده | Run 51949461709؛ 119 تست، build و smoke موفق |
 | FC-A004 | Pad/Extrude روی بدنه انتخابی STEP | پیاده‌سازی و CI تأییدشده | Run 51949758827؛ 120 تست، build و smoke موفق |
 | FC-A005 | Loft روی بدنه انتخابی STEP | پیاده‌سازی و CI تأییدشده | Run 51950182391؛ گزارش 121 تست و بسته‌بندی موفق |
-| FC-A006 | Circular Pattern پارامتریک با count، زاویه و محور X/Y/Z و پشتیبانی هدف‌گیری بدنه STEP | پیاده‌سازی و CI تأییدشده؛ آزمون runtime مستقل در smoke فعلی هنوز اضافه نشده | Commit 82d11f91e4f3839030771ec13390669d4d085641؛ Run 51951969277؛ 125 تست، Windows build، EXE exit 0، OCP diagnostics صفر |
+| FC-A006 | Circular Pattern پارامتریک با count، زاویه و محور X/Y/Z و پشتیبانی هدف‌گیری بدنه STEP | پیاده‌سازی، تست مدل و smoke runtime بسته‌بندی‌شده تأییدشده | Commit 82d11f91e4f3839030771ec13390669d4d085641؛ Run 51951969277؛ 125 تست، Windows build، EXE exit 0؛ smoke مستقل در Run 197 |
+
+| FC-A007 | Rectangular Pattern پارامتریک دو‌محوره با تعداد و فاصله مستقل X/Y و پشتیبانی هدف‌گیری بدنه STEP | پیاده‌سازی و تست مدل تأییدشده؛ smoke runtime بسته‌بندی‌شده در حال افزودن | Commit 2deb5c798e5347e8e5f5cf54a7719498edebe152؛ Run 196 موفق؛ 129 تست، Windows build و OCP diagnostics موفق |
 
 ## محدودیت‌های پذیرش باقی‌مانده
 - آزمون تعاملی با ماوس و رابط کاربری روی رایانه واقعی کاربر هنوز جداگانه لازم است.
 - آزمون عملکرد و مصرف حافظه روی Windows 10، i5-4570، Intel HD 4600 و RAM چهار گیگابایت انجام نشده است.
-- smoke test بسته‌بندی فعلی عملیات box, pad, loft, pocket, hole, fillet, chamfer, revolve, linear_pattern, mirror و STEP export را گزارش می‌کند؛ Circular Pattern هنوز به فهرست smoke runtime افزوده نشده است.
+- smoke test بسته‌بندی پس از اجرای موفق مرحله جاری باید box, pad, loft, pocket, hole, fillet, chamfer, revolve, linear_pattern, mirror, circular_pattern, rectangular_pattern و STEP export را گزارش کند.
 
 ## تاریخچه
 - 2026-12-26: مرجع اصلی ۲۱۸‌قابلیتی کاربر وارد شد؛ شناسه‌های ثابت FC-001…FC-218 افزوده شدند؛ متن و ترتیب قابلیت‌ها حفظ شد.

@@ -90,6 +90,18 @@ def _run_kernel_smoke_test() -> int:
         mirror_doc.add_mirror()
         verify_document("mirror", mirror_doc)
 
+        circular_pattern_doc = Document("Frozen Circular Pattern")
+        base = circular_pattern_doc.add_sketch_rectangle(10, 8, 15, 0)
+        circular_pattern_doc.add_extrude(base.id, 6)
+        circular_pattern_doc.add_circular_pattern(4, 360, "Z")
+        verify_document("circular_pattern", circular_pattern_doc)
+
+        rectangular_pattern_doc = Document("Frozen Rectangular Pattern")
+        base = rectangular_pattern_doc.add_sketch_rectangle(10, 8)
+        rectangular_pattern_doc.add_extrude(base.id, 6)
+        rectangular_pattern_doc.add_rectangular_pattern(3, 2, 20, 20)
+        verify_document("rectangular_pattern", rectangular_pattern_doc)
+
         with tempfile.TemporaryDirectory(prefix="farsicad-smoke-") as folder:
             step_path = Path(folder) / "kernel-smoke.step"
             export_kernel = OpenCascadeKernel()
