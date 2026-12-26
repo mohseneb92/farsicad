@@ -31,6 +31,25 @@ jobs:
           python -c "import OCP, OCP.TopoDS, importlib; print('OCP:', OCP.__file__); print('TopoDS wrapper:', OCP.TopoDS.__file__); native = importlib.import_module('OCP.OCP'); print('Native extension:', native.__file__)"
       - name: Build Windows executable
         run: pyinstaller --noconfirm --clean --windowed --name FarsiCAD --paths app --collect-binaries OCP --hidden-import OCP.BRepBuilderAPI --hidden-import OCP.BRepAlgoAPI --hidden-import OCP.BRepMesh --hidden-import OCP.BRep --hidden-import OCP.TopExp --hidden-import OCP.TopAbs --hidden-import OCP.TopoDS --hidden-import OCP.OCP --hidden-import OCP.TopLoc --hidden-import OCP.BRepCheck --hidden-import OCP.BRepFilletAPI --hidden-import OCP.BRepPrimAPI --hidden-import OCP.IFSelect --hidden-import OCP.STEPControl --hidden-import OCP.gp app/launcher.py
+      - name: Publish complete PyInstaller warning report
+        if: always()
+        shell: pwsh
+        run: |
+          $report = 'build/FarsiCAD/warn-FarsiCAD.txt'
+          if (Test-Path $report) {
+            Write-Host '===== COMPLETE PYINSTALLER WARNING REPORT ====='
+            Get-Content $report
+            Write-Host '===== END PYINSTALLER WARNING REPORT ====='
+          } else {
+            Write-Host 'PyInstaller warning report was not generated.'
+          }
+      - name: Upload PyInstaller warning report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: FarsiCAD-PyInstaller-Warnings
+          path: build/FarsiCAD/warn-FarsiCAD.txt
+          if-no-files-found: warn
       - name: Verify OCP packaging warnings
         shell: pwsh
         run: |
