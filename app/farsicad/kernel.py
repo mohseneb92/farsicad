@@ -346,13 +346,28 @@ class OpenCascadeKernel:
             })
         return items
 
-    def _selected_edges(self, base_shape, edge_indices=None):
+    def _selected_edges(self, base_shape, edge_indices=None, edge_references=None):
         # MapShapes builds a unique topological map; Explorer alone repeats
         # shared edges once for each adjacent face.
+        if edge_indices is not None and edge_references is not None:
+            raise ValueError("انتخاب لبه باید با شماره یا شناسه انجام شود، نه هر دو.")
         edge_map = self._IndexedShapeMap()
         self._MapShapes(base_shape, self._TopAbsEdge, edge_map)
         edges = [self._TopoDS.Edge(edge_map.FindKey(index))
                  for index in range(1, edge_map.Extent() + 1)]
+        if edge_references is not None:
+            references = list(edge_references)
+            if not references or any(not isinstance(value, str) or not value.strip() for value in references):
+                raise ValueError("فهرست شناسه‌های لبه نامعتبر یا خالی است.")
+            if len(set(references)) != len(references):
+                raise ValueError("شناسه لبه تکراری است.")
+            catalog = self.topology_catalog(base_shape, "edge")
+            by_reference = {item["reference"]: item["index"] for item in catalog}
+            missing = [reference for reference in references if reference not in by_reference]
+            if missing:
+                raise ValueError("شناسه یک یا چند لبه در نسخه فعلی هندسه پیدا نشد؛ انتخاب را دوباره انجام دهید.")
+            indices = [by_reference[reference] for reference in references]
+            return [edges[index - 1] for index in indices]
         if edge_indices is None:
             return edges
         indices = list(edge_indices)
@@ -364,11 +379,11 @@ class OpenCascadeKernel:
             raise ValueError(f"شماره لبه خارج از محدوده است؛ این قطعه {len(edges)} لبه دارد.")
         return [edges[i - 1] for i in indices]
 
-    def fillet_edges(self, base_shape, radius: float, edge_indices=None):
+    def fillet_edges(self, base_shape, radius: float, edge_indices=None, edge_references=None):
         """Apply a constant-radius fillet to selected 1-based edge indices."""
         if radius <= 0:
             raise ValueError("شعاع فیلت باید بزرگ‌تر از صفر باشد.")
-        edges = self._selected_edges(base_shape, edge_indices)
+        edges = self._selected_edges(base_shape, edge_indices, edge_references)
         if not edges:
             raise ValueError("لبه‌ای برای فیلت پیدا نشد.")
         builder = self._MakeFillet(base_shape)
@@ -379,11 +394,11 @@ class OpenCascadeKernel:
             raise ValueError("عملیات Fillet ناموفق بود؛ لبه‌ها یا شعاع را بررسی کنید.")
         return self._accept_shape(builder.Shape())
 
-    def chamfer_edges(self, base_shape, distance: float, edge_indices=None):
+    def chamfer_edges(self, base_shape, distance: float, edge_indices=None, edge_references=None):
         """Apply a symmetric distance chamfer to selected 1-based edge indices."""
         if distance <= 0:
             raise ValueError("فاصله پخ باید بزرگ‌تر از صفر باشد.")
-        edges = self._selected_edges(base_shape, edge_indices)
+        edges = self._selected_edges(base_shape, edge_indices, edge_references)
         if not edges:
             raise ValueError("لبه‌ای برای پخ پیدا نشد.")
         builder = self._MakeChamfer(base_shape)
@@ -475,9 +490,9 @@ class OpenCascadeKernel:
                         feature.parameters.get("center_y", 0.0),
                         feature.parameters.get("plane", "XY"))
                 elif feature.kind == "fillet":
-                    by_id[feature.id] = self.fillet_edges(base, feature.parameters["radius"], feature.parameters.get("edge_indices"))
+                    by_id[feature.id] = self.fillet_edges(base, feature.parameters["radius"], feature.parameters.get("edge_indices"), feature.parameters.get("edge_references"))
                 elif feature.kind == "chamfer":
-                    by_id[feature.id] = self.chamfer_edges(base, feature.parameters["distance"], feature.parameters.get("edge_indices"))
+                    by_id[feature.id] = self.chamfer_edges(base, feature.parameters["distance"], feature.parameters.get("edge_indices"), feature.parameters.get("edge_references"))
                 elif feature.kind == "linear_pattern":
                     by_id[feature.id] = self.linear_pattern(
                         base, int(feature.parameters["count"]), feature.parameters["spacing"])

@@ -643,6 +643,20 @@ class DocumentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "یکسان"):
             doc.add_hole(circle.id, 5)
 
+    def test_fillet_and_chamfer_store_topology_references(self):
+        doc = Document()
+        base = doc.add_sketch_rectangle(20, 20)
+        doc.add_extrude(base.id, 10)
+        refs = ["edge-reference-a"]
+        fillet = doc.add_fillet(1.0, edge_references=refs)
+        self.assertEqual(fillet.parameters["edge_references"], refs)
+        chamfer = doc.add_chamfer(0.5, edge_references=refs)
+        self.assertEqual(chamfer.parameters["edge_references"], refs)
+        with self.assertRaisesRegex(ValueError, "هر دو"):
+            doc.add_fillet(1.0, edge_indices=[1], edge_references=refs)
+        with self.assertRaises(ValueError):
+            doc.add_chamfer(1.0, edge_references=["duplicate", "duplicate"])
+
 if __name__ == "__main__":
     unittest.main()
 

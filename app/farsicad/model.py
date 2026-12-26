@@ -182,15 +182,31 @@ class Document:
             raise ValueError("شماره لبه‌ها باید مثبت و بدون تکرار باشند.")
         return indices
 
-    def add_fillet(self, radius: float, edge_indices=None) -> Feature:
+    @staticmethod
+    def _validate_topology_references(references):
+        if references is None:
+            return None
+        values = list(references)
+        if not values or any(not isinstance(value, str) or not value.strip() for value in values):
+            raise ValueError("فهرست شناسه‌های لبه باید شامل شناسه‌های متنی معتبر و غیرخالی باشد.")
+        if len(set(values)) != len(values):
+            raise ValueError("شناسه لبه تکراری است.")
+        return values
+
+    def add_fillet(self, radius: float, edge_indices=None, edge_references=None) -> Feature:
         if radius <= 0:
             raise ValueError("شعاع فیلت باید بزرگ‌تر از صفر باشد.")
         selected = self._validate_edge_indices(edge_indices)
+        references = self._validate_topology_references(edge_references)
+        if selected is not None and references is not None:
+            raise ValueError("انتخاب لبه باید با شماره یا شناسه انجام شود، نه هر دو.")
         target = self._latest_solid()
         self._checkpoint()
         parameters = {"radius": float(radius)}
         if selected is not None:
             parameters["edge_indices"] = selected
+        if references is not None:
+            parameters["edge_references"] = references
         feature = Feature(
             f"feature-{uuid.uuid4().hex[:12]}", "fillet",
             f"Fillet R{float(radius):g}", parameters,
@@ -198,15 +214,20 @@ class Document:
         self.features.append(feature)
         return feature
 
-    def add_chamfer(self, distance: float, edge_indices=None) -> Feature:
+    def add_chamfer(self, distance: float, edge_indices=None, edge_references=None) -> Feature:
         if distance <= 0:
             raise ValueError("فاصله پخ باید بزرگ‌تر از صفر باشد.")
         selected = self._validate_edge_indices(edge_indices)
+        references = self._validate_topology_references(edge_references)
+        if selected is not None and references is not None:
+            raise ValueError("انتخاب لبه باید با شماره یا شناسه انجام شود، نه هر دو.")
         target = self._latest_solid()
         self._checkpoint()
         parameters = {"distance": float(distance)}
         if selected is not None:
             parameters["edge_indices"] = selected
+        if references is not None:
+            parameters["edge_references"] = references
         feature = Feature(
             f"feature-{uuid.uuid4().hex[:12]}", "chamfer",
             f"Chamfer {float(distance):g}", parameters,

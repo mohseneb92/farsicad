@@ -334,6 +334,28 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertTrue(kernel._Analyzer(chamfer).IsValid())
         self.assertEqual(len(kernel._selected_edges(shape, [1])), 1)
 
+    def test_filleting_and_chamfering_by_topology_reference(self):
+        kernel = OpenCascadeKernel()
+        shape = kernel._MakeBox(kernel._Point(-10, -10, -10),
+                                kernel._Point(10, 10, 10)).Shape()
+        catalog = kernel.topology_catalog(shape, "edge")
+        reference = catalog[0]["reference"]
+        self.assertEqual(len(kernel._selected_edges(shape, edge_references=[reference])), 1)
+        fillet = kernel.fillet_edges(shape, 1.0, edge_references=[reference])
+        chamfer = kernel.chamfer_edges(shape, 1.0, edge_references=[reference])
+        self.assertTrue(kernel._Analyzer(fillet).IsValid())
+        self.assertTrue(kernel._Analyzer(chamfer).IsValid())
+
+    def test_topology_reference_selection_rejects_stale_and_ambiguous_inputs(self):
+        kernel = OpenCascadeKernel()
+        shape = kernel._MakeBox(kernel._Point(-10, -10, -10),
+                                kernel._Point(10, 10, 10)).Shape()
+        for references in ([], ["missing-reference"], ["same", "same"]):
+            with self.assertRaises(ValueError):
+                kernel._selected_edges(shape, edge_references=references)
+        with self.assertRaisesRegex(ValueError, "هر دو"):
+            kernel._selected_edges(shape, [1], ["reference"])
+
     def test_selected_edge_indices_are_validated(self):
         kernel = OpenCascadeKernel()
         shape = kernel._MakeBox(kernel._Point(-10, -10, -10),
