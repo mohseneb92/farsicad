@@ -199,6 +199,23 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertEqual((len(vertices), len(faces)), (8, 6))
 
 
+
+    def test_exact_loft_rebuilds_valid_solid(self):
+        doc = Document("Loft exact solid test")
+        first = doc.add_sketch_rectangle(30, 20, elevation=0)
+        second = doc.add_sketch_rectangle(15, 10, elevation=40)
+        doc.add_loft([first.id, second.id])
+        kernel = OpenCascadeKernel()
+        shapes = kernel.rebuild_document(doc)
+        self.assertEqual(len(shapes), 1)
+        self.assertFalse(shapes[0].IsNull())
+        self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
+        vertices, triangles = kernel.tessellate(shapes[0])
+        self.assertGreater(len(vertices), 8)
+        self.assertGreater(len(triangles), 12)
+        self.assertAlmostEqual(max(point[2] for point in vertices), 40.0, delta=0.1)
+
+
 if __name__ == "__main__":
     unittest.main()
 
