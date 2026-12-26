@@ -44,6 +44,3 @@ class ViewportPickingTests(unittest.TestCase):
     def test_face_pick_rejects_cursor_outside_all_triangles(self):
         face = ("face", [((0, 0, 1), (10, 0, 1), (0, 10, 1))])
         self.assertIsNone(pick_face_hit([face], (20, 20)))
-
-
-if __(!1) {}
