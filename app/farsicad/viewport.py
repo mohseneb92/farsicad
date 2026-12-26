@@ -32,25 +32,25 @@ class Viewport(QWidget):
         self.setMouseTracking(True)
 
     @property
-    def selected_edge_references(self):
-        """Return raw edge refs only when selection belongs to the active native body.
-
-        Body-qualified refs from imported STEP bodies are intentionally not
-        passed to single-body modifiers until per-body feature targeting exists.
-        """
-        if not self.selected_edges or not self._solid_shapes:
-            return []
-        active_index = len(self._solid_shapes) - 1
-        last_visible = next((feature for feature in reversed(
-            self.document.features if self.document else []) if feature.visible), None)
-        if last_visible is None or last_visible.kind == "imported_step":
-            return list(self.selected_edges)
+    def selected_edge_target(self):
+        if not self.selected_edges:
+            return None
         lookup = {item["reference"]: item for item in self._topology_items["edge"]}
-        selected_items = [lookup.get(reference) for reference in self.selected_edges]
-        if any(item is None or item["body_index"] != active_index
-               for item in selected_items):
-            return list(self.selected_edges)
-        return [item["source_reference"] for item in selected_items]
+        selected = [lookup.get(reference) for reference in self.selected_edges]
+        if any(item is None for item in selected):
+            raise ValueError("یکی از لبه‌های انتخاب‌شده دیگر در هندسه فعلی وجود ندارد.")
+        owners = {(item["target_feature_id"], item["target_body_index"])
+                  for item in selected}
+        if len(owners) != 1:
+            raise ValueError("برای Fillet یا Chamfer، لبه‌ها را فقط از یک بدنه انتخاب کنید.")
+        feature_id, body_index = next(iter(owners))
+        return {"feature_id": feature_id, "body_index": body_index,
+                "references": [item["source_reference"] for item in selected]}
+
+    @property
+    def selected_edge_references(self):
+        target = self.selected_edge_target
+        return target["references"] if target else []
 
     def set_selection_mode(self, mode: str):
         if mode not in ("edge", "face"):
@@ -79,7 +79,10 @@ class Viewport(QWidget):
                 shapes = self.kernel.rebuild_document(document)
                 self._solid_shapes = list(shapes)
                 self._solid_meshes = [self.kernel.tessellate(shape) for shape in shapes]
+                body_sources = getattr(self.kernel, "last_rebuild_body_sources", [])
                 for body_index, shape in enumerate(shapes):
+                    source = (body_sources[body_index] if body_index < len(body_sources)
+                              else {"feature_id": None, "body_index": 0})
                     for kind in ("edge", "face"):
                         for item in self.kernel.topology_catalog(shape, kind):
                             source_reference = item["reference"]
@@ -87,6 +90,8 @@ class Viewport(QWidget):
                                 **item,
                                 "body_index": body_index,
                                 "source_reference": source_reference,
+                                "target_feature_id": source["feature_id"],
+                                "target_body_index": source["body_index"],
                                 "reference": qualify_topology_reference(body_index, source_reference),
                             })
             except Exception as error:

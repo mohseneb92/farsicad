@@ -684,9 +684,6 @@ class DocumentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             doc.add_chamfer(1.0, edge_references=["duplicate", "duplicate"])
 
-if __name__ == "__main__":
-    unittest.main()
-
 
     def test_mirror_feature_persists_plane_and_offset(self):
         doc = Document("Mirror options")
@@ -700,3 +697,36 @@ if __name__ == "__main__":
         with self.assertRaises(ValueError):
             doc.add_mirror("XY", float("nan"))
 
+
+
+    def test_edge_modifiers_can_target_imported_step_bodies(self):
+        doc = Document()
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "assembly.step"
+            source.write_bytes(b"STEP payload")
+            imported = doc.add_imported_step(source)
+            for operation in (doc.add_fillet, doc.add_chamfer):
+                feature = operation(
+                    1.0, edge_references=["edge-ref"],
+                    target_id=imported.id, target_body_index=2,
+                )
+                self.assertEqual(feature.target_id, imported.id)
+                self.assertEqual(feature.parameters["target_body_index"], 2)
+                self.assertEqual(feature.parameters["edge_references"], ["edge-ref"])
+                self.assertTrue(doc.undo())
+
+    def test_edge_modifier_body_target_validation(self):
+        doc = Document()
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "part.step"
+            source.write_bytes(b"STEP payload")
+            imported = doc.add_imported_step(source)
+            for invalid in (-1, True, 1.5, "1"):
+                with self.assertRaises(ValueError):
+                    doc.add_fillet(1.0, target_id=imported.id, target_body_index=invalid)
+            sketch = doc.add_sketch_rectangle(10, 10)
+            with self.assertRaisesRegex(ValueError, "بدنه قابل ویرایش"):
+                doc.add_chamfer(1.0, target_id=sketch.id)
+
+if __name__ == "__main__":
+    unittest.main()

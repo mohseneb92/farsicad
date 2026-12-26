@@ -215,16 +215,18 @@ class Document:
             raise ValueError("شناسه لبه تکراری است.")
         return values
 
-    def add_fillet(self, radius: float, edge_indices=None, edge_references=None) -> Feature:
+    def add_fillet(self, radius: float, edge_indices=None, edge_references=None,
+                   target_id=None, target_body_index=0) -> Feature:
         if radius <= 0:
             raise ValueError("شعاع فیلت باید بزرگ‌تر از صفر باشد.")
         selected = self._validate_edge_indices(edge_indices)
         references = self._validate_topology_references(edge_references)
         if selected is not None and references is not None:
             raise ValueError("انتخاب لبه باید با شماره یا شناسه انجام شود، نه هر دو.")
-        target = self._latest_solid()
+        target = self._resolve_solid_target(target_id, include_imported=True)
+        body_index = self._validate_body_index(target_body_index)
         self._checkpoint()
-        parameters = {"radius": float(radius)}
+        parameters = {"radius": float(radius), "target_body_index": body_index}
         if selected is not None:
             parameters["edge_indices"] = selected
         if references is not None:
@@ -236,16 +238,18 @@ class Document:
         self.features.append(feature)
         return feature
 
-    def add_chamfer(self, distance: float, edge_indices=None, edge_references=None) -> Feature:
+    def add_chamfer(self, distance: float, edge_indices=None, edge_references=None,
+                    target_id=None, target_body_index=0) -> Feature:
         if distance <= 0:
             raise ValueError("فاصله پخ باید بزرگ‌تر از صفر باشد.")
         selected = self._validate_edge_indices(edge_indices)
         references = self._validate_topology_references(edge_references)
         if selected is not None and references is not None:
             raise ValueError("انتخاب لبه باید با شماره یا شناسه انجام شود، نه هر دو.")
-        target = self._latest_solid()
+        target = self._resolve_solid_target(target_id, include_imported=True)
+        body_index = self._validate_body_index(target_body_index)
         self._checkpoint()
-        parameters = {"distance": float(distance)}
+        parameters = {"distance": float(distance), "target_body_index": body_index}
         if selected is not None:
             parameters["edge_indices"] = selected
         if references is not None:
@@ -288,12 +292,29 @@ class Document:
         self.features.append(feature)
         return feature
 
-    def _latest_solid(self) -> Feature:
-        target = next((f for f in reversed(self.features)
-                       if f.kind in ("box", "extrude", "revolve", "loft", "pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror")), None)
+    @staticmethod
+    def _validate_body_index(body_index) -> int:
+        if isinstance(body_index, bool) or not isinstance(body_index, int) or body_index < 0:
+            raise ValueError("شماره بدنه باید یک عدد صحیح نامنفی باشد.")
+        return body_index
+
+    def _resolve_solid_target(self, target_id=None, include_imported=False) -> Feature:
+        allowed = {"box", "extrude", "revolve", "loft", "pocket", "hole",
+                   "fillet", "chamfer", "linear_pattern", "mirror"}
+        if include_imported:
+            allowed.add("imported_step")
+        if target_id is None:
+            target = next((f for f in reversed(self.features) if f.kind in allowed), None)
+        else:
+            target = self.get_feature(target_id)
+            if target.kind not in allowed:
+                raise ValueError("ویژگی انتخاب‌شده یک بدنه قابل ویرایش نیست.")
         if target is None:
             raise ValueError("ابتدا یک حجم سه‌بعدی بسازید.")
         return target
+
+    def _latest_solid(self) -> Feature:
+        return self._resolve_solid_target()
 
     @staticmethod
     def _cut_reference(feature: Feature) -> tuple[str, float]:

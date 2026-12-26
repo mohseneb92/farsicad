@@ -671,5 +671,48 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertTrue(OpenCascadeKernel()._Analyzer(shapes[0]).IsValid())
 
 
+
+    def test_fillet_and_chamfer_modify_only_the_selected_imported_step_body(self):
+        for operation, amount in (("fillet", 0.5), ("chamfer", 0.5)):
+            with self.subTest(operation=operation), tempfile.TemporaryDirectory() as folder:
+                source = Path(folder) / "two_bodies.step"
+                writer_kernel = OpenCascadeKernel()
+                writer = writer_kernel._StepWriter()
+                first = writer_kernel._MakeBox(10.0, 8.0, 6.0).Shape()
+                second = writer_kernel._MakeBox(
+                    writer_kernel._Point(20.0, 0.0, 0.0),
+                    writer_kernel._Point(30.0, 8.0, 6.0),
+                ).Shape()
+                self.assertEqual(writer.Transfer(first, writer_kernel._StepAsIs),
+                                 writer_kernel._StepDone)
+                self.assertEqual(writer.Transfer(second, writer_kernel._StepAsIs),
+                                 writer_kernel._StepDone)
+                self.assertEqual(writer.Write(str(source)), writer_kernel._StepDone)
+
+                kernel = OpenCascadeKernel()
+                imported_bodies = kernel.import_step(source)
+                edge_reference = kernel.topology_catalog(imported_bodies[1], "edge")[0]["reference"]
+                doc = Document("Target one imported body")
+                imported_feature = doc.add_imported_step(source)
+                if operation == "fillet":
+                    doc.add_fillet(amount, edge_references=[edge_reference],
+                                   target_id=imported_feature.id, target_body_index=1)
+                else:
+                    doc.add_chamfer(amount, edge_references=[edge_reference],
+                                    target_id=imported_feature.id, target_body_index=1)
+
+                rebuilt_kernel = OpenCascadeKernel()
+                result = rebuilt_kernel.rebuild_document(doc)
+                self.assertEqual(len(result), 2)
+                reports = [rebuilt_kernel.validate_shape(shape) for shape in result]
+                self.assertTrue(all(report["is_valid"] for report in reports))
+                self.assertAlmostEqual(reports[0]["volume"], 480.0, delta=1.0e-5)
+                self.assertLess(reports[1]["volume"], 480.0)
+                self.assertEqual(
+                    rebuilt_kernel.last_rebuild_body_sources,
+                    [{"feature_id": doc.features[-1].id, "body_index": 0},
+                     {"feature_id": doc.features[-1].id, "body_index": 1}],
+                )
+
 if __name__ == "__main__":
     unittest.main()

@@ -181,8 +181,13 @@ class MainWindow(QMainWindow):
         if not accepted:
             return
         try:
-            selected = self.viewport.selected_edge_references
-            feature = self.doc.add_fillet(value, edge_references=selected or None)
+            target = self.viewport.selected_edge_target
+            feature = self.doc.add_fillet(
+                value,
+                edge_references=target["references"] if target else None,
+                target_id=target["feature_id"] if target else None,
+                target_body_index=target["body_index"] if target else 0,
+            )
             self._refresh_tree()
             self.statusBar().showMessage(f"{feature.name} به تاریخچه اضافه شد", 4000)
         except Exception as e:
@@ -194,8 +199,13 @@ class MainWindow(QMainWindow):
         if not accepted:
             return
         try:
-            selected = self.viewport.selected_edge_references
-            feature = self.doc.add_chamfer(value, edge_references=selected or None)
+            target = self.viewport.selected_edge_target
+            feature = self.doc.add_chamfer(
+                value,
+                edge_references=target["references"] if target else None,
+                target_id=target["feature_id"] if target else None,
+                target_body_index=target["body_index"] if target else 0,
+            )
             self._refresh_tree()
             self.statusBar().showMessage(f"{feature.name} به تاریخچه اضافه شد", 4000)
         except Exception as e:

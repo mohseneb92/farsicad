@@ -740,6 +740,7 @@ class OpenCascadeKernel:
     def rebuild_document(self, document):
         """Rebuild exact shapes from native parametric features."""
         self.clear_cache()
+        self.last_rebuild_body_sources = []
         by_id = {}
         for feature in document.features:
             if not feature.visible:
@@ -778,7 +779,37 @@ class OpenCascadeKernel:
                 base = by_id.get(feature.target_id)
                 if base is None:
                     raise ValueError("حجم پایه عملیات در تاریخچه پیدا نشد.")
-                if feature.kind == "pocket":
+                if feature.kind in ("fillet", "chamfer"):
+                    body_index = feature.parameters.get("target_body_index", 0)
+                    if isinstance(body_index, bool) or not isinstance(body_index, int) or body_index < 0:
+                        raise ValueError("شماره بدنه هدف برای Fillet/Chamfer نامعتبر است.")
+                    if isinstance(base, list):
+                        if body_index >= len(base):
+                            raise ValueError("بدنه هدف در مجموعه STEP پیدا نشد.")
+                        target_shape = base[body_index]
+                    else:
+                        if body_index != 0:
+                            raise ValueError("شماره بدنه هدف برای این حجم نامعتبر است.")
+                        target_shape = base
+                    if feature.kind == "fillet":
+                        changed_shape = self.fillet_edges(
+                            target_shape, feature.parameters["radius"],
+                            feature.parameters.get("edge_indices"),
+                            feature.parameters.get("edge_references"))
+                    else:
+                        changed_shape = self.chamfer_edges(
+                            target_shape, feature.parameters["distance"],
+                            feature.parameters.get("edge_indices"),
+                            feature.parameters.get("edge_references"))
+                    if isinstance(base, list):
+                        updated_bodies = list(base)
+                        updated_bodies[body_index] = changed_shape
+                        by_id[feature.id] = updated_bodies
+                    else:
+                        by_id[feature.id] = changed_shape
+                elif isinstance(base, list):
+                    raise ValueError("این عملیات فعلاً روی مجموعه چندبدنه‌ای واردشده پشتیبانی نمی‌شود؛ فقط Fillet و Chamfer بدنه انتخاب‌شده مجاز است.")
+                elif feature.kind == "pocket":
                     top_offset = float(feature.parameters.get("base_top_offset", feature.parameters["base_top_z"]))
                     by_id[feature.id] = self.cut_profile(
                         base, feature.profile, top_offset, feature.parameters["z"],
@@ -790,10 +821,6 @@ class OpenCascadeKernel:
                         feature.parameters.get("center_x", 0.0),
                         feature.parameters.get("center_y", 0.0),
                         feature.parameters.get("plane", "XY"))
-                elif feature.kind == "fillet":
-                    by_id[feature.id] = self.fillet_edges(base, feature.parameters["radius"], feature.parameters.get("edge_indices"), feature.parameters.get("edge_references"))
-                elif feature.kind == "chamfer":
-                    by_id[feature.id] = self.chamfer_edges(base, feature.parameters["distance"], feature.parameters.get("edge_indices"), feature.parameters.get("edge_references"))
                 elif feature.kind == "linear_pattern":
                     by_id[feature.id] = self.linear_pattern(
                         base, int(feature.parameters["count"]), feature.parameters["spacing"])
@@ -804,14 +831,20 @@ class OpenCascadeKernel:
         consumed = {f.target_id for f in document.features
                     if f.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror") and f.visible}
         result_shapes = []
+        body_sources = []
         for feature in document.features:
             if not feature.visible or feature.id not in by_id or feature.id in consumed:
                 continue
-            if feature.kind == "imported_step":
-                result_shapes.extend(by_id[feature.id])
+            value = by_id[feature.id]
+            if isinstance(value, list):
+                for body_index, shape in enumerate(value):
+                    result_shapes.append(shape)
+                    body_sources.append({"feature_id": feature.id, "body_index": body_index})
             elif feature.kind in ("box", "extrude", "revolve", "loft", "pocket", "hole",
                                   "fillet", "chamfer", "linear_pattern", "mirror"):
-                result_shapes.append(by_id[feature.id])
+                result_shapes.append(value)
+                body_sources.append({"feature_id": feature.id, "body_index": 0})
+        self.last_rebuild_body_sources = body_sources
         return result_shapes
 
     def tessellate(self, shape, linear_deflection: float = 0.6):
