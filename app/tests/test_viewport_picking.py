@@ -37,6 +37,19 @@ class ViewportPickingTests(unittest.TestCase):
         self.assertAlmostEqual(triangle_hit_depth((2, 2), triangle), 2.2)
         self.assertIsNone(triangle_hit_depth((12, 12), triangle))
 
+    def test_edge_pick_rejects_edge_hidden_behind_face(self):
+        rear_edge = ("rear-edge", [(2, 2, 1), (8, 2, 1)])
+        front_face = ("front-face", [((0, 0, 5), (10, 0, 5), (0, 10, 5))])
+        self.assertIsNone(pick_edge_hit(
+            [rear_edge], (5, 2), tolerance=2, occluders=[front_face]))
+
+    def test_edge_pick_keeps_edge_in_front_of_face(self):
+        front_edge = ("front-edge", [(2, 2, 6), (8, 2, 6)])
+        rear_face = ("rear-face", [((0, 0, 3), (10, 0, 3), (0, 10, 3))])
+        self.assertEqual(pick_edge_hit(
+            [front_edge], (5, 2), tolerance=2, occluders=[rear_face]),
+            "front-edge")
+
     def test_face_pick_resolves_occlusion_by_depth(self):
         back = ("back", [((0, 0, 1), (10, 0, 1), (0, 10, 1))])
         front = ("front", [((0, 0, 4), (10, 0, 4), (0, 10, 4))])

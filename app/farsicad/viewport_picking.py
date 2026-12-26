@@ -38,15 +38,36 @@ def triangle_hit_depth(point, triangle):
     return u * az + v * bz + w * cz
 
 
-def pick_edge_hit(candidates, cursor, tolerance=8.0):
-    """Pick the closest edge segment within tolerance; depth breaks ties."""
+def _frontmost_surface_depth(occluders, point):
+    depths = [
+        depth
+        for _reference, triangles in occluders
+        for triangle in triangles
+        if (depth := triangle_hit_depth(point, triangle)) is not None
+    ]
+    return max(depths) if depths else None
+
+
+def pick_edge_hit(candidates, cursor, tolerance=8.0, occluders=None,
+                  depth_tolerance=1.0e-6):
+    """Pick the closest visible edge segment within tolerance.
+
+    Face triangles are optional projected occluders. An edge hit is rejected
+    when a face covers its closest screen-space point at a nearer camera depth.
+    """
     hits = []
     for reference, points in candidates:
         for start, end in zip(points, points[1:]):
             distance, t = point_segment_distance(cursor, start, end)
-            if distance <= tolerance:
-                depth = start[2] + (end[2] - start[2]) * t
-                hits.append((distance, -depth, reference))
+            if distance > tolerance:
+                continue
+            depth = start[2] + (end[2] - start[2]) * t
+            qx = start[0] + (end[0] - start[0]) * t
+            qy = start[1] + (end[1] - start[1]) * t
+            surface_depth = _frontmost_surface_depth(occluders or (), (qx, qy))
+            if surface_depth is not None and surface_depth > depth + depth_tolerance:
+                continue
+            hits.append((distance, -depth, reference))
     if not hits:
         return None
     return min(hits)[2]

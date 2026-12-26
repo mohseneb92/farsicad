@@ -117,7 +117,20 @@ class Viewport(QWidget):
                     projected.append((screen.x(), screen.y(), self._camera_depth(point)))
                 if len(projected) >= 2:
                     candidates.append((item["reference"], projected))
-            reference = pick_edge_hit(candidates, cursor, tolerance=8.0)
+            # Use the actual triangulated B-Rep faces as depth occluders so a
+            # rear edge cannot be selected through a nearer visible surface.
+            occluders = []
+            for item in self._topology_items.get("face", []):
+                points = item.get("points", [])
+                projected = [self._screen_point(point) for point in points]
+                depth_points = [(p.x(), p.y(), self._camera_depth(world))
+                                for p, world in zip(projected, points)]
+                triangles = [tuple(depth_points[index] for index in triangle)
+                             for triangle in item.get("triangles", [])]
+                if triangles:
+                    occluders.append((item["reference"], triangles))
+            reference = pick_edge_hit(candidates, cursor, tolerance=8.0,
+                                      occluders=occluders)
         else:
             candidates = []
             for item in items:
