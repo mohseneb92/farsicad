@@ -249,6 +249,29 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(doc.get_feature(upper.id).parameters["elevation"], 40.0)
         self.assertEqual(doc.get_feature(loft.id).parameters["heights"], [0.0, 40.0])
 
+    def test_loft_accepts_three_sections_and_sorts_them_by_elevation(self):
+        doc = Document()
+        high = doc.add_sketch_rectangle(10, 8, elevation=60)
+        low = doc.add_sketch_rectangle(30, 20, elevation=0)
+        middle = doc.add_sketch_rectangle(20, 14, elevation=30)
+        loft = doc.add_loft([high.id, low.id, middle.id])
+        self.assertEqual(loft.parameters["section_ids"], [low.id, middle.id, high.id])
+        self.assertEqual(loft.parameters["heights"], [0.0, 30.0, 60.0])
+        self.assertEqual(len(loft.parameters["sections"]), 3)
+
+    def test_loft_rejects_duplicate_heights_and_incompatible_sections(self):
+        doc = Document()
+        first = doc.add_sketch_rectangle(20, 20, elevation=0)
+        duplicate = doc.add_sketch_rectangle(10, 10, elevation=0)
+        with self.assertRaises(ValueError):
+            doc.add_loft([first.id, duplicate.id])
+        other_plane = doc.add_sketch_rectangle(10, 10, plane="XZ", elevation=20)
+        with self.assertRaises(ValueError):
+            doc.add_loft([first.id, other_plane.id])
+        circle = doc.add_sketch_circle(5)
+        with self.assertRaises(ValueError):
+            doc.add_loft([first.id, circle.id])
+
     def test_deleting_any_loft_section_deletes_dependent_feature(self):
         doc = Document()
         first = doc.add_sketch_rectangle(30, 20, elevation=0)

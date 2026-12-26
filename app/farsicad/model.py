@@ -112,6 +112,10 @@ class Document:
         heights = [float(sketch.parameters.get("elevation", 0.0)) for sketch in sketches]
         if len(set(heights)) != len(heights):
             raise ValueError("ارتفاع مقاطع Loft باید متفاوت باشد.")
+        # OCCT expects sections in path order; normalize user selection by height.
+        ordered = sorted(zip(heights, sketches), key=lambda item: item[0])
+        heights = [height for height, _ in ordered]
+        sketches = [sketch for _, sketch in ordered]
         profiles = []
         for sketch in sketches:
             w, h = float(sketch.parameters["x"]), float(sketch.parameters["y"])
@@ -119,11 +123,12 @@ class Document:
             cy = float(sketch.parameters.get("center_y", 0.0))
             profiles.append([(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
                              (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)])
+        section_ids = [sketch.id for sketch in sketches]
         self._checkpoint()
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "loft",
                           f"Loft ({len(sketches)} مقطع)",
-                          {"section_ids": list(sketch_ids), "sections": profiles, "heights": heights},
-                          True, sketch_ids[0], None)
+                          {"section_ids": section_ids, "sections": profiles, "heights": heights},
+                          True, section_ids[0], None)
         self.features.append(feature)
         return feature
 

@@ -200,6 +200,21 @@ class KernelAdapterTests(unittest.TestCase):
 
 
 
+    def test_exact_loft_rebuilds_valid_solid_through_three_sections_in_any_selection_order(self):
+        doc = Document("Three-section Loft test")
+        high = doc.add_sketch_rectangle(12, 8, elevation=60)
+        low = doc.add_sketch_rectangle(30, 20, elevation=0)
+        middle = doc.add_sketch_rectangle(22, 14, elevation=30)
+        doc.add_loft([high.id, low.id, middle.id])
+        kernel = OpenCascadeKernel()
+        shapes = kernel.rebuild_document(doc)
+        self.assertEqual(len(shapes), 1)
+        self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
+        vertices, triangles = kernel.tessellate(shapes[0])
+        self.assertGreater(len(vertices), 12)
+        self.assertGreater(len(triangles), 20)
+        self.assertAlmostEqual(max(point[2] for point in vertices), 60.0, delta=0.1)
+
     def test_exact_loft_rebuilds_valid_solid(self):
         doc = Document("Loft exact solid test")
         first = doc.add_sketch_rectangle(30, 20, elevation=0)
