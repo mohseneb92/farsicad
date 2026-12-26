@@ -55,9 +55,9 @@ class MainWindow(QMainWindow):
         self.property_title=QLabel("ویژگی انتخاب‌شده"); self.property_title.setStyleSheet("font-weight:bold;color:#f08a45;"); layout.addWidget(self.property_title)
         group=QGroupBox("ابعاد (میلی‌متر)"); form=QFormLayout(group)
         self.spin={}
-        for key,label in [("x","طول X"),("y","عرض Y"),("z","ارتفاع Z"),("center_x","موقعیت X"),("center_y","موقعیت Y")]:
+        for key,label in [("x","طول X"),("y","عرض Y"),("z","ارتفاع Z"),("center_x","موقعیت X"),("center_y","موقعیت Y"),("elevation","ارتفاع صفحه اسکچ (Z)")]:
             box=QDoubleSpinBox()
-            box.setRange(-100000,100000) if key in ("center_x","center_y") else box.setRange(0,100000)
+            box.setRange(-100000,100000) if key in ("center_x","center_y","elevation") else box.setRange(0,100000)
             box.setDecimals(2); box.setValue(0 if key in ("center_x","center_y") else 50)
             self.spin[key]=box; form.addRow(label,box)
         layout.addWidget(group); apply=QPushButton("اعمال تغییرات"); apply.clicked.connect(self.apply_properties); layout.addWidget(apply); layout.addStretch(1)
