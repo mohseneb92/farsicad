@@ -41,6 +41,12 @@ def _run_kernel_smoke_test() -> int:
         pad_doc.add_extrude(pad_sketch.id, 20)
         verify_document("pad", pad_doc)
 
+        loft_doc = Document("Frozen Loft")
+        lower = loft_doc.add_sketch_rectangle(30, 20, elevation=0)
+        upper = loft_doc.add_sketch_rectangle(15, 10, elevation=40)
+        loft_doc.add_loft([lower.id, upper.id])
+        verify_document("loft", loft_doc)
+
         pocket_doc = Document("Frozen Pocket")
         base = pocket_doc.add_sketch_rectangle(40, 30)
         pocket_doc.add_extrude(base.id, 20)
