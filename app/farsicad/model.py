@@ -98,6 +98,32 @@ class Document:
         self.features.append(feature)
         return feature
 
+    def add_loft(self, sketch_ids: list[str]) -> Feature:
+        """Create a solid loft through two or more compatible rectangular XY sketches."""
+        if len(sketch_ids) < 2:
+            raise ValueError("برای Loft حداقل دو اسکچ لازم است.")
+        if len(set(sketch_ids)) != len(sketch_ids):
+            raise ValueError("اسکچ‌های Loft نباید تکراری باشند.")
+        sketches = [self.get_feature(sketch_id) for sketch_id in sketch_ids]
+        if any(sketch.kind != "sketch_rectangle" for sketch in sketches):
+            raise ValueError("فعلاً Loft فقط بین اسکچ‌های مستطیلی پشتیبانی می‌شود.")
+        if any(sketch.parameters.get("plane", "XY") != "XY" for sketch in sketches):
+            raise ValueError("فعلاً تمام مقاطع Loft باید روی صفحه XY باشند.")
+        profiles = []
+        for sketch in sketches:
+            w, h = float(sketch.parameters["x"]), float(sketch.parameters["y"])
+            cx = float(sketch.parameters.get("center_x", 0.0))
+            cy = float(sketch.parameters.get("center_y", 0.0))
+            profiles.append([(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
+                             (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)])
+        self._checkpoint()
+        feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "loft",
+                          f"Loft ({len(sketches)} مقطع)",
+                          {"section_ids": list(sketch_ids), "sections": profiles},
+                          True, sketch_ids[0], None)
+        self.features.append(feature)
+        return feature
+
     def add_revolve(self, sketch_id: str) -> Feature:
         """Create a full 360-degree solid of revolution from a rectangular sketch."""
         sketch = self.get_feature(sketch_id)
@@ -167,7 +193,7 @@ class Document:
 
     def _latest_solid(self) -> Feature:
         target = next((f for f in reversed(self.features)
-                       if f.kind in ("box", "extrude", "revolve", "pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror")), None)
+                       if f.kind in ("box", "extrude", "revolve", "loft", "pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror")), None)
         if target is None:
             raise ValueError("ابتدا یک حجم سه‌بعدی بسازید.")
         return target
@@ -254,6 +280,18 @@ class Document:
                     if dependent.kind == "revolve":
                         dependent.parameters["axis_x"] = cx - w / 2.0
                     dependent.profile = profile
+        elif feature.kind == "sketch_rectangle":
+            for dependent in self.features:
+                if dependent.kind == "loft" and feature_id in dependent.parameters.get("section_ids", []):
+                    updated_sections = []
+                    for section_id in dependent.parameters["section_ids"]:
+                        section = self.get_feature(section_id)
+                        sw, sh = float(section.parameters["x"]), float(section.parameters["y"])
+                        scx = float(section.parameters.get("center_x", 0.0))
+                        scy = float(section.parameters.get("center_y", 0.0))
+                        updated_sections.append([(scx-sw/2, scy-sh/2), (scx+sw/2, scy-sh/2),
+                                                 (scx+sw/2, scy+sh/2), (scx-sw/2, scy+sh/2)])
+                    dependent.parameters["sections"] = updated_sections
         elif feature.kind == "sketch_circle":
             for dependent in self.features:
                 if dependent.kind == "hole" and dependent.source_id == feature_id:
@@ -276,6 +314,7 @@ class Document:
             for feature in self.features:
                 if feature.id not in removed and (
                     feature.source_id in removed or feature.target_id in removed
+                    or any(source_id in removed for source_id in feature.parameters.get("section_ids", []))
                 ):
                     removed.add(feature.id)
                     changed = True
