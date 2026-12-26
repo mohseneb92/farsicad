@@ -38,6 +38,8 @@ class PreviewMeshKernel:
 
     def export_step(self, document, path):
         raise RuntimeError("برای خروجی STEP، هسته دقیق OCCT لازم است.")
+    def import_step(self, path):
+        raise RuntimeError("برای ورود فایل STEP، هسته دقیق OCCT لازم است.")
 
 
 class OpenCascadeKernel:
@@ -63,7 +65,7 @@ class OpenCascadeKernel:
                                      BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeRevol)
         from OCP.BRepOffsetAPI import BRepOffsetAPI_ThruSections
         from OCP.IFSelect import IFSelect_RetDone
-        from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer
+        from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer, STEPControl_Reader
         from OCP.gp import gp_Pnt, gp_Vec, gp_Trsf, gp_Ax1, gp_Ax2, gp_Dir, gp_Circ
 
         self._MakeFace = BRepBuilderAPI_MakeFace
@@ -106,6 +108,7 @@ class OpenCascadeKernel:
         self._Transform = BRepBuilderAPI_Transform
         self._Transform3D = gp_Trsf
         self._StepWriter = STEPControl_Writer
+        self._StepReader = STEPControl_Reader
         self._StepAsIs = STEPControl_AsIs
         self._StepDone = IFSelect_RetDone
         self.shapes = []
@@ -116,7 +119,7 @@ class OpenCascadeKernel:
         return KernelCapabilities(
             "Open CASCADE Technology (OCP)", True, True,
             ("exact_box_brep", "exact_polygon_extrusion_brep", "solid_loft",
-             "boolean_pocket", "boolean_hole", "full_revolve", "edge_fillet", "edge_chamfer", "linear_pattern", "mirror", "step_export", "shape_validation"),
+             "boolean_pocket", "boolean_hole", "full_revolve", "edge_fillet", "edge_chamfer", "linear_pattern", "mirror", "step_import", "step_export", "shape_validation"),
         )
 
     def clear_cache(self):
@@ -814,6 +817,46 @@ class OpenCascadeKernel:
         if not vertices or not triangles:
             raise ValueError("تبدیل حجم دقیق به مش نمایشی ناموفق بود.")
         return vertices, triangles
+
+    def import_step(self, path: str | Path):
+        """Read a STEP file and return every valid solid as a separate body."""
+        target = Path(path)
+        if not target.is_file() or target.stat().st_size == 0:
+            raise ValueError("فایل STEP وجود ندارد یا خالی است.")
+
+        reader = self._StepReader()
+        try:
+            status = reader.ReadFile(str(target))
+            if status != self._StepDone:
+                raise ValueError("فایل ورودی قالب STEP معتبر یا قابل خواندن نیست.")
+            transferred = reader.TransferRoots()
+            if transferred <= 0:
+                raise ValueError("هیچ هندسه‌ای از فایل STEP بازیابی نشد.")
+            imported = reader.OneShape()
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError(f"خواندن فایل STEP در هسته OCCT ناموفق بود: {exc}") from exc
+
+        if imported is None or imported.IsNull():
+            raise ValueError("فایل STEP هندسه قابل استفاده‌ای ندارد.")
+
+        solids = []
+        explorer = self._Explorer(imported, self._TopAbsSolid)
+        while explorer.More():
+            solid = explorer.Current()
+            report = self.validate_shape(solid)
+            if not report["is_valid"] or report["solid_count"] != 1:
+                details = " ".join(report["issues"]) or "حجم واردشده معتبر نیست."
+                raise ValueError(f"یکی از حجم‌های فایل STEP نامعتبر است: {details}")
+            solids.append(solid)
+            explorer.Next()
+
+        if not solids:
+            raise ValueError("فایل STEP فاقد حجم بسته قابل واردکردن است.")
+
+        self.shapes.extend(solids)
+        return solids
 
     def export_step(self, document, path: str | Path):
         shapes = self.rebuild_document(document)

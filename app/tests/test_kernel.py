@@ -144,6 +144,45 @@ class KernelAdapterTests(unittest.TestCase):
             self.assertGreater(target.stat().st_size, 100)
             self.assertIn("ISO-10303-21", target.read_text(errors="ignore"))
 
+    def test_step_import_round_trip_preserves_multiple_solids(self):
+        kernel = OpenCascadeKernel()
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "assembly.step"
+            writer = kernel._StepWriter()
+            first = kernel._MakeBox(10.0, 8.0, 6.0).Shape()
+            second = kernel._MakeBox(
+                kernel._Point(20.0, 0.0, 0.0),
+                kernel._Point(25.0, 4.0, 3.0),
+            ).Shape()
+            self.assertEqual(writer.Transfer(first, kernel._StepAsIs), kernel._StepDone)
+            self.assertEqual(writer.Transfer(second, kernel._StepAsIs), kernel._StepDone)
+            self.assertEqual(writer.Write(str(target)), kernel._StepDone)
+
+            imported = OpenCascadeKernel().import_step(target)
+            self.assertEqual(len(imported), 2)
+            reports = [kernel.validate_shape(shape) for shape in imported]
+            self.assertTrue(all(report["is_valid"] for report in reports))
+            self.assertAlmostEqual(
+                sum(report["volume"] for report in reports),
+                10.0 * 8.0 * 6.0 + 5.0 * 4.0 * 3.0,
+                delta=1.0e-5,
+            )
+
+    def test_step_import_rejects_missing_empty_and_invalid_files(self):
+        kernel = OpenCascadeKernel()
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with self.assertRaisesRegex(ValueError, "وجود ندارد یا خالی"):
+                kernel.import_step(root / "missing.step")
+            empty = root / "empty.step"
+            empty.write_bytes(b"")
+            with self.assertRaisesRegex(ValueError, "وجود ندارد یا خالی"):
+                kernel.import_step(empty)
+            invalid = root / "invalid.step"
+            invalid.write_text("not a STEP document", encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "STEP"):
+                kernel.import_step(invalid)
+
     def test_boolean_pocket_rebuilds_final_solid(self):
         doc = Document("Pocket boolean test")
         base_sketch = doc.add_sketch_rectangle(40, 30)
