@@ -831,7 +831,34 @@ class OpenCascadeKernel:
                     else:
                         by_id[feature.id] = changed_shape
             elif feature.kind == "loft":
-                by_id[feature.id] = self.loft_profiles(feature.parameters["sections"], feature.parameters["heights"])
+                loft_shape = self.loft_profiles(feature.parameters["sections"], feature.parameters["heights"])
+                if feature.target_id is None:
+                    by_id[feature.id] = loft_shape
+                else:
+                    base = by_id.get(feature.target_id)
+                    if base is None:
+                        raise ValueError("حجم پایه عملیات Loft در تاریخچه پیدا نشد.")
+                    body_index = feature.parameters.get("target_body_index", 0)
+                    if isinstance(body_index, bool) or not isinstance(body_index, int) or body_index < 0:
+                        raise ValueError("شماره بدنه هدف برای Loft نامعتبر است.")
+                    if isinstance(base, list):
+                        if body_index >= len(base):
+                            raise ValueError("بدنه هدف Loft در مجموعه STEP پیدا نشد.")
+                        target_shape = base[body_index]
+                    else:
+                        if body_index != 0:
+                            raise ValueError("شماره بدنه هدف برای این حجم نامعتبر است.")
+                        target_shape = base
+                    fuse = self._Fuse(target_shape, loft_shape)
+                    fused_shape, _report = self._build_boolean(fuse, "Loft")
+                    changed_shape = self._accept_fuse_result(
+                        fused_shape, (target_shape, loft_shape), "Loft")
+                    if isinstance(base, list):
+                        updated_bodies = list(base)
+                        updated_bodies[body_index] = changed_shape
+                        by_id[feature.id] = updated_bodies
+                    else:
+                        by_id[feature.id] = changed_shape
             elif feature.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror"):
                 base = by_id.get(feature.target_id)
                 if base is None:
@@ -885,7 +912,7 @@ class OpenCascadeKernel:
                     by_id[feature.id] = changed_shape
         consumed = {f.target_id for f in document.features
                     if ((f.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror") or
-                         (f.kind in ("revolve", "extrude") and f.target_id is not None)) and f.visible)}
+                         (f.kind in ("revolve", "extrude", "loft") and f.target_id is not None)) and f.visible)}
         result_shapes = []
         body_sources = []
         for feature in document.features:

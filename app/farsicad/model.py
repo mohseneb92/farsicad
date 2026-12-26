@@ -155,8 +155,9 @@ class Document:
         self.features.append(feature)
         return feature
 
-    def add_loft(self, sketch_ids: list[str]) -> Feature:
-        """Create a solid loft through two or more rectangular/circular XY sketches."""
+    def add_loft(self, sketch_ids: list[str], target_id=None,
+                 target_body_index=0) -> Feature:
+        """Create a solid loft, optionally fusing it into one selected solid body."""
         if len(sketch_ids) < 2:
             raise ValueError("برای Loft حداقل دو اسکچ لازم است.")
         if len(set(sketch_ids)) != len(sketch_ids):
@@ -175,10 +176,15 @@ class Document:
         sample_rectangle = any(sketch.kind == "sketch_circle" for sketch in sketches)
         profiles = [_loft_profile(sketch, sample_rectangle=sample_rectangle) for sketch in sketches]
         section_ids = [sketch.id for sketch in sketches]
+        body_index = self._validate_body_index(target_body_index)
+        target = self._resolve_solid_target(target_id, include_imported=True) if target_id is not None else None
+        parameters = {"section_ids": section_ids, "sections": profiles, "heights": heights}
+        if target is not None:
+            parameters["target_body_index"] = body_index
         self._checkpoint()
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "loft", f"Loft ({len(sketches)} مقطع)",
-                          {"section_ids": section_ids, "sections": profiles, "heights": heights},
-                          True, section_ids[0], None)
+                          parameters, True, section_ids[0], None,
+                          target.id if target is not None else None)
         self.features.append(feature)
         return feature
 
