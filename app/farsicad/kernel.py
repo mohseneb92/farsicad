@@ -264,20 +264,28 @@ class OpenCascadeKernel:
         if radius <= 0 or depth <= 0 or plane not in ("XY", "XZ", "YZ"):
             raise ValueError("شعاع، صفحه یا عمق سوراخ معتبر نیست.")
         origin = self._plane_point(plane, float(center_x), float(center_y), float(top_offset))
-        direction = self._cut_direction(plane)
-        # gp_Ax2's implicit X direction is parallel to the normal for the
-        # YZ plane and can also vary across OCP builds. Supply an explicit,
-        # in-plane reference direction so the local cylinder frame is valid
-        # and deterministic on all three principal planes.
-        x_direction = {"XY": (1.0, 0.0, 0.0),
-                       "XZ": (1.0, 0.0, 0.0),
-                       "YZ": (0.0, 1.0, 0.0)}[plane]
-        axis = self._Axis2(self._Point(*origin), self._Direction(*direction),
-                           self._Direction(*x_direction))
-        cylinder = self._MakeCylinder(axis, float(radius), float(depth))
+        # Build the cylinder with OCCT's proven default +Z constructor, then
+        # rotate and translate the tool. This avoids gp_Ax2 frame-construction
+        # failures seen with non-default axis directions in the bundled OCP.
+        cylinder = self._MakeCylinder(float(radius), float(depth))
         if not cylinder.IsDone() or cylinder.Shape().IsNull():
             raise ValueError("ساخت ابزار استوانه‌ای Hole ناموفق بود.")
-        cut = self._Cut(base_shape, cylinder.Shape())
+        rotation_axis, rotation_angle = {
+            "XY": ((1.0, 0.0, 0.0), pi),
+            "XZ": ((1.0, 0.0, 0.0), -pi / 2.0),
+            "YZ": ((0.0, 1.0, 0.0), -pi / 2.0),
+        }[plane]
+        transform = self._Transform3D()
+        transform.SetRotation(
+            self._Axis(self._Point(0.0, 0.0, 0.0),
+                       self._Direction(*rotation_axis)),
+            float(rotation_angle),
+        )
+        transform.SetTranslation(self._Vector(*origin))
+        placed_tool = self._Transform(cylinder.Shape(), transform, True)
+        if not placed_tool.IsDone() or placed_tool.Shape().IsNull():
+            raise ValueError("قراردهی ابزار استوانه‌ای Hole ناموفق بود.")
+        cut = self._Cut(base_shape, placed_tool.Shape())
         cut.Build()
         if not cut.IsDone():
             raise ValueError("عملیات سوراخ‌کاری Boolean ناموفق بود.")
