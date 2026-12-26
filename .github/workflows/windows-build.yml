@@ -93,8 +93,9 @@ jobs:
           if ($exitCode -ne 0) {
             throw "Packaged OCP runtime test failed with exit code $exitCode."
           }
-          if (-not (Test-Path $log) -or (Get-Content $log -Raw).Trim() -ne 'OK') {
-            throw 'Packaged OCP runtime test did not produce its success marker.'
+          $expected = 'OK: box, pad, pocket, hole, fillet, chamfer, revolve, linear_pattern, mirror, step_export'
+          if (-not (Test-Path $log) -or (Get-Content $log -Raw).Trim() -ne $expected) {
+            throw "Packaged OCP runtime test did not complete every required operation. Expected: $expected"
           }
           Remove-Item $log -Force
       - name: Upload portable build
