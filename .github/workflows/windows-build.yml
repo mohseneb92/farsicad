@@ -30,7 +30,7 @@ jobs:
         run: |
           python -c "import OCP, OCP.TopoDS, importlib; print('OCP:', OCP.__file__); print('TopoDS wrapper:', OCP.TopoDS.__file__); native = importlib.import_module('OCP.OCP'); print('Native extension:', native.__file__)"
       - name: Build Windows executable
-        run: pyinstaller --noconfirm --clean --windowed --name FarsiCAD --paths app --collect-binaries OCP --hidden-import OCP.BRepBuilderAPI --hidden-import OCP.BRepAlgoAPI --hidden-import OCP.BRepMesh --hidden-import OCP.BRep --hidden-import OCP.TopExp --hidden-import OCP.TopAbs --hidden-import OCP.TopoDS --hidden-import OCP.OCP --hidden-import OCP.TopLoc --hidden-import OCP.BRepCheck --hidden-import OCP.BRepFilletAPI --hidden-import OCP.BRepPrimAPI --hidden-import OCP.IFSelect --hidden-import OCP.STEPControl --hidden-import OCP.gp app/launcher.py
+        run: pyinstaller --noconfirm --clean --windowed --name FarsiCAD --paths app --collect-all OCP --hidden-import OCP.BRepBuilderAPI --hidden-import OCP.BRepAlgoAPI --hidden-import OCP.BRepMesh --hidden-import OCP.BRep --hidden-import OCP.TopExp --hidden-import OCP.TopAbs --hidden-import OCP.TopoDS --hidden-import OCP.OCP --hidden-import OCP.TopLoc --hidden-import OCP.BRepCheck --hidden-import OCP.BRepFilletAPI --hidden-import OCP.BRepPrimAPI --hidden-import OCP.IFSelect --hidden-import OCP.STEPControl --hidden-import OCP.gp app/launcher.py
       - name: Publish complete PyInstaller warning report
         if: always()
         shell: pwsh
@@ -64,9 +64,21 @@ jobs:
         run: |
           $log = Join-Path $PWD 'FarsiCAD-kernel-smoke-test.txt'
           if (Test-Path $log) { Remove-Item $log -Force }
-          & dist/FarsiCAD/FarsiCAD.exe --kernel-smoke-test
-          $exitCode = $LASTEXITCODE
-          if (Test-Path $log) { Get-Content $log }
+          $exe = (Resolve-Path 'dist/FarsiCAD/FarsiCAD.exe').Path
+          try {
+            $process = Start-Process -FilePath $exe -ArgumentList '--kernel-smoke-test' -WorkingDirectory $PWD -Wait -PassThru
+            $exitCode = $process.ExitCode
+            Write-Host "Packaged executable exit code: $exitCode"
+          } catch {
+            Write-Host "Executable launch exception: $($_.Exception.Message)"
+            throw
+          }
+          if (Test-Path $log) {
+            $report = (Get-Content $log -Raw).Trim()
+            Write-Host "Kernel smoke-test report: $report"
+          } else {
+            Write-Host 'Kernel smoke-test report was not created; the process may have failed before Python startup.'
+          }
           if ($exitCode -ne 0) {
             throw "Packaged OCP runtime test failed with exit code $exitCode."
           }
