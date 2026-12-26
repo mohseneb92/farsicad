@@ -350,26 +350,39 @@ class OpenCascadeKernel:
 
     def revolve_profile(self, profile, axis_x: float, angle_degrees: float = 360.0,
                         plane: str = "XY"):
-        """Create an exact 360-degree revolve on any principal sketch plane."""
-        from math import pi
-        normalized = tuple((float(x), float(y)) for x, y in profile)
-        if len(normalized) < 3 or not 0 < angle_degrees <= 360:
-            raise ValueError("پروفایل یا زاویه Revolve معتبر نیست.")
-        if abs(float(angle_degrees) - 360.0) > 1e-7:
+        """Create a validated exact 360-degree revolve on a principal sketch plane."""
+        from math import isfinite, pi
+
+        try:
+            normalized = tuple((float(x), float(y)) for x, y in profile)
+            axis_position = float(axis_x)
+            angle = float(angle_degrees)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("مختصات، محور یا زاویه Revolve معتبر نیست.") from exc
+        if not isfinite(axis_position) or not isfinite(angle) or any(
+            not isfinite(value) for point in normalized for value in point
+        ):
+            raise ValueError("مختصات، محور و زاویه Revolve باید اعداد محدود و معتبر باشند.")
+        if len(normalized) < 3 or len(set(normalized)) < 3:
+            raise ValueError("پروفایل Revolve باید حداقل سه رأس متمایز داشته باشد.")
+        if not 0 < angle <= 360:
+            raise ValueError("زاویه Revolve باید بین صفر و ۳۶۰ درجه باشد.")
+        if abs(angle - 360.0) > 1e-7:
             raise ValueError("در این نسخه فقط دوران کامل ۳۶۰ درجه پشتیبانی می‌شود.")
         if plane not in ("XY", "XZ", "YZ"):
             raise ValueError("صفحه Revolve باید XY، XZ یا YZ باشد.")
-        if any(x < float(axis_x) - 1e-7 for x, _ in normalized):
+        if any(x < axis_position - 1e-7 for x, _ in normalized):
             raise ValueError("پروفایل نباید از محور دوران عبور کند.")
+
         point_map = {
             "XY": lambda x, y: (x, y, 0.0),
             "XZ": lambda x, y: (x, 0.0, y),
             "YZ": lambda x, y: (0.0, x, y),
         }
         axis_map = {
-            "XY": ((float(axis_x), 0.0, 0.0), (0.0, 1.0, 0.0)),
-            "XZ": ((float(axis_x), 0.0, 0.0), (0.0, 0.0, 1.0)),
-            "YZ": ((0.0, float(axis_x), 0.0), (0.0, 0.0, 1.0)),
+            "XY": ((axis_position, 0.0, 0.0), (0.0, 1.0, 0.0)),
+            "XZ": ((axis_position, 0.0, 0.0), (0.0, 0.0, 1.0)),
+            "YZ": ((0.0, axis_position, 0.0), (0.0, 0.0, 1.0)),
         }
         polygon = self._MakePolygon()
         for x, y in normalized:
@@ -377,13 +390,30 @@ class OpenCascadeKernel:
         polygon.Close()
         if not polygon.IsDone():
             raise ValueError("ساخت پروفایل Revolve ناموفق بود.")
-        face = self._MakeFace(polygon.Wire()).Face()
+        try:
+            face = self._MakeFace(polygon.Wire()).Face()
+        except Exception as exc:
+            raise ValueError(f"پروفایل Revolve یک سطح بسته معتبر تشکیل نمی‌دهد: {exc}") from exc
+        if not self._Analyzer(face).IsValid():
+            raise ValueError("پروفایل Revolve خودتقاطع یا از نظر هندسی نامعتبر است.")
+
         axis_origin, axis_direction = axis_map[plane]
         axis = self._Axis(self._Point(*axis_origin), self._Direction(*axis_direction))
-        builder = self._MakeRevol(face, axis, 2.0 * pi, True)
-        if not builder.IsDone():
-            raise ValueError("عملیات Revolve در هسته هندسی ناموفق بود.")
-        return self._accept_shape(builder.Shape())
+        try:
+            builder = self._MakeRevol(face, axis, 2.0 * pi, True)
+            if not builder.IsDone():
+                raise ValueError("عملیات Revolve در هسته هندسی ناموفق بود.")
+            result = builder.Shape()
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError(f"اجرای Revolve در هسته OCCT ناموفق بود: {exc}") from exc
+
+        report = self.validate_shape(result)
+        if not report["is_valid"] or report["solid_count"] != 1:
+            details = " ".join(report["issues"]) or "Revolve باید دقیقاً یک حجم بسته معتبر تولید کند."
+            raise ValueError(f"خروجی Revolve نامعتبر است: {details}")
+        return self._accept_shape(result)
 
     def loft_profiles(self, profiles, heights, ruled: bool = False):
         """Build a validated solid OCCT loft through ordered closed polygon sections."""

@@ -289,6 +289,26 @@ class KernelAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "خودتقاطع"):
             kernel.loft_profiles([bow_tie, valid], [0, 10])
 
+    def test_revolve_rejects_non_finite_profile_axis_and_angle(self):
+        kernel = OpenCascadeKernel()
+        valid = [(5, -4), (10, -4), (10, 4), (5, 4)]
+        invalid_cases = (
+            ([(5, -4), (float("inf"), -4), (10, 4), (5, 4)], 0, 360),
+            (valid, float("nan"), 360),
+            (valid, 0, float("inf")),
+        )
+        for profile, axis, angle in invalid_cases:
+            with self.assertRaisesRegex(ValueError, "محدود و معتبر"):
+                kernel.revolve_profile(profile, axis, angle)
+
+    def test_revolve_rejects_degenerate_and_self_intersecting_profiles(self):
+        kernel = OpenCascadeKernel()
+        with self.assertRaisesRegex(ValueError, "سه رأس متمایز"):
+            kernel.revolve_profile([(5, 0), (5, 0), (5, 0)], 0)
+        bow_tie = [(5, 0), (10, 5), (5, 5), (10, 0)]
+        with self.assertRaisesRegex(ValueError, "خودتقاطع"):
+            kernel.revolve_profile(bow_tie, 0)
+
     def test_preview_backend_rejects_step_export(self):
         with self.assertRaises(RuntimeError):
             PreviewMeshKernel().export_step(Document(), "unused.step")
