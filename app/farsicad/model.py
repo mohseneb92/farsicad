@@ -173,23 +173,31 @@ class Document:
         self.features.append(feature)
         return feature
 
-    def add_revolve(self, sketch_id: str) -> Feature:
-        """Create a full 360-degree solid of revolution from a rectangular sketch."""
+    def add_revolve(self, sketch_id: str, target_id=None,
+                    target_body_index=0) -> Feature:
+        """Create a full revolve, optionally fusing it into one selected solid body."""
         sketch = self.get_feature(sketch_id)
         if sketch.kind != "sketch_rectangle":
             raise ValueError("برای Revolve باید یک اسکچ مستطیلی انتخاب شود.")
         plane = sketch.parameters.get("plane", "XY")
         if plane not in ("XY", "XZ", "YZ"):
             raise ValueError("صفحه اسکچ برای Revolve معتبر نیست.")
+        target = None
+        body_index = self._validate_body_index(target_body_index)
+        if target_id is not None:
+            target = self._resolve_solid_target(target_id, include_imported=True)
         self._checkpoint()
         w, h = float(sketch.parameters["x"]), float(sketch.parameters["y"])
         cx, cy = sketch.parameters.get("center_x", 0.0), sketch.parameters.get("center_y", 0.0)
         profile = [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
                    (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
+        parameters = {"angle": 360.0, "axis_x": cx-w/2, "plane": plane}
+        if target is not None:
+            parameters["target_body_index"] = body_index
         feature = Feature(
             f"feature-{uuid.uuid4().hex[:12]}", "revolve",
-            f"Revolve({sketch.name})", {"angle": 360.0, "axis_x": cx-w/2, "plane": plane},
-            True, sketch_id, profile)
+            f"Revolve({sketch.name})", parameters,
+            True, sketch_id, profile, target.id if target is not None else None)
         self.features.append(feature)
         return feature
 
