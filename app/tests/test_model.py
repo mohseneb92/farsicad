@@ -535,16 +535,23 @@ class DocumentTests(unittest.TestCase):
     def test_direct_modifier_edits_rebuild_exact_geometry_and_undo(self):
         from farsicad.kernel import OpenCascadeKernel
 
-        def mesh_signature(document):
+        def shape_signature(document):
             kernel = OpenCascadeKernel()
             shapes = kernel.rebuild_document(document)
             self.assertEqual(len(shapes), 1)
-            self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
-            vertices, triangles = kernel.tessellate(shapes[0])
-            return (len(vertices), len(triangles),
-                    tuple(round(max(point[axis] for point in vertices), 4) for axis in range(3)))
+            shape = shapes[0]
+            self.assertTrue(kernel._Analyzer(shape).IsValid())
+            properties = kernel._GProps()
+            kernel._VolumeProperties(shape, properties)
+            vertices, triangles = kernel.tessellate(shape)
+            bounds = tuple(round(value, 4) for value in (
+                min(point[axis] for point in vertices) for axis in range(3)
+            )) + tuple(round(value, 4) for value in (
+                max(point[axis] for point in vertices) for axis in range(3)
+            ))
+            return (round(properties.Mass(), 5), bounds, len(vertices), len(triangles))
 
-        # Fillet and Chamfer edits must rebuild the downstream exact B-Rep.
+        # Fillet and Chamfer edits must change exact solid volume or boundary.
         for operation, initial, changed, parameter in (
             ("fillet", 1.0, 2.0, "radius"),
             ("chamfer", 1.0, 2.0, "distance"),
@@ -553,35 +560,35 @@ class DocumentTests(unittest.TestCase):
             sketch = doc.add_sketch_rectangle(30, 20)
             doc.add_extrude(sketch.id, 12)
             feature = doc.add_fillet(initial) if operation == "fillet" else doc.add_chamfer(initial)
-            before = mesh_signature(doc)
+            before = shape_signature(doc)
             doc.update_feature(feature.id, {parameter: changed})
-            after = mesh_signature(doc)
-            self.assertNotEqual(after[:2], before[:2], operation)
+            after = shape_signature(doc)
+            self.assertNotEqual(after, before, operation)
             self.assertTrue(doc.undo())
-            self.assertEqual(mesh_signature(doc), before)
+            self.assertEqual(shape_signature(doc), before)
 
         # Pattern count/spacing and mirror plane/offset must affect rebuilt geometry.
         doc = Document()
         sketch = doc.add_sketch_rectangle(10, 8)
         doc.add_extrude(sketch.id, 6)
         pattern = doc.add_linear_pattern(2, 20)
-        before = mesh_signature(doc)
+        before = shape_signature(doc)
         doc.update_feature(pattern.id, {"count": 3, "spacing": 30})
-        after = mesh_signature(doc)
+        after = shape_signature(doc)
         self.assertNotEqual(after, before)
         self.assertTrue(doc.undo())
-        self.assertEqual(mesh_signature(doc), before)
+        self.assertEqual(shape_signature(doc), before)
 
         doc = Document()
         sketch = doc.add_sketch_rectangle(10, 8)
         doc.add_extrude(sketch.id, 6)
         mirror = doc.add_mirror("YZ", 0)
-        before = mesh_signature(doc)
+        before = shape_signature(doc)
         doc.update_feature(mirror.id, {"plane": "XZ", "offset": 15})
-        after = mesh_signature(doc)
+        after = shape_signature(doc)
         self.assertNotEqual(after, before)
         self.assertTrue(doc.undo())
-        self.assertEqual(mesh_signature(doc), before)
+        self.assertEqual(shape_signature(doc), before)
 
     def test_direct_revolve_source_edit_rebuilds_valid_solid_and_undo(self):
         from farsicad.kernel import OpenCascadeKernel
@@ -598,7 +605,7 @@ class DocumentTests(unittest.TestCase):
         self.assertTrue(doc.undo())
         restored = kernel.rebuild_document(doc)[0]
         self.assertTrue(kernel._Analyzer(restored).IsValid())
-        self.assertAlmostEqual(revolve.parameters["axis_x"], -10.0)
+        self.assertAlmostEqual(doc.get_feature(revolve.id).parameters["axis_x"], -10.0)
 
 if __name__ == "__main__":
     unittest.main()
