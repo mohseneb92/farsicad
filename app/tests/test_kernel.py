@@ -277,6 +277,26 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
         self.assertGreater(len(kernel.tessellate(shapes[0])[1]), 20)
 
+    def test_exact_circular_pattern_builds_valid_solid(self):
+        doc = Document("Circular pattern exact B-Rep")
+        sketch = doc.add_sketch_rectangle(6, 6, center_x=20)
+        doc.add_extrude(sketch.id, 8)
+        doc.add_circular_pattern(4, 360, "Z")
+        kernel = OpenCascadeKernel()
+        shapes = kernel.rebuild_document(doc)
+        self.assertEqual(len(shapes), 1)
+        report = kernel.validate_shape(shapes[0])
+        self.assertTrue(report["is_valid"])
+        self.assertGreater(report["volume"], 6 * 6 * 8)
+        self.assertEqual(report["solid_count"], 4)
+
+    def test_circular_pattern_rejects_invalid_base_or_axis(self):
+        kernel = OpenCascadeKernel()
+        base = kernel.create_box(10, 10, 10)
+        for args in ((1, 360, "Z"), (3, 0, "Z"), (3, 361, "Z"), (3, 90, "A")):
+            with self.assertRaises(ValueError):
+                kernel.circular_pattern(base, *args)
+
     def test_exact_mirror_builds_valid_solid(self):
         doc = Document("Mirror test")
         sketch = doc.add_sketch_rectangle(10, 8)
@@ -870,7 +890,7 @@ class KernelAdapterTests(unittest.TestCase):
             )
 
     def test_pattern_and_mirror_modify_only_the_selected_imported_step_body(self):
-        for operation in ("linear_pattern", "mirror"):
+        for operation in ("linear_pattern", "circular_pattern", "mirror"):
             with self.subTest(operation=operation), tempfile.TemporaryDirectory() as folder:
                 source = Path(folder) / "two_bodies.step"
                 writer_kernel = OpenCascadeKernel()
@@ -893,6 +913,9 @@ class KernelAdapterTests(unittest.TestCase):
                 if operation == "linear_pattern":
                     doc.add_linear_pattern(2, 20.0, target_id=feature.id,
                                            target_body_index=1)
+                elif operation == "circular_pattern":
+                    doc.add_circular_pattern(2, 90.0, "Z", target_id=feature.id,
+                                             target_body_index=1)
                 else:
                     doc.add_mirror("XY", 0.0, target_id=feature.id,
                                    target_body_index=1)

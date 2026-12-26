@@ -298,6 +298,34 @@ class DocumentTests(unittest.TestCase):
         self.assertTrue(doc.redo())
         self.assertEqual(doc.features[-1].kind, "mirror")
 
+    def test_circular_pattern_is_parametric_and_supports_undo(self):
+        doc = Document("Circular pattern history")
+        sketch = doc.add_sketch_rectangle(6, 6, center_x=20)
+        pad = doc.add_extrude(sketch.id, 8)
+        pattern = doc.add_circular_pattern(4, 360, "Z")
+        self.assertEqual(pattern.kind, "circular_pattern")
+        self.assertEqual(pattern.target_id, pad.id)
+        self.assertEqual(pattern.parameters, {"count": 4.0, "angle_degrees": 360.0, "axis": "Z"})
+        doc.update_feature(pattern.id, {"count": 6, "angle_degrees": 180, "axis": "Y"})
+        self.assertEqual(pattern.parameters["count"], 6.0)
+        self.assertEqual(pattern.parameters["angle_degrees"], 180.0)
+        self.assertEqual(pattern.parameters["axis"], "Y")
+        self.assertTrue(doc.undo())
+        self.assertEqual(pattern.parameters["count"], 4.0)
+        self.assertTrue(doc.redo())
+        self.assertEqual(pattern.parameters["axis"], "Y")
+
+    def test_circular_pattern_rejects_invalid_parameters(self):
+        doc = Document()
+        doc.add_box(10, 10, 10)
+        for args in ((1, 360, "Z"), (101, 360, "Z"), (3, 0, "Z"), (3, 361, "Z"), (3, 90, "A")):
+            with self.assertRaises(ValueError):
+                doc.add_circular_pattern(*args)
+        pattern = doc.add_circular_pattern(3, 180, "X")
+        for update in ({"count": 2.5}, {"angle_degrees": 0}, {"axis": "A"}):
+            with self.assertRaises(ValueError):
+                doc.update_feature(pattern.id, update)
+
     def test_pattern_rejects_invalid_parameters(self):
         doc = Document()
         doc.add_box(10, 10, 10)

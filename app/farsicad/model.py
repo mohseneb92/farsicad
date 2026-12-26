@@ -303,6 +303,27 @@ class Document:
         self.features.append(feature)
         return feature
 
+    def add_circular_pattern(self, count: int, angle_degrees: float = 360.0,
+                             axis: str = "Z", target_id=None,
+                             target_body_index=0) -> Feature:
+        """Create a parametric circular pattern on a selected solid body."""
+        if isinstance(count, bool) or not isinstance(count, int) or not 2 <= count <= 100:
+            raise ValueError("تعداد نمونه‌های الگوی دورانی باید بین ۲ تا ۱۰۰ باشد.")
+        if not math.isfinite(float(angle_degrees)) or not 0.0 < float(angle_degrees) <= 360.0:
+            raise ValueError("زاویه الگوی دورانی باید بزرگ‌تر از صفر و حداکثر ۳۶۰ درجه باشد.")
+        if axis not in ("X", "Y", "Z"):
+            raise ValueError("محور الگوی دورانی باید X، Y یا Z باشد.")
+        target = self._resolve_solid_target(target_id, include_imported=True)
+        body_index = self._validate_body_index(target_body_index)
+        self._checkpoint()
+        parameters = {"count": float(count), "angle_degrees": float(angle_degrees), "axis": axis}
+        if target_id is not None or body_index != 0:
+            parameters["target_body_index"] = body_index
+        feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "circular_pattern",
+                          f"Circular Pattern ×{count}", parameters, True, None, None, target.id)
+        self.features.append(feature)
+        return feature
+
     def add_mirror(self, plane: str = "YZ", offset: float = 0.0, target_id=None,
                    target_body_index=0) -> Feature:
         """Mirror the selected solid or individual imported STEP body."""
@@ -331,7 +352,7 @@ class Document:
 
     def _resolve_solid_target(self, target_id=None, include_imported=False) -> Feature:
         allowed = {"box", "extrude", "revolve", "loft", "pocket", "hole",
-                   "fillet", "chamfer", "linear_pattern", "mirror"}
+                   "fillet", "chamfer", "linear_pattern", "circular_pattern", "mirror"}
         if include_imported:
             allowed.add("imported_step")
         if target_id is None:
@@ -519,6 +540,7 @@ class Document:
             "fillet": {"radius"},
             "chamfer": {"distance"},
             "linear_pattern": {"count", "spacing"},
+            "circular_pattern": {"count", "angle_degrees", "axis"},
             "mirror": {"plane", "offset"},
         }
         allowed = editable_by_kind.get(feature.kind, set())
@@ -536,6 +558,11 @@ class Document:
                 if not math.isfinite(legacy_z) or abs(legacy_z) > 1e-9:
                     raise ValueError("مقدار z در اسکچ باید صفر باشد؛ برای جابه‌جایی ارتفاع از elevation استفاده کنید.")
                 validated[key] = 0.0
+                continue
+            if key == "axis" and feature.kind == "circular_pattern":
+                if value not in ("X", "Y", "Z"):
+                    raise ValueError("محور الگوی دورانی باید X، Y یا Z باشد.")
+                validated[key] = value
                 continue
             if key == "plane" and feature.kind == "mirror":
                 if value not in ("XY", "XZ", "YZ"):
@@ -579,9 +606,12 @@ class Document:
                     if abs(validated[key] - constrained_dimensions[dimension]) > 1e-9:
                         raise ValueError(f"بُعد {dimension} اسکچ با قید اندازه‌گذاری کنترل می‌شود؛ ابتدا قید را ویرایش یا حذف کنید.")
 
-        if feature.kind == "linear_pattern" and "count" in validated:
+        if feature.kind in ("linear_pattern", "circular_pattern") and "count" in validated:
             if not validated["count"].is_integer() or not 2 <= validated["count"] <= 100:
                 raise ValueError("تعداد نمونه‌های الگو باید عدد صحیحی بین ۲ تا ۱۰۰ باشد.")
+        if feature.kind == "circular_pattern" and "angle_degrees" in validated:
+            if not 0.0 < validated["angle_degrees"] <= 360.0:
+                raise ValueError("زاویه الگوی دورانی باید بزرگ‌تر از صفر و حداکثر ۳۶۰ درجه باشد.")
         if feature.kind == "revolve" and "angle" in validated and abs(validated["angle"] - 360.0) > 1e-7:
             raise ValueError("در این نسخه فقط دوران کامل ۳۶۰ درجه پشتیبانی می‌شود.")
 

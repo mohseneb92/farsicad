@@ -122,7 +122,7 @@ class OpenCascadeKernel:
         return KernelCapabilities(
             "Open CASCADE Technology (OCP)", True, True,
             ("exact_box_brep", "exact_polygon_extrusion_brep", "solid_loft",
-             "boolean_pocket", "boolean_hole", "full_revolve", "edge_fillet", "edge_chamfer", "linear_pattern", "mirror", "step_import", "step_export", "shape_validation"),
+             "boolean_pocket", "boolean_hole", "full_revolve", "edge_fillet", "edge_chamfer", "linear_pattern", "circular_pattern", "mirror", "step_import", "step_export", "shape_validation"),
         )
 
     def clear_cache(self):
@@ -694,6 +694,43 @@ class OpenCascadeKernel:
             raise ValueError(f"آماده‌سازی عملیات Chamfer ناموفق بود: {exc}") from exc
         return self._build_feature(builder, base_shape, "Chamfer")
 
+    def circular_pattern(self, base_shape, count: int, angle_degrees: float = 360.0,
+                         axis: str = "Z"):
+        """Create a validated circular pattern around a principal global axis."""
+        from math import isfinite, pi
+        if isinstance(count, bool) or not isinstance(count, int) or not 2 <= count <= 100:
+            raise ValueError("تعداد نمونه‌های الگوی دورانی باید بین ۲ تا ۱۰۰ باشد.")
+        try:
+            angle = float(angle_degrees)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("زاویه الگوی دورانی معتبر نیست.") from exc
+        if not isfinite(angle) or not 0.0 < angle <= 360.0:
+            raise ValueError("زاویه الگوی دورانی باید بزرگ‌تر از صفر و حداکثر ۳۶۰ درجه باشد.")
+        directions = {"X": (1.0, 0.0, 0.0), "Y": (0.0, 1.0, 0.0), "Z": (0.0, 0.0, 1.0)}
+        if axis not in directions:
+            raise ValueError("محور الگوی دورانی باید X، Y یا Z باشد.")
+        base_report = self.validate_shape(base_shape)
+        if not base_report["is_valid"] or base_report["solid_count"] < 1:
+            raise ValueError("بدنه پایه الگوی دورانی معتبر نیست.")
+        result = base_shape
+        rotation_axis = self._Axis(self._Point(0.0, 0.0, 0.0), self._Direction(*directions[axis]))
+        step = angle * pi / 180.0 / count
+        for index in range(1, count):
+            transform = self._Transform3D()
+            transform.SetRotation(rotation_axis, step * index)
+            copy_builder = self._Transform(base_shape, transform, True)
+            if not copy_builder.IsDone() or copy_builder.Shape().IsNull():
+                raise ValueError("چرخش نمونه در الگوی دورانی ناموفق بود.")
+            fuse = self._Fuse(result, copy_builder.Shape())
+            fused_shape, _report = self._build_boolean(fuse, "Circular Pattern")
+            report = self.validate_shape(fused_shape)
+            if (not report["is_valid"] or report["solid_count"] < 1 or
+                report["volume"] <= base_report["volume"] + max(1e-7, base_report["volume"] * 1e-9)):
+                details = " ".join(report["issues"]) or "الگوی دورانی حجم جدید معتبری ایجاد نکرد."
+                raise ValueError(f"خروجی الگوی دورانی نامعتبر است: {details}")
+            result = self._accept_shape(fused_shape)
+        return result
+
     def linear_pattern(self, base_shape, count: int, spacing: float):
         """Create a fused linear pattern along the global X axis."""
         if count < 2 or count > 100 or spacing <= 0:
@@ -859,7 +896,7 @@ class OpenCascadeKernel:
                         by_id[feature.id] = updated_bodies
                     else:
                         by_id[feature.id] = changed_shape
-            elif feature.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror"):
+            elif feature.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "circular_pattern", "mirror"):
                 base = by_id.get(feature.target_id)
                 if base is None:
                     raise ValueError("حجم پایه عملیات در تاریخچه پیدا نشد.")
@@ -888,6 +925,10 @@ class OpenCascadeKernel:
                     changed_shape = self.linear_pattern(
                         target_shape, int(feature.parameters["count"]),
                         feature.parameters["spacing"])
+                elif feature.kind == "circular_pattern":
+                    changed_shape = self.circular_pattern(
+                        target_shape, int(feature.parameters["count"]),
+                        feature.parameters["angle_degrees"], feature.parameters.get("axis", "Z"))
                 elif feature.kind == "mirror":
                     changed_shape = self.mirror(
                         target_shape, feature.parameters.get("plane", "YZ"),
@@ -911,7 +952,7 @@ class OpenCascadeKernel:
                 else:
                     by_id[feature.id] = changed_shape
         consumed = {f.target_id for f in document.features
-                    if ((f.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror") or
+                    if ((f.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "circular_pattern", "mirror") or
                          (f.kind in ("revolve", "extrude", "loft") and f.target_id is not None)) and f.visible)}
         result_shapes = []
         body_sources = []
