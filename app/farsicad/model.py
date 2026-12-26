@@ -1,5 +1,7 @@
 """Native parametric document model for FarsiCAD."""
 from __future__ import annotations
+import base64
+import gzip
 import json
 import math
 import uuid
@@ -68,6 +70,26 @@ class Document:
         if len(self._undo) > 100:
             self._undo.pop(0)
         self._redo.clear()
+
+    def add_imported_step(self, path: str | Path) -> Feature:
+        """Embed a STEP source in the document so imported bodies remain portable."""
+        source = Path(path)
+        if not source.is_file() or source.stat().st_size == 0:
+            raise ValueError("فایل STEP وجود ندارد یا خالی است.")
+        try:
+            compressed = gzip.compress(source.read_bytes(), compresslevel=6, mtime=0)
+            encoded = base64.b64encode(compressed).decode("ascii")
+        except OSError as exc:
+            raise ValueError(f"خواندن فایل STEP ناموفق بود: {exc}") from exc
+        self._checkpoint()
+        feature = Feature(
+            f"feature-{uuid.uuid4().hex[:12]}",
+            "imported_step",
+            f"واردکردن STEP: {source.name}",
+            {"file_name": source.name, "compressed_data": encoded},
+        )
+        self.features.append(feature)
+        return feature
 
     def add_box(self, x: float, y: float, z: float) -> Feature:
         if min(x, y, z) <= 0:

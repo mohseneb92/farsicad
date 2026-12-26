@@ -1,6 +1,9 @@
 """Geometry-kernel adapter with an exact Open CASCADE B-Rep backend."""
 from __future__ import annotations
 
+import base64
+import gzip
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -741,6 +744,24 @@ class OpenCascadeKernel:
         for feature in document.features:
             if not feature.visible:
                 continue
+            if feature.kind == "imported_step":
+                try:
+                    compressed = base64.b64decode(
+                        feature.parameters["compressed_data"], validate=True
+                    )
+                    step_bytes = gzip.decompress(compressed)
+                    if not step_bytes:
+                        raise ValueError("محتوای فایل STEP خالی است.")
+                    with tempfile.NamedTemporaryFile(suffix=".step", delete=False) as handle:
+                        handle.write(step_bytes)
+                        temporary_path = Path(handle.name)
+                    try:
+                        imported_solids = self.import_step(temporary_path)
+                    finally:
+                        temporary_path.unlink(missing_ok=True)
+                except Exception as exc:
+                    raise ValueError(f"بازیابی بدنه واردشده STEP ناموفق بود: {exc}") from exc
+                by_id[feature.id] = imported_solids
             if feature.kind == "box":
                 self.create_box(**feature.parameters)
                 by_id[feature.id] = self.shapes[-1]
@@ -782,9 +803,16 @@ class OpenCascadeKernel:
                         feature.parameters.get("offset", 0.0))
         consumed = {f.target_id for f in document.features
                     if f.kind in ("pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror") and f.visible}
-        return [by_id[f.id] for f in document.features
-                if f.kind in ("box", "extrude", "revolve", "loft", "pocket", "hole", "fillet", "chamfer", "linear_pattern", "mirror")
-                and f.visible and f.id in by_id and f.id not in consumed]
+        result_shapes = []
+        for feature in document.features:
+            if not feature.visible or feature.id not in by_id or feature.id in consumed:
+                continue
+            if feature.kind == "imported_step":
+                result_shapes.extend(by_id[feature.id])
+            elif feature.kind in ("box", "extrude", "revolve", "loft", "pocket", "hole",
+                                  "fillet", "chamfer", "linear_pattern", "mirror"):
+                result_shapes.append(by_id[feature.id])
+        return result_shapes
 
     def tessellate(self, shape, linear_deflection: float = 0.6):
         """Convert an exact B-Rep into a lightweight triangle mesh for the viewport."""

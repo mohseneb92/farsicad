@@ -6,6 +6,33 @@ from farsicad.model import Document, box_mesh, extrude_mesh
 def square(w,h): return [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
 
 class DocumentTests(unittest.TestCase):
+    def test_imported_step_is_embedded_portably_and_participates_in_undo(self):
+        import gzip
+        import base64
+        doc = Document("STEP document")
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "external.step"
+            source.write_bytes(b"ISO-10303-21;\nEND-ISO-10303-21;")
+            feature = doc.add_imported_step(source)
+            self.assertEqual(feature.kind, "imported_step")
+            payload = gzip.decompress(base64.b64decode(feature.parameters["compressed_data"]))
+            self.assertEqual(payload, source.read_bytes())
+            with tempfile.TemporaryDirectory() as saved_folder:
+                target = Path(saved_folder) / "portable.fcd"
+                doc.save(target)
+                loaded = Document.load(target)
+                restored = loaded.features[0]
+                self.assertEqual(restored.parameters["file_name"], "external.step")
+                self.assertEqual(
+                    gzip.decompress(base64.b64decode(restored.parameters["compressed_data"])),
+                    source.read_bytes(),
+                )
+            source.unlink()
+            self.assertTrue(doc.undo())
+            self.assertEqual(doc.features, [])
+            self.assertTrue(doc.redo())
+            self.assertEqual(doc.features[0].id, feature.id)
+
     def test_add_undo_redo(self):
         doc=Document(); doc.add_box(10,20,30)
         self.assertEqual(len(doc.features),1); self.assertTrue(doc.undo()); self.assertEqual(len(doc.features),0)

@@ -183,6 +183,32 @@ class KernelAdapterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "STEP"):
                 kernel.import_step(invalid)
 
+    def test_document_rebuild_restores_embedded_step_as_multiple_bodies(self):
+        kernel = OpenCascadeKernel()
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "two_bodies.step"
+            writer = kernel._StepWriter()
+            first = kernel._MakeBox(10.0, 8.0, 6.0).Shape()
+            second = kernel._MakeBox(
+                kernel._Point(20.0, 0.0, 0.0),
+                kernel._Point(25.0, 4.0, 3.0),
+            ).Shape()
+            self.assertEqual(writer.Transfer(first, kernel._StepAsIs), kernel._StepDone)
+            self.assertEqual(writer.Transfer(second, kernel._StepAsIs), kernel._StepDone)
+            self.assertEqual(writer.Write(str(source)), kernel._StepDone)
+            doc = Document("Imported STEP")
+            doc.add_imported_step(source)
+            source.unlink()
+            rebuilt = OpenCascadeKernel().rebuild_document(doc)
+            self.assertEqual(len(rebuilt), 2)
+            reports = [kernel.validate_shape(shape) for shape in rebuilt]
+            self.assertTrue(all(report["is_valid"] for report in reports))
+            self.assertAlmostEqual(
+                sum(report["volume"] for report in reports),
+                10.0 * 8.0 * 6.0 + 5.0 * 4.0 * 3.0,
+                delta=1.0e-5,
+            )
+
     def test_boolean_pocket_rebuilds_final_solid(self):
         doc = Document("Pocket boolean test")
         base_sketch = doc.add_sketch_rectangle(40, 30)

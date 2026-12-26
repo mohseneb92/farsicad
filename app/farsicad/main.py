@@ -35,7 +35,9 @@ class MainWindow(QMainWindow):
         self._refresh_tree()
     def _build_menu(self):
         file_menu=self.menuBar().addMenu("فایل")
-        for title,slot in [("سند جدید",self.new_document),("باز کردن",self.open_document),("ذخیره",self.save_document),("ذخیره با نام",self.save_as),("خروجی STEP",self.export_step)]:
+        for title,slot in [("سند جدید",self.new_document),("باز کردن",self.open_document),
+                           ("واردکردن STEP",self.import_step),("ذخیره",self.save_document),
+                           ("ذخیره با نام",self.save_as),("خروجی STEP",self.export_step)]:
             action=QAction(title,self); action.triggered.connect(slot); file_menu.addAction(action)
         edit=self.menuBar().addMenu("ویرایش")
         for title,slot,shortcut in [("واگرد",self.undo,"Ctrl+Z"),("ازنو",self.redo,"Ctrl+Y")]:
@@ -75,6 +77,8 @@ class MainWindow(QMainWindow):
         self.tree.clear(); root=QTreeWidgetItem(["قطعه اصلی"]); self.tree.addTopLevelItem(root)
         for f in self.doc.features:
             label = f.name
+            if f.kind == "imported_step":
+                label += "  |  بدنه‌های واردشده از STEP"
             if f.kind == "sketch_rectangle":
                 plane = f.parameters.get("plane", "XY")
                 elevation = float(f.parameters.get("elevation", 0.0))
@@ -282,6 +286,17 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self,"خروجی STEP","فایل STEP با موفقیت ساخته شد.")
         except Exception as e:
             QMessageBox.critical(self,"خطای خروجی STEP",str(e))
+    def import_step(self):
+        path,_=QFileDialog.getOpenFileName(self,"واردکردن مدل سه‌بعدی","","STEP (*.step *.stp)")
+        if not path:
+            return
+        try:
+            self.doc.add_imported_step(path)
+            self._refresh_tree()
+            self.statusBar().showMessage("هندسه STEP وارد شد و داخل پروژه ذخیره می‌شود",5000)
+        except Exception as e:
+            QMessageBox.critical(self,"خطای ورود STEP",str(e))
+
     def open_document(self):
         path,_=QFileDialog.getOpenFileName(self,"باز کردن پروژه","","FarsiCAD (*.fcd)")
         if path:
