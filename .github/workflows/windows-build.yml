@@ -32,7 +32,7 @@ jobs:
       - name: Generate OCP runtime import hooks
         run: python app/scripts/generate_ocp_hooks.py
       - name: Build Windows executable
-        run: pyinstaller --noconfirm --clean --windowed --name FarsiCAD --paths app --additional-hooks-dir app/pyinstaller_hooks --collect-all OCP app/launcher.py
+        run: pyinstaller --noconfirm --clean --windowed --name FarsiCAD --paths app --additional-hooks-dir app/pyinstaller_hooks app/launcher.py
       - name: Publish complete PyInstaller warning report
         if: always()
         shell: pwsh
