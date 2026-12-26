@@ -231,6 +231,28 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertAlmostEqual(max(point[2] for point in vertices), 40.0, delta=0.1)
 
 
+    def test_exact_loft_supports_circular_and_mixed_profiles(self):
+        circular = Document("Circular section Loft")
+        lower = circular.add_sketch_circle(12, elevation=0)
+        upper = circular.add_sketch_circle(7, elevation=35)
+        circular.add_loft([upper.id, lower.id])
+        kernel = OpenCascadeKernel()
+        shapes = kernel.rebuild_document(circular)
+        self.assertEqual(len(shapes), 1)
+        self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
+        vertices, triangles = kernel.tessellate(shapes[0])
+        self.assertGreater(len(vertices), 32)
+        self.assertGreater(len(triangles), 60)
+        self.assertAlmostEqual(max(point[2] for point in vertices), 35.0, delta=0.1)
+
+        mixed = Document("Rectangle to circle Loft")
+        base = mixed.add_sketch_rectangle(24, 20, elevation=0)
+        top = mixed.add_sketch_circle(8, elevation=40)
+        mixed.add_loft([base.id, top.id])
+        mixed_shapes = OpenCascadeKernel().rebuild_document(mixed)
+        self.assertEqual(len(mixed_shapes), 1)
+        self.assertTrue(kernel._Analyzer(mixed_shapes[0]).IsValid())
+
 if __name__ == "__main__":
     unittest.main()
 

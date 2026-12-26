@@ -279,6 +279,32 @@ class DocumentTests(unittest.TestCase):
         loft = doc.add_loft([first.id, second.id])
         self.assertEqual(doc.delete_feature(second.id), [second.id, loft.id])
 
+    def test_loft_accepts_circular_and_mixed_profiles(self):
+        doc = Document("Circular Loft profile test")
+        lower = doc.add_sketch_circle(12, center_x=2, center_y=-3, elevation=0)
+        upper = doc.add_sketch_circle(6, center_x=2, center_y=-3, elevation=35)
+        circle_loft = doc.add_loft([upper.id, lower.id])
+        self.assertEqual(circle_loft.parameters["section_ids"], [lower.id, upper.id])
+        self.assertEqual([len(profile) for profile in circle_loft.parameters["sections"]], [32, 32])
+        self.assertAlmostEqual(circle_loft.parameters["sections"][0][0][0], 14.0)
+
+        rectangle = doc.add_sketch_rectangle(20, 16, elevation=70)
+        mixed = doc.add_loft([rectangle.id, upper.id])
+        self.assertEqual([len(profile) for profile in mixed.parameters["sections"]], [32, 32])
+
+    def test_circle_edits_rebuild_dependent_loft_and_resort_sections(self):
+        doc = Document("Circular Loft dependency test")
+        circle = doc.add_sketch_circle(10, elevation=0)
+        rectangle = doc.add_sketch_rectangle(16, 12, elevation=30)
+        loft = doc.add_loft([circle.id, rectangle.id])
+        doc.update_feature(circle.id, {"x": 7, "elevation": 45})
+        self.assertEqual(loft.parameters["section_ids"], [rectangle.id, circle.id])
+        self.assertEqual(loft.parameters["heights"], [30.0, 45.0])
+        self.assertAlmostEqual(loft.parameters["sections"][1][0][0], 7.0)
+        self.assertTrue(doc.undo())
+        self.assertEqual(loft.parameters["section_ids"], [circle.id, rectangle.id])
+        self.assertEqual(loft.parameters["heights"], [0.0, 30.0])
+
 if __name__=="__main__": unittest.main()
 
 def square(w,h): return [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
