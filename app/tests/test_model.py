@@ -420,6 +420,7 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(mirror.parameters, {"plane": "XZ", "offset": -12.0})
 
     def test_direct_feature_edit_rebuilds_exact_geometry(self):
+        from farsicad.kernel import OpenCascadeKernel
         doc = Document("Direct feature edit rebuild")
         sketch = doc.add_sketch_rectangle(20, 12)
         pad = doc.add_extrude(sketch.id, 8)
