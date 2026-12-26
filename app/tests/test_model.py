@@ -222,4 +222,23 @@ class DocumentTests(unittest.TestCase):
             Document().add_sketch_rectangle(10, 10, plane="AB")
 
 def square(w,h): return [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
+    def test_loft_feature_tracks_sections_and_undo(self):
+        doc = Document("Loft dependency test")
+        lower = doc.add_sketch_rectangle(30, 20, elevation=0)
+        upper = doc.add_sketch_rectangle(15, 10, elevation=40)
+        loft = doc.add_loft([lower.id, upper.id])
+        self.assertEqual(loft.kind, "loft")
+        self.assertEqual(loft.parameters["heights"], [0.0, 40.0])
+        doc.update_feature(upper.id, {"x": 12, "y": 8})
+        self.assertEqual(loft.parameters["sections"][1][1], (6.0, -4.0))
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(upper.id).parameters["x"], 15.0)
+
+    def test_deleting_any_loft_section_deletes_dependent_feature(self):
+        doc = Document()
+        first = doc.add_sketch_rectangle(30, 20, elevation=0)
+        second = doc.add_sketch_rectangle(15, 10, elevation=30)
+        loft = doc.add_loft([first.id, second.id])
+        self.assertEqual(doc.delete_feature(second.id), [second.id, loft.id])
+
 if __name__=="__main__": unittest.main()
