@@ -353,5 +353,30 @@ class DocumentTests(unittest.TestCase):
         self.assertTrue(doc.undo())
         self.assertFalse(doc.sketch_constraint_status(sketch.id)["fully_constrained"])
 
+    def test_fillet_and_chamfer_can_store_selected_edge_indices(self):
+        doc = Document()
+        sketch = doc.add_sketch_rectangle(40, 30)
+        doc.add_extrude(sketch.id, 20)
+        fillet = doc.add_fillet(2.0, [1, 3])
+        self.assertEqual(fillet.parameters["edge_indices"], [1, 3])
+        chamfer = doc.add_chamfer(1.0, [2])
+        self.assertEqual(chamfer.parameters["edge_indices"], [2])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "selected-edges.fcd"
+            doc.save(path)
+            loaded = Document.load(path)
+            self.assertEqual(loaded.features[-2].parameters["edge_indices"], [1, 3])
+            self.assertEqual(loaded.features[-1].parameters["edge_indices"], [2])
+
+    def test_edge_selection_rejects_empty_duplicate_and_nonpositive_indices(self):
+        doc = Document()
+        sketch = doc.add_sketch_rectangle(20, 20)
+        doc.add_extrude(sketch.id, 10)
+        for indices in ([], [0], [1, 1], [1.5]):
+            with self.assertRaises(ValueError):
+                doc.add_fillet(1.0, indices)
+            with self.assertRaises(ValueError):
+                doc.add_chamfer(1.0, indices)
+
 if __name__ == "__main__":
     unittest.main()

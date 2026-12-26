@@ -282,5 +282,25 @@ class KernelAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "هیچ ماده‌ای"):
             kernel.cut_cylinder(base, 2, 5, 3, 40, 40)
 
+    def test_fillet_and_chamfer_accept_only_selected_edges(self):
+        kernel = OpenCascadeKernel()
+        shape = kernel._MakeBox(kernel._Point(-10, -10, -10),
+                                kernel._Point(10, 10, 10)).Shape()
+        edges = kernel._selected_edges(shape)
+        self.assertEqual(len(edges), 12)
+        fillet = kernel.fillet_edges(shape, 1.0, [1])
+        chamfer = kernel.chamfer_edges(shape, 1.0, [1])
+        self.assertTrue(kernel._Analyzer(fillet).IsValid())
+        self.assertTrue(kernel._Analyzer(chamfer).IsValid())
+        self.assertEqual(len(kernel._selected_edges(shape, [1])), 1)
+
+    def test_selected_edge_indices_are_validated(self):
+        kernel = OpenCascadeKernel()
+        shape = kernel._MakeBox(kernel._Point(-10, -10, -10),
+                                kernel._Point(10, 10, 10)).Shape()
+        for indices in ([], [0], [13], [1, 1], [1.5]):
+            with self.assertRaises(ValueError):
+                kernel._selected_edges(shape, indices)
+
 if __name__ == "__main__":
     unittest.main()

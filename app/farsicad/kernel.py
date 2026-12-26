@@ -244,40 +244,51 @@ class OpenCascadeKernel:
             raise ValueError("عملیات سوراخ‌کاری Boolean ناموفق بود.")
         return self._accept_cut_result(base_shape, cut.Shape(), "Hole")
 
-    def fillet_edges(self, base_shape, radius: float):
-        """Apply a constant-radius fillet to every edge of a solid."""
+    def _selected_edges(self, base_shape, edge_indices=None):
+        explorer = self._Explorer(base_shape, self._TopAbsEdge)
+        edges = []
+        while explorer.More():
+            edges.append(self._TopoDS.Edge(explorer.Current()))
+            explorer.Next()
+        if edge_indices is None:
+            return edges
+        indices = list(edge_indices)
+        if not indices or any(not isinstance(i, int) or isinstance(i, bool) for i in indices):
+            raise ValueError("فهرست شماره لبه‌ها باید شامل اعداد صحیح و غیرخالی باشد.")
+        if len(set(indices)) != len(indices):
+            raise ValueError("شماره لبه تکراری است.")
+        if any(i < 1 or i > len(edges) for i in indices):
+            raise ValueError(f"شماره لبه خارج از محدوده است؛ این قطعه {len(edges)} لبه دارد.")
+        return [edges[i - 1] for i in indices]
+
+    def fillet_edges(self, base_shape, radius: float, edge_indices=None):
+        """Apply a constant-radius fillet to selected 1-based edge indices."""
         if radius <= 0:
             raise ValueError("شعاع فیلت باید بزرگ‌تر از صفر باشد.")
-        builder = self._MakeFillet(base_shape)
-        explorer = self._Explorer(base_shape, self._TopAbsEdge)
-        count = 0
-        while explorer.More():
-            builder.Add(float(radius), self._TopoDS.Edge(explorer.Current()))
-            count += 1
-            explorer.Next()
-        if count == 0:
+        edges = self._selected_edges(base_shape, edge_indices)
+        if not edges:
             raise ValueError("لبه‌ای برای فیلت پیدا نشد.")
+        builder = self._MakeFillet(base_shape)
+        for edge in edges:
+            builder.Add(float(radius), edge)
         builder.Build()
         if not builder.IsDone():
-            raise ValueError("عملیات Fillet ناموفق بود؛ شعاع را کاهش دهید.")
+            raise ValueError("عملیات Fillet ناموفق بود؛ لبه‌ها یا شعاع را بررسی کنید.")
         return self._accept_shape(builder.Shape())
 
-    def chamfer_edges(self, base_shape, distance: float):
-        """Apply a symmetric distance chamfer to every edge of a solid."""
+    def chamfer_edges(self, base_shape, distance: float, edge_indices=None):
+        """Apply a symmetric distance chamfer to selected 1-based edge indices."""
         if distance <= 0:
             raise ValueError("فاصله پخ باید بزرگ‌تر از صفر باشد.")
-        builder = self._MakeChamfer(base_shape)
-        explorer = self._Explorer(base_shape, self._TopAbsEdge)
-        count = 0
-        while explorer.More():
-            builder.Add(float(distance), self._TopoDS.Edge(explorer.Current()))
-            count += 1
-            explorer.Next()
-        if count == 0:
+        edges = self._selected_edges(base_shape, edge_indices)
+        if not edges:
             raise ValueError("لبه‌ای برای پخ پیدا نشد.")
+        builder = self._MakeChamfer(base_shape)
+        for edge in edges:
+            builder.Add(float(distance), edge)
         builder.Build()
         if not builder.IsDone():
-            raise ValueError("عملیات Chamfer ناموفق بود؛ فاصله را کاهش دهید.")
+            raise ValueError("عملیات Chamfer ناموفق بود؛ لبه‌ها یا فاصله را بررسی کنید.")
         return self._accept_shape(builder.Shape())
 
     def linear_pattern(self, base_shape, count: int, spacing: float):
@@ -346,9 +357,9 @@ class OpenCascadeKernel:
                         feature.parameters.get("center_x", 0.0),
                         feature.parameters.get("center_y", 0.0))
                 elif feature.kind == "fillet":
-                    by_id[feature.id] = self.fillet_edges(base, feature.parameters["radius"])
+                    by_id[feature.id] = self.fillet_edges(base, feature.parameters["radius"], feature.parameters.get("edge_indices"))
                 elif feature.kind == "chamfer":
-                    by_id[feature.id] = self.chamfer_edges(base, feature.parameters["distance"])
+                    by_id[feature.id] = self.chamfer_edges(base, feature.parameters["distance"], feature.parameters.get("edge_indices"))
                 elif feature.kind == "linear_pattern":
                     by_id[feature.id] = self.linear_pattern(
                         base, int(feature.parameters["count"]), feature.parameters["spacing"])

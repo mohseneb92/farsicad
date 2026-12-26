@@ -170,26 +170,45 @@ class Document:
         self.features.append(feature)
         return feature
 
-    def add_fillet(self, radius: float) -> Feature:
+    @staticmethod
+    def _validate_edge_indices(edge_indices):
+        if edge_indices is None:
+            return None
+        indices = list(edge_indices)
+        if not indices or any(not isinstance(i, int) or isinstance(i, bool) for i in indices):
+            raise ValueError("فهرست شماره لبه‌ها باید شامل اعداد صحیح و غیرخالی باشد.")
+        if len(set(indices)) != len(indices) or any(i < 1 for i in indices):
+            raise ValueError("شماره لبه‌ها باید مثبت و بدون تکرار باشند.")
+        return indices
+
+    def add_fillet(self, radius: float, edge_indices=None) -> Feature:
         if radius <= 0:
             raise ValueError("شعاع فیلت باید بزرگ‌تر از صفر باشد.")
+        selected = self._validate_edge_indices(edge_indices)
         target = self._latest_solid()
         self._checkpoint()
+        parameters = {"radius": float(radius)}
+        if selected is not None:
+            parameters["edge_indices"] = selected
         feature = Feature(
             f"feature-{uuid.uuid4().hex[:12]}", "fillet",
-            f"Fillet R{float(radius):g}", {"radius": float(radius)},
+            f"Fillet R{float(radius):g}", parameters,
             True, None, None, target.id)
         self.features.append(feature)
         return feature
 
-    def add_chamfer(self, distance: float) -> Feature:
+    def add_chamfer(self, distance: float, edge_indices=None) -> Feature:
         if distance <= 0:
             raise ValueError("فاصله پخ باید بزرگ‌تر از صفر باشد.")
+        selected = self._validate_edge_indices(edge_indices)
         target = self._latest_solid()
         self._checkpoint()
+        parameters = {"distance": float(distance)}
+        if selected is not None:
+            parameters["edge_indices"] = selected
         feature = Feature(
             f"feature-{uuid.uuid4().hex[:12]}", "chamfer",
-            f"Chamfer {float(distance):g}", {"distance": float(distance)},
+            f"Chamfer {float(distance):g}", parameters,
             True, None, None, target.id)
         self.features.append(feature)
         return feature
