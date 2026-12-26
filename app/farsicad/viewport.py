@@ -94,6 +94,12 @@ class Viewport(QWidget):
     def _distance(a, b):
         return ((a.x() - b.x()) ** 2 + (a.y() - b.y()) ** 2) ** 0.5
 
+    @staticmethod
+    def _camera_depth(point):
+        # The isometric projection has a viewing direction parallel to (1, 1, 1).
+        x, y, z = point
+        return x + y + z
+
     def mousePressEvent(self, event):
         if event.button() != Qt.MouseButton.LeftButton or not self._solid_shapes:
             return super().mousePressEvent(event)

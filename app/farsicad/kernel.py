@@ -349,7 +349,8 @@ class OpenCascadeKernel:
             if kind == "edge":
                 # Sample the actual 3D curve, including curved edges, rather
                 # than using its center of mass as a clickable target.
-                curve = self._CurveAdaptor(subshape)
+                edge = self._TopoDS.Edge(subshape)
+                curve = self._CurveAdaptor(edge)
                 first, last = float(curve.FirstParameter()), float(curve.LastParameter())
                 if first == last:
                     samples = [center]
@@ -363,9 +364,10 @@ class OpenCascadeKernel:
             else:
                 # Store a per-face triangulation so face picking can test the
                 # actual projected surface and resolve overlapping faces.
-                self._Mesh(subshape, 0.6, False, 0.5, True)
+                face = self._TopoDS.Face(subshape)
+                self._Mesh(face, 0.6, False, 0.5, True)
                 location = self._Location()
-                triangulation = self._Triangulation(subshape, location)
+                triangulation = self._Triangulation(face, location)
                 points, triangles = [], []
                 if triangulation is not None:
                     transform = location.Transformation()
