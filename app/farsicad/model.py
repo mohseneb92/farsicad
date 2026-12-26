@@ -55,7 +55,7 @@ class Document:
         self.features.append(feature)
         return feature
 
-    def add_sketch_rectangle(self, width: float, height: float, center_x: float = 0.0, center_y: float = 0.0, plane: str = "XY") -> Feature:
+    def add_sketch_rectangle(self, width: float, height: float, center_x: float = 0.0, center_y: float = 0.0, plane: str = "XY", elevation: float = 0.0) -> Feature:
         if width <= 0 or height <= 0:
             raise ValueError("ابعاد اسکچ باید بزرگ‌تر از صفر باشند.")
         if plane not in ("XY", "XZ", "YZ"):
@@ -65,7 +65,7 @@ class Document:
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "sketch_rectangle",
                           f"اسکچ مستطیل {number}",
                           {"x": float(width), "y": float(height), "z": 0.0,
-                           "center_x": float(center_x), "center_y": float(center_y), "plane": plane})
+                           "center_x": float(center_x), "center_y": float(center_y), "plane": plane, "elevation": float(elevation)})
         self.features.append(feature)
         return feature
 
@@ -109,6 +109,9 @@ class Document:
             raise ValueError("فعلاً Loft فقط بین اسکچ‌های مستطیلی پشتیبانی می‌شود.")
         if any(sketch.parameters.get("plane", "XY") != "XY" for sketch in sketches):
             raise ValueError("فعلاً تمام مقاطع Loft باید روی صفحه XY باشند.")
+        heights = [float(sketch.parameters.get("elevation", 0.0)) for sketch in sketches]
+        if len(set(heights)) != len(heights):
+            raise ValueError("ارتفاع مقاطع Loft باید متفاوت باشد.")
         profiles = []
         for sketch in sketches:
             w, h = float(sketch.parameters["x"]), float(sketch.parameters["y"])
@@ -119,7 +122,7 @@ class Document:
         self._checkpoint()
         feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "loft",
                           f"Loft ({len(sketches)} مقطع)",
-                          {"section_ids": list(sketch_ids), "sections": profiles},
+                          {"section_ids": list(sketch_ids), "sections": profiles, "heights": heights},
                           True, sketch_ids[0], None)
         self.features.append(feature)
         return feature
@@ -252,7 +255,7 @@ class Document:
 
     def update_feature(self, feature_id: str, parameters: dict[str, float]) -> None:
         feature = self.get_feature(feature_id)
-        if any(float(v) < 0 for k, v in parameters.items() if k not in ("center_x", "center_y")):
+        if any(float(v) < 0 for k, v in parameters.items() if k not in ("center_x", "center_y", "elevation")):
             raise ValueError("مقادیر نمی‌توانند منفی باشند.")
         if feature.kind == "sketch_rectangle":
             if parameters.get("x", feature.parameters["x"]) <= 0 or parameters.get("y", feature.parameters["y"]) <= 0:
@@ -280,6 +283,15 @@ class Document:
                     if dependent.kind == "revolve":
                         dependent.parameters["axis_x"] = cx - w / 2.0
                     dependent.profile = profile
+                if dependent.kind == "loft" and feature_id in dependent.parameters.get("section_ids", []):
+                    updated_sections, updated_heights = [], []
+                    for section_id in dependent.parameters["section_ids"]:
+                        section = self.get_feature(section_id)
+                        sw, sh = float(section.parameters["x"]), float(section.parameters["y"])
+                        scx, scy = float(section.parameters.get("center_x", 0.0)), float(section.parameters.get("center_y", 0.0))
+                        updated_sections.append([(scx-sw/2, scy-sh/2), (scx+sw/2, scy-sh/2), (scx+sw/2, scy+sh/2), (scx-sw/2, scy+sh/2)])
+                        updated_heights.append(float(section.parameters.get("elevation", 0.0)))
+                    dependent.parameters["sections"], dependent.parameters["heights"] = updated_sections, updated_heights
         elif feature.kind == "sketch_rectangle":
             for dependent in self.features:
                 if dependent.kind == "loft" and feature_id in dependent.parameters.get("section_ids", []):
