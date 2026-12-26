@@ -265,7 +265,15 @@ class OpenCascadeKernel:
             raise ValueError("شعاع، صفحه یا عمق سوراخ معتبر نیست.")
         origin = self._plane_point(plane, float(center_x), float(center_y), float(top_offset))
         direction = self._cut_direction(plane)
-        axis = self._Axis2(self._Point(*origin), self._Direction(*direction))
+        # gp_Ax2's implicit X direction is parallel to the normal for the
+        # YZ plane and can also vary across OCP builds. Supply an explicit,
+        # in-plane reference direction so the local cylinder frame is valid
+        # and deterministic on all three principal planes.
+        x_direction = {"XY": (1.0, 0.0, 0.0),
+                       "XZ": (1.0, 0.0, 0.0),
+                       "YZ": (0.0, 1.0, 0.0)}[plane]
+        axis = self._Axis2(self._Point(*origin), self._Direction(*direction),
+                           self._Direction(*x_direction))
         cylinder = self._MakeCylinder(axis, float(radius), float(depth))
         if not cylinder.IsDone() or cylinder.Shape().IsNull():
             raise ValueError("ساخت ابزار استوانه‌ای Hole ناموفق بود.")
