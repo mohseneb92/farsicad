@@ -47,7 +47,8 @@ class OpenCascadeKernel:
         from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
         from OCP.BRepMesh import BRepMesh_IncrementalMesh
         from OCP.BRep import BRep_Tool
-        from OCP.TopExp import TopExp_Explorer
+        from OCP.TopExp import TopExp, TopExp_Explorer
+        from OCP.TopTools import TopTools_IndexedMapOfShape
         from OCP.TopAbs import TopAbs_FACE, TopAbs_EDGE, TopAbs_REVERSED
         from OCP.TopoDS import TopoDS
         from OCP.TopLoc import TopLoc_Location
@@ -79,6 +80,8 @@ class OpenCascadeKernel:
         self._Axis2 = gp_Ax2
         self._Mesh = BRepMesh_IncrementalMesh
         self._Explorer = TopExp_Explorer
+        self._MapShapes = TopExp.MapShapes_s
+        self._IndexedShapeMap = TopTools_IndexedMapOfShape
         self._TopAbsFace = TopAbs_FACE
         self._TopAbsEdge = TopAbs_EDGE
         self._MakeFillet = BRepFilletAPI_MakeFillet
@@ -245,11 +248,12 @@ class OpenCascadeKernel:
         return self._accept_cut_result(base_shape, cut.Shape(), "Hole")
 
     def _selected_edges(self, base_shape, edge_indices=None):
-        explorer = self._Explorer(base_shape, self._TopAbsEdge)
-        edges = []
-        while explorer.More():
-            edges.append(self._TopoDS.Edge(explorer.Current()))
-            explorer.Next()
+        # MapShapes builds a unique topological map; Explorer alone repeats
+        # shared edges once for each adjacent face.
+        edge_map = self._IndexedShapeMap()
+        self._MapShapes(base_shape, self._TopAbsEdge, edge_map)
+        edges = [self._TopoDS.Edge(edge_map.FindKey(index))
+                 for index in range(1, edge_map.Extent() + 1)]
         if edge_indices is None:
             return edges
         indices = list(edge_indices)
