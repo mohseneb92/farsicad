@@ -30,7 +30,7 @@ jobs:
         run: |
           python -c "import OCP, OCP.TopoDS, importlib; print('OCP:', OCP.__file__); print('TopoDS wrapper:', OCP.TopoDS.__file__); native = importlib.import_module('OCP.OCP'); print('Native extension:', native.__file__)"
       - name: Build Windows executable
-        run: pyinstaller --noconfirm --clean --windowed --name FarsiCAD --paths app --collect-all OCP --hidden-import OCP.BRepBuilderAPI --hidden-import OCP.BRepAlgoAPI --hidden-import OCP.BRepMesh --hidden-import OCP.BRep --hidden-import OCP.TopExp --hidden-import OCP.TopAbs --hidden-import OCP.TopoDS --hidden-import OCP.OCP --hidden-import OCP.TopLoc --hidden-import OCP.BRepCheck --hidden-import OCP.BRepFilletAPI --hidden-import OCP.BRepPrimAPI --hidden-import OCP.IFSelect --hidden-import OCP.STEPControl --hidden-import OCP.gp app/launcher.py
+        run: pyinstaller --noconfirm --clean --windowed --name FarsiCAD --paths app --additional-hooks-dir app/pyinstaller_hooks --collect-all OCP app/launcher.py
       - name: Publish complete PyInstaller warning report
         if: always()
         shell: pwsh
@@ -57,8 +57,17 @@ jobs:
           Write-Host "PyInstaller OCP static-analysis diagnostics: $($ocpWarnings.Count)"
           if ($ocpWarnings) {
             $ocpWarnings | ForEach-Object { Write-Host $_.Line }
-            Write-Host 'These Cython extension diagnostics are not treated as resolved; the frozen executable must pass the runtime kernel test below.'
+            throw "Unresolved OCP import-analysis diagnostics remain: $($ocpWarnings.Count)"
           }
+          $missing = Select-String -Path build/FarsiCAD/warn-FarsiCAD.txt -Pattern '^missing module named '
+          $unexpected = $missing | Where-Object {
+            $_.Line -notmatch "^missing module named ('org\.python'|org |pwd |grp |posix |resource |_frozen_importlib_external |_posixsubprocess |fcntl |vms_lib |'java\.lang'|java |_winreg )"
+          }
+          if ($unexpected) {
+            $unexpected | ForEach-Object { Write-Host $_.Line }
+            throw "Unexpected unresolved imports remain: $($unexpected.Count)"
+          }
+          Write-Host "Only $($missing.Count) documented Windows-inapplicable optional standard-library imports remain."
       - name: Test packaged OCP runtime
         shell: pwsh
         run: |
