@@ -453,17 +453,37 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertTrue(report["is_valid"])
         self.assertAlmostEqual(report["volume"], 23760.0, places=4)
 
-    def test_boolean_fuse_rejects_material_loss_and_accepts_multiple_solids(self):
+    def test_boolean_fuse_checks_that_every_input_is_preserved(self):
+        from OCP.gp import gp_Trsf, gp_Vec
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+
         kernel = OpenCascadeKernel()
         first = kernel._MakeBox(10.0, 8.0, 6.0).Shape()
         second = kernel._MakeBox(5.0, 4.0, 3.0).Shape()
-        accepted = kernel._accept_fuse_result(first, (first, second), "test")
-        self.assertTrue(kernel.validate_shape(accepted)["is_valid"])
-        self.assertGreaterEqual(kernel._shape_volume(accepted), kernel._shape_volume(first))
+        move = gp_Trsf()
+        move.SetTranslation(gp_Vec(20.0, 0.0, 0.0))
+        separated = BRepBuilderAPI_Transform(second, move, True).Shape()
 
-if __name__ == "__main__":
-    unittest.main()
+        with self.assertRaisesRegex(ValueError, "هندسه ورودی شماره 2"):
+            kernel._accept_fuse_result(first, (first, separated), "test")
 
+        fuse = kernel._Fuse(first, separated)
+        fused, _report = kernel._build_boolean(fuse, "test")
+        accepted = kernel._accept_fuse_result(fused, (first, separated), "test")
+        report = kernel.validate_shape(accepted)
+        self.assertTrue(report["is_valid"])
+        self.assertEqual(report["solid_count"], 2)
+        self.assertAlmostEqual(
+            report["volume"],
+            kernel._shape_volume(first) + kernel._shape_volume(separated),
+            places=5,
+        )
+
+        contained = kernel._MakeBox(5.0, 4.0, 3.0).Shape()
+        accepted_contained = kernel._accept_fuse_result(
+            first, (first, contained), "contained-input"
+        )
+        self.assertTrue(kernel.validate_shape(accepted_contained)["is_valid"])
 
     def test_mirror_supports_all_principal_planes_and_offsets(self):
         from OCP.BRepGProp import BRepGProp
@@ -488,3 +508,6 @@ if __name__ == "__main__":
         self.assertEqual(len(shapes), 1)
         self.assertTrue(OpenCascadeKernel()._Analyzer(shapes[0]).IsValid())
 
+
+if __name__ == "__main__":
+    unittest.main()

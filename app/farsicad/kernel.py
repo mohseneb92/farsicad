@@ -233,15 +233,39 @@ class OpenCascadeKernel:
         return self._accept_shape(result_shape)
 
     def _accept_fuse_result(self, result_shape, input_shapes, operation: str):
-        """Accept a valid fused result only when it preserves all input material."""
+        """Reject a fuse result that fails to contain every input shape."""
         report = self.validate_shape(result_shape)
         if not report["is_valid"]:
             details = " ".join(report["issues"]) or "خروجی حجم معتبر ندارد."
             raise ValueError(f"خروجی ادغام {operation} نامعتبر است: {details}")
-        input_volumes = [self._shape_volume(shape) for shape in input_shapes]
-        tolerance = max(1.0e-8, max(input_volumes, default=0.0) * 1.0e-9)
-        if report["volume"] + tolerance < max(input_volumes, default=0.0):
-            raise ValueError(f"ادغام {operation} بخشی از حجم ورودی را از بین برده است.")
+
+        inputs = tuple(input_shapes)
+        if not inputs:
+            raise ValueError(f"ادغام {operation} بدون هندسه ورودی قابل پذیرش نیست.")
+
+        for index, input_shape in enumerate(inputs, start=1):
+            input_report = self.validate_shape(input_shape)
+            if not input_report["is_valid"]:
+                raise ValueError(
+                    f"هندسه ورودی شماره {index} در ادغام {operation} نامعتبر است."
+                )
+            tolerance = max(1.0e-8, input_report["volume"] * 1.0e-9)
+            try:
+                missing = self._Cut(input_shape, result_shape)
+                missing.Build()
+                if not missing.IsDone():
+                    raise ValueError("محاسبه ماده ازدست‌رفته کامل نشد.")
+                missing_shape = missing.Shape()
+                missing_volume = self._shape_volume(missing_shape)
+            except Exception as exc:
+                raise ValueError(
+                    f"کنترل حفظ هندسه ورودی شماره {index} در ادغام {operation} ناموفق بود: {exc}"
+                ) from exc
+            if missing_volume > tolerance:
+                raise ValueError(
+                    f"ادغام {operation} بخشی از هندسه ورودی شماره {index} را حذف کرده است."
+                )
+
         return self._accept_shape(result_shape)
 
     def create_box(self, x: float, y: float, z: float):
