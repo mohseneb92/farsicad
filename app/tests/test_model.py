@@ -221,7 +221,8 @@ class DocumentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Document().add_sketch_rectangle(10, 10, plane="AB")
 
-def square(w,h): return [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
+
+
     def test_loft_feature_tracks_sections_and_undo(self):
         doc = Document("Loft dependency test")
         lower = doc.add_sketch_rectangle(30, 20, elevation=0)
@@ -242,3 +243,5 @@ def square(w,h): return [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
         self.assertEqual(doc.delete_feature(second.id), [second.id, loft.id])
 
 if __name__=="__main__": unittest.main()
+
+def square(w,h): return [(-w/2,-h/2),(w/2,-h/2),(w/2,h/2),(-w/2,h/2)]
