@@ -12,8 +12,8 @@ jobs:
   test-and-package:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
           cache: pip
@@ -21,7 +21,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ./app pyinstaller==6.3.0
+          python -m pip install ./app pyinstaller==6.3.0
       - name: Run model tests
         working-directory: app
         run: python -m unittest discover -s tests -v
@@ -40,7 +40,7 @@ jobs:
           if ($unexpected) { $unexpected | ForEach-Object { Write-Error $_.Line }; throw 'Unexpected OCP.TopoDS packaging warning.' }
           Write-Host 'Only known phantom OCP namespace references were found; required OCP.TopoDS is explicitly bundled and covered by geometry tests.'
       - name: Upload portable build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: FarsiCAD-Windows-x64
           path: dist/FarsiCAD/
