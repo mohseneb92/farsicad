@@ -270,11 +270,12 @@ class Document:
         target = self._resolve_solid_target(target_id, include_imported=True)
         body_index = self._validate_body_index(target_body_index)
         self._checkpoint()
+        parameters = {"count": float(count), "spacing": float(spacing)}
+        if target_id is not None or body_index != 0:
+            parameters["target_body_index"] = body_index
         feature = Feature(
             f"feature-{uuid.uuid4().hex[:12]}", "linear_pattern",
-            f"Linear Pattern ×{count}",
-            {"count": float(count), "spacing": float(spacing),
-             "target_body_index": body_index},
+            f"Linear Pattern ×{count}", parameters,
             True, None, None, target.id)
         self.features.append(feature)
         return feature
@@ -289,11 +290,12 @@ class Document:
         target = self._resolve_solid_target(target_id, include_imported=True)
         body_index = self._validate_body_index(target_body_index)
         self._checkpoint()
+        parameters = {"plane": plane, "offset": float(offset)}
+        if target_id is not None or body_index != 0:
+            parameters["target_body_index"] = body_index
         feature = Feature(
             f"feature-{uuid.uuid4().hex[:12]}", "mirror",
-            f"Mirror ({plane}, {float(offset):g})",
-            {"plane": plane, "offset": float(offset),
-             "target_body_index": body_index},
+            f"Mirror ({plane}, {float(offset):g})", parameters,
             True, None, None, target.id)
         self.features.append(feature)
         return feature
