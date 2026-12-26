@@ -378,6 +378,59 @@ class DocumentTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 doc.add_chamfer(1.0, indices)
 
+
+    def test_direct_feature_edits_cover_supported_parameters(self):
+        doc = Document()
+        box = doc.add_box(10, 12, 14)
+        doc.update_feature(box.id, {"x": 20})
+        self.assertEqual(box.parameters["x"], 20.0)
+
+        sketch = doc.add_sketch_rectangle(20, 10)
+        pad = doc.add_extrude(sketch.id, 8)
+        doc.update_feature(pad.id, {"z": 16})
+        self.assertEqual(pad.parameters["z"], 16.0)
+
+        cut_sketch = doc.add_sketch_rectangle(4, 3)
+        pocket = doc.add_pocket(cut_sketch.id, 2)
+        doc.update_feature(pocket.id, {"x": 6, "y": 5, "z": 4})
+        self.assertEqual((pocket.parameters["x"], pocket.parameters["y"], pocket.parameters["z"]), (6.0, 5.0, 4.0))
+        self.assertEqual(len(pocket.profile), 4)
+
+        doc.update_feature(pad.id, {"z": 18})
+        self.assertEqual(pocket.parameters["base_top_z"], 18.0)
+
+    def test_direct_feature_edits_validate_values_and_unknown_parameters_atomically(self):
+        doc = Document()
+        box = doc.add_box(10, 10, 10)
+        before = doc._state()
+        for invalid in ({"x": 0}, {"x": float("nan")}, {"x": float("inf")}, {"unknown": 2}):
+            with self.assertRaises(ValueError):
+                doc.update_feature(box.id, invalid)
+            self.assertEqual(doc._state(), before)
+
+        sketch = doc.add_sketch_rectangle(10, 10)
+        pad = doc.add_extrude(sketch.id, 5)
+        pattern = doc.add_linear_pattern(3, 10)
+        with self.assertRaises(ValueError):
+            doc.update_feature(pattern.id, {"count": 2.5})
+        mirror = doc.add_mirror()
+        with self.assertRaises(ValueError):
+            doc.update_feature(mirror.id, {"plane": "AB"})
+        doc.update_feature(mirror.id, {"plane": "XZ", "offset": -12})
+        self.assertEqual(mirror.parameters, {"plane": "XZ", "offset": -12.0})
+
+    def test_direct_feature_edit_rebuilds_exact_geometry(self):
+        doc = Document("Direct feature edit rebuild")
+        sketch = doc.add_sketch_rectangle(20, 12)
+        pad = doc.add_extrude(sketch.id, 8)
+        doc.update_feature(pad.id, {"z": 15})
+        kernel = OpenCascadeKernel()
+        shapes = kernel.rebuild_document(doc)
+        self.assertEqual(len(shapes), 1)
+        self.assertTrue(kernel._Analyzer(shapes[0]).IsValid())
+        vertices, _ = kernel.tessellate(shapes[0])
+        self.assertAlmostEqual(max(point[2] for point in vertices), 15.0, delta=0.1)
+
 if __name__ == "__main__":
     unittest.main()
 
