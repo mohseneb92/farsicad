@@ -84,3 +84,12 @@ def pick_face_hit(candidates, cursor):
     if not hits:
         return None
     return min(hits)[1]
+
+
+def qualify_topology_reference(body_index, reference):
+    """Namespace a revision-local topology reference by its owning body."""
+    if isinstance(body_index, bool) or not isinstance(body_index, int) or body_index < 0:
+        raise ValueError("شناسه بدنه باید یک عدد صحیح نامنفی باشد.")
+    if not isinstance(reference, str) or not reference.strip():
+        raise ValueError("شناسه توپولوژی معتبر نیست.")
+    return f"body:{body_index}:{reference}"

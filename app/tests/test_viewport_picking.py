@@ -58,3 +58,20 @@ class ViewportPickingTests(unittest.TestCase):
     def test_face_pick_rejects_cursor_outside_all_triangles(self):
         face = ("face", [((0, 0, 1), (10, 0, 1), (0, 10, 1))])
         self.assertIsNone(pick_face_hit([face], (20, 20)))
+
+
+    def test_topology_references_are_qualified_by_body(self):
+        from farsicad.viewport_picking import qualify_topology_reference
+
+        self.assertEqual(
+            qualify_topology_reference(0, "edge-abc"),
+            "body:0:edge-abc",
+        )
+        self.assertNotEqual(
+            qualify_topology_reference(0, "edge-abc"),
+            qualify_topology_reference(1, "edge-abc"),
+        )
+        for body_index, reference in ((-1, "edge"), (True, "edge"),
+                                      (0, ""), (0, None)):
+            with self.assertRaises(ValueError):
+                qualify_topology_reference(body_index, reference)

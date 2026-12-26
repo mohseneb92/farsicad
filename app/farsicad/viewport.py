@@ -6,7 +6,8 @@ from PySide6.QtWidgets import QWidget
 
 from .model import Document
 from .kernel import create_kernel
-from .viewport_picking import pick_edge_hit, pick_face_hit
+from .viewport_picking import (pick_edge_hit, pick_face_hit,
+                               qualify_topology_reference)
 
 
 class Viewport(QWidget):
@@ -32,7 +33,24 @@ class Viewport(QWidget):
 
     @property
     def selected_edge_references(self):
-        return list(self.selected_edges)
+        """Return raw edge refs only when selection belongs to the active native body.
+
+        Body-qualified refs from imported STEP bodies are intentionally not
+        passed to single-body modifiers until per-body feature targeting exists.
+        """
+        if not self.selected_edges or not self._solid_shapes:
+            return []
+        active_index = len(self._solid_shapes) - 1
+        last_visible = next((feature for feature in reversed(
+            self.document.features if self.document else []) if feature.visible), None)
+        if last_visible is None or last_visible.kind == "imported_step":
+            return list(self.selected_edges)
+        lookup = {item["reference"]: item for item in self._topology_items["edge"]}
+        selected_items = [lookup.get(reference) for reference in self.selected_edges]
+        if any(item is None or item["body_index"] != active_index
+               for item in selected_items):
+            return list(self.selected_edges)
+        return [item["source_reference"] for item in selected_items]
 
     def set_selection_mode(self, mode: str):
         if mode not in ("edge", "face"):
@@ -61,12 +79,16 @@ class Viewport(QWidget):
                 shapes = self.kernel.rebuild_document(document)
                 self._solid_shapes = list(shapes)
                 self._solid_meshes = [self.kernel.tessellate(shape) for shape in shapes]
-                if shapes:
-                    shape = shapes[-1]
-                    self._topology_items = {
-                        "edge": self.kernel.topology_catalog(shape, "edge"),
-                        "face": self.kernel.topology_catalog(shape, "face"),
-                    }
+                for body_index, shape in enumerate(shapes):
+                    for kind in ("edge", "face"):
+                        for item in self.kernel.topology_catalog(shape, kind):
+                            source_reference = item["reference"]
+                            self._topology_items[kind].append({
+                                **item,
+                                "body_index": body_index,
+                                "source_reference": source_reference,
+                                "reference": qualify_topology_reference(body_index, source_reference),
+                            })
             except Exception as error:
                 self._geometry_error = str(error)
         self.update()
