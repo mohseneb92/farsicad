@@ -51,8 +51,8 @@ class MaterialPresetTests(unittest.TestCase):
         ])
         self.assertEqual(report["body_count"], 2)
         self.assertAlmostEqual(report["volume_mm3"], 2000.0, places=6)
-        self.assertAlmostEqual(report["mass_kg"], 0.001055, places=9)
-        self.assertAlmostEqual(report["center_of_mass_mm"][0], 12.4170616, places=5)
+        self.assertAlmostEqual(report["mass_kg"], 0.01055, places=9)
+        self.assertAlmostEqual(report["center_of_mass_mm"][0], 10.1184834, places=5)
         self.assertEqual(report["bodies"][0]["material"], "فولاد کربنی")
         self.assertEqual(report["bodies"][1]["material"], "آلومینیوم")
 
@@ -71,7 +71,7 @@ class MaterialPresetTests(unittest.TestCase):
     def test_assembly_rejects_empty_or_conflicting_body_specs(self):
         kernel = OpenCascadeKernel()
         shape = kernel._MakeBox(1.0, 1.0, 1.0).Shape()
-        with self.assertRaisesRegex(ValueError, "غیرخالی"):
+        with self.assertRaisesRegex(ValueError, "نباید خالی باشد"):
             kernel.assembly_mass_properties([])
         with self.assertRaisesRegex(ValueError, "فقط ماده یا چگالی"):
             kernel.assembly_mass_properties([{"shape": shape, "material": "steel", "density_kg_m3": 1.0}])
