@@ -821,8 +821,8 @@ class DocumentTests(unittest.TestCase):
             self.assertEqual(loaded.get_feature(box.id).parameters["material"], "steel")
 
         doc.set_material(box.id, density_kg_m3=2700)
-        self.assertEqual(box.parameters["density_kg_m3"], 2700.0)
-        self.assertNotIn("material", box.parameters)
+        self.assertEqual(doc.get_feature(box.id).parameters["density_kg_m3"], 2700.0)
+        self.assertNotIn("material", doc.get_feature(box.id).parameters)
         for kwargs in ({"material": "unknown"}, {"density_kg_m3": 0},
                        {"density_kg_m3": float("nan")},
                        {"material": "steel", "density_kg_m3": 7850}):
