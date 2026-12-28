@@ -2,7 +2,8 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import unittest
-from PySide6.QtWidgets import QApplication, QTabWidget, QPushButton
+from PySide6.QtWidgets import QApplication, QTabWidget, QPushButton, QMessageBox
+from unittest.mock import patch
 
 from farsicad.main import MainWindow
 
@@ -67,8 +68,10 @@ class MeasurementUiTests(unittest.TestCase):
                 return Feature({"feature-a": "قطعه اول", "feature-b": "قطعه دوم"}[feature_id])
         self.window.viewport.kernel = Kernel()
         self.window.doc = Document()
-        self.window.validate_document_geometry()
-        message = self.message_box_text()
+        with patch.object(QMessageBox, 'information') as show_information:
+            self.window.validate_document_geometry()
+        show_information.assert_called_once()
+        message = show_information.call_args.args[2]
         self.assertIn("بدنه‌های معتبر: 1", message)
         self.assertIn("بدنه‌های نامعتبر: 1", message)
         self.assertIn("قطعه دوم", message)

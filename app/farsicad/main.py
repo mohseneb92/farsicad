@@ -316,7 +316,7 @@ class MainWindow(QMainWindow):
         if box:
             lines.append("ابعاد جعبه محاطی: " + " × ".join(
                 f"{float(box[key]):,.3f}" for key in ("x", "y", "z")) + " mm")
-        return "\\n".join(lines)
+        return "\n".join(lines)
 
     def show_solid_geometry_report(self):
         try:
@@ -339,7 +339,7 @@ class MainWindow(QMainWindow):
             for body_index, shape in selected:
                 report = self.viewport.kernel.mass_properties(shape)
                 reports.append(self._format_solid_geometry_report(report, body_index + 1))
-            QMessageBox.information(self, "خواص هندسی بدنه", "\\n\\n".join(reports))
+            QMessageBox.information(self, "خواص هندسی بدنه", "\n\n".join(reports))
         except Exception as error:
             QMessageBox.warning(self, "اندازه‌گیری حجم", str(error))
 
@@ -361,7 +361,7 @@ class MainWindow(QMainWindow):
         issues = report.get("issues") or []
         lines.append("موارد قابل بررسی:")
         lines.extend(f"• {issue}" for issue in issues) if issues else lines.append("• موردی گزارش نشد.")
-        return "\\n".join(lines)
+        return "\n".join(lines)
 
     def validate_document_geometry(self):
         try:
@@ -386,7 +386,7 @@ class MainWindow(QMainWindow):
                 lines.append(f"{index + 1}. {feature.name} | بدنه {source['body_index'] + 1}: {state}")
                 for issue in shape_report["issues"]:
                     lines.append(f"   • {issue}")
-            QMessageBox.information(self, "گزارش اعتبارسنجی کل مدل", "\\n".join(lines))
+            QMessageBox.information(self, "گزارش اعتبارسنجی کل مدل", "\n".join(lines))
         except Exception as error:
             QMessageBox.warning(self, "اعتبارسنجی کل مدل", str(error))
 
@@ -412,7 +412,7 @@ class MainWindow(QMainWindow):
                     self.viewport.kernel.validate_shape(shape), body_index + 1)
                 for body_index, shape in selected
             ]
-            QMessageBox.information(self, "اعتبارسنجی هندسه", "\\n\\n".join(reports))
+            QMessageBox.information(self, "اعتبارسنجی هندسه", "\n\n".join(reports))
         except Exception as error:
             QMessageBox.warning(self, "اعتبارسنجی هندسه", str(error))
 
@@ -500,7 +500,7 @@ class MainWindow(QMainWindow):
             else:
                 lines.append(
                     f"• {body.get('feature_name', 'قطعه')} | بدنه {body.get('body_index', 0) + 1}: {label}")
-        return "\\n".join(lines)
+        return "\n".join(lines)
 
     def show_material_report(self):
         try:
