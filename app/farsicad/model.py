@@ -725,14 +725,20 @@ class Document:
         loft.parameters["heights"] = [float(section.parameters.get("elevation", 0.0)) for section in ordered]
 
     def set_material(self, feature_id: str, material: str | None = None,
-                     density_kg_m3: float | None = None) -> None:
-        """Assign a validated material or explicit density to a solid-producing feature."""
+                     density_kg_m3: float | None = None,
+                     body_index: int | None = None) -> None:
+        """Assign material to a solid feature or one body inside an imported STEP."""
         if material is not None and density_kg_m3 is not None:
             raise ValueError("ماده و چگالی مستقیم را هم‌زمان مشخص نکنید.")
         feature = self.get_feature(feature_id)
         solid_kinds = {"box", "extrude", "loft", "revolve", "imported_step"}
         if feature.kind not in solid_kinds:
             raise ValueError("تخصیص ماده فقط برای ویژگی‌های تولیدکننده حجم پشتیبانی می‌شود.")
+        if body_index is not None:
+            if feature.kind != "imported_step":
+                raise ValueError("شماره بدنه فقط برای فایل STEP واردشده قابل استفاده است.")
+            if isinstance(body_index, bool) or not isinstance(body_index, int) or body_index < 0:
+                raise ValueError("شماره بدنه باید عدد صحیح صفر یا بزرگ‌تر باشد.")
         assignment = {}
         if material is not None:
             from .materials import get_material
@@ -749,9 +755,19 @@ class Document:
                 raise ValueError("چگالی باید عددی مثبت و متناهی بر حسب kg/m³ باشد.")
             assignment = {"density_kg_m3": density}
         self._checkpoint()
-        feature.parameters.pop("material", None)
-        feature.parameters.pop("density_kg_m3", None)
-        feature.parameters.update(assignment)
+        if body_index is None:
+            feature.parameters.pop("material", None)
+            feature.parameters.pop("density_kg_m3", None)
+            feature.parameters.update(assignment)
+            feature.parameters.pop("body_materials", None)
+        else:
+            body_materials = dict(feature.parameters.get("body_materials", {}))
+            body_key = str(body_index)
+            if assignment:
+                body_materials[body_key] = assignment
+            else:
+                body_materials.pop(body_key, None)
+            feature.parameters["body_materials"] = body_materials
 
     def delete_feature(self, feature_id: str) -> list[str]:
         """Delete a feature and every downstream feature that depends on it."""

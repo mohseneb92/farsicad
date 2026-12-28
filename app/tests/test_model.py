@@ -857,6 +857,42 @@ class DocumentTests(unittest.TestCase):
         self.assertAlmostEqual(report["center_of_mass_mm"][1], 0.0, places=7)
         self.assertAlmostEqual(report["center_of_mass_mm"][2], 0.0, places=7)
 
+
+    def test_imported_step_bodies_support_individual_material_assignments(self):
+        from farsicad.kernel import OpenCascadeKernel
+        source_kernel = OpenCascadeKernel()
+        source = Document("STEP source with multiple bodies")
+        source.add_box(10, 10, 10)
+        source.add_box(20, 10, 10)
+        with tempfile.TemporaryDirectory() as folder:
+            step_path = Path(folder) / "two_bodies.step"
+            source_kernel.export_step(source, step_path)
+            imported_doc = Document("Material assignment per STEP body")
+            imported = imported_doc.add_imported_step(step_path)
+            imported_doc.set_material(imported.id, material="steel", body_index=0)
+            imported_doc.set_material(imported.id, material="aluminum", body_index=1)
+            report = OpenCascadeKernel().document_mass_properties(imported_doc)
+        self.assertEqual(report["body_count"], 2)
+        self.assertTrue(report["mass_assigned"])
+        self.assertEqual([body["body_index"] for body in report["bodies"]], [0, 1])
+        self.assertEqual([body["material"] for body in report["bodies"]],
+                         ["فولاد", "آلومینیوم"])
+        expected = 1000.0e-9 * 7850.0 + 2000.0e-9 * 2700.0
+        self.assertAlmostEqual(report["mass_kg"], expected)
+
+    def test_body_material_index_is_only_valid_for_imported_step(self):
+        doc = Document("Body material validation")
+        box = doc.add_box(10, 10, 10)
+        with self.assertRaises(ValueError):
+            doc.set_material(box.id, material="steel", body_index=0)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "part.step"
+            path.write_bytes(b"STEP payload")
+            imported = doc.add_imported_step(path)
+            for invalid in (-1, True, 1.5, "0"):
+                with self.assertRaises(ValueError):
+                    doc.set_material(imported.id, material="steel", body_index=invalid)
+
     def test_document_mass_report_handles_unassigned_bodies_without_guessing_mass(self):
         from farsicad.kernel import OpenCascadeKernel
         doc = Document("Partially assigned materials")

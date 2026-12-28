@@ -324,7 +324,13 @@ class OpenCascadeKernel:
                 raise RuntimeError("ویژگی منشأ بدنه در سند پیدا نشد.")
             entry = {"shape": shape, "feature_id": feature.id,
                      "feature_name": feature.name, "body_index": source["body_index"]}
-            if "material" in feature.parameters:
+            body_materials = feature.parameters.get("body_materials", {})
+            body_assignment = body_materials.get(str(source["body_index"]), {})
+            if "material" in body_assignment:
+                entry["material"] = body_assignment["material"]
+            elif "density_kg_m3" in body_assignment:
+                entry["density_kg_m3"] = body_assignment["density_kg_m3"]
+            elif "material" in feature.parameters:
                 entry["material"] = feature.parameters["material"]
             elif "density_kg_m3" in feature.parameters:
                 entry["density_kg_m3"] = feature.parameters["density_kg_m3"]
