@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBo
     QDockWidget,QTreeWidget,QTreeWidgetItem,QTabWidget,QToolBar,QPushButton,QDoubleSpinBox,
     QFormLayout,QGroupBox,QFileDialog,QMessageBox,QStatusBar,QSplitter,QInputDialog)
 from .model import Document
+from .materials import list_materials
 from .viewport import Viewport
 
 STYLE = """
@@ -58,6 +59,14 @@ class MainWindow(QMainWindow):
         fit=QPushButton("بازنمایی"); fit.clicked.connect(self.viewport.update)
         for control in (edge, face, clear, fit): vl.addWidget(control)
         tabs.addTab(view,"نمایش")
+        materials=QWidget(); ml=QHBoxLayout(materials)
+        assign=QPushButton("اختصاص ماده به قطعه / بدنه")
+        assign.clicked.connect(self._assign_material_dialog)
+        report=QPushButton("گزارش جرم و مرکز جرم")
+        report.clicked.connect(self.show_material_report)
+        ml.addWidget(assign); ml.addWidget(report)
+        ml.addWidget(QLabel("مواد مهندسی، چگالی سفارشی و گزارش وزن"))
+        tabs.addTab(materials,"مواد")
         self.addToolBarBreak(); toolbar=QToolBar("CommandManager"); toolbar.addWidget(tabs); self.addToolBar(toolbar)
     def _build_panels(self):
         self.tree=QTreeWidget(); self.tree.setHeaderLabels(["درخت طراحی"]); self.tree.itemSelectionChanged.connect(self._tree_selection)
@@ -261,6 +270,84 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"{feature.name} ایجاد شد", 4000)
         except Exception as e:
             QMessageBox.warning(self, "خطای قرینه‌سازی", str(e))
+
+    def assign_material_to_selected(self, material=None, density_kg_m3=None):
+        """Apply a preset/custom density to the selected feature or STEP body."""
+        target = self.viewport.selected_face_target or self.viewport.selected_edge_target
+        feature_id = target["feature_id"] if target else self.selected_id
+        if not feature_id:
+            raise ValueError("ابتدا یک قطعه یا بدنه را از درخت یا محیط سه‌بعدی انتخاب کنید.")
+        feature = self.doc.get_feature(feature_id)
+        body_index = target["body_index"] if target and feature.kind == "imported_step" else None
+        self.doc.set_material(
+            feature_id, material=material, density_kg_m3=density_kg_m3,
+            body_index=body_index)
+        self._refresh_tree()
+        scope = f"بدنه شماره {body_index + 1}" if body_index is not None else "کل قطعه"
+        self.statusBar().showMessage(f"ماده {scope} به‌روزرسانی شد", 4000)
+        return feature_id, body_index
+
+    def _assign_material_dialog(self):
+        try:
+            options = [f"{item.name} ({item.density_kg_m3:g} kg/m³)" for item in list_materials()]
+            options += ["چگالی سفارشی...", "حذف تخصیص ماده"]
+            choice, accepted = QInputDialog.getItem(
+                self, "تخصیص ماده", "ماده موردنظر را انتخاب کنید:", options, 0, False)
+            if not accepted:
+                return
+            if choice == "حذف تخصیص ماده":
+                self.assign_material_to_selected()
+            elif choice == "چگالی سفارشی...":
+                density, accepted = QInputDialog.getDouble(
+                    self, "چگالی سفارشی", "چگالی (kg/m³):",
+                    7850.0, 0.000001, 1000000000.0, 3)
+                if accepted:
+                    self.assign_material_to_selected(density_kg_m3=density)
+            else:
+                index = options.index(choice)
+                self.assign_material_to_selected(material=list_materials()[index].key)
+        except Exception as e:
+            QMessageBox.warning(self, "خطای تخصیص ماده", str(e))
+
+    @staticmethod
+    def _format_material_report(report):
+        lines = [
+            f"تعداد بدنه‌ها: {report.get('body_count', 0)}",
+            f"حجم کل: {report.get('volume_mm3', 0.0):,.3f} mm³",
+            f"مساحت کل: {report.get('surface_area_mm2', 0.0):,.3f} mm²",
+        ]
+        center = report.get("center_of_mass_mm")
+        if center is not None:
+            lines.append("مرکز جرم (mm): " + ", ".join(f"{value:.3f}" for value in center))
+        else:
+            lines.append("مرکز جرم وزنی: در دسترس نیست؛ ابتدا برای همه بدنه‌ها ماده تعیین کنید.")
+        if "mass_kg" in report:
+            lines.append(f"جرم کل: {report['mass_kg']:,.6f} kg")
+        else:
+            lines.append(f"بدون تخصیص ماده: {report.get('unassigned_body_count', 0)} بدنه")
+            lines.append("جرم کل محاسبه نشده است؛ برای همه بدنه‌ها ماده یا چگالی تعیین کنید.")
+        lines.append("")
+        lines.append("جزئیات بدنه‌ها:")
+        for body in report.get("bodies", []):
+            label = body.get("material") or "چگالی سفارشی" if "density_kg_m3" in body else "بدون ماده"
+            if "mass_kg" in body:
+                lines.append(
+                    f"• {body.get('feature_name', 'قطعه')} | بدنه {body.get('body_index', 0) + 1}: "
+                    f"{label} | {body['mass_kg']:.6f} kg | "
+                    f"{body['density_kg_m3']:g} kg/m³")
+            else:
+                lines.append(
+                    f"• {body.get('feature_name', 'قطعه')} | بدنه {body.get('body_index', 0) + 1}: {label}")
+        return "\\n".join(lines)
+
+    def show_material_report(self):
+        try:
+            report = self.viewport.kernel.document_mass_properties(self.doc)
+            QMessageBox.information(
+                self, "گزارش جرم و مواد",
+                self._format_material_report(report))
+        except Exception as e:
+            QMessageBox.warning(self, "خطای گزارش جرم", str(e))
 
     def edit_selected(self):
         if not self.selected_id: QMessageBox.information(self,"انتخاب ویژگی","ابتدا یک ویژگی را از درخت انتخاب کنید."); return
