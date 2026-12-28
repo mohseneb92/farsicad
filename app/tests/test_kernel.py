@@ -59,6 +59,9 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertAlmostEqual(report["volume"], 6000.0, places=5)
         self.assertAlmostEqual(report["surface_area"], 2200.0, places=5)
         self.assertEqual(report["center_of_mass"], (5.0, 10.0, 15.0))
+        self.assertEqual(report["bounding_box"]["min"], (0.0, 0.0, 0.0))
+        self.assertEqual(report["bounding_box"]["max"], (10.0, 20.0, 30.0))
+        self.assertEqual(report["bounding_box"]["size"], (10.0, 20.0, 30.0))
         self.assertEqual(report["issues"], [])
 
     def test_shape_validation_identifies_open_non_solid_geometry(self):
@@ -81,6 +84,7 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertFalse(null_report["is_valid"])
         self.assertIn("تهی", null_report["issues"][0])
         self.assertEqual(null_report["center_of_mass"], (0.0, 0.0, 0.0))
+        self.assertEqual(null_report["bounding_box"]["size"], (0.0, 0.0, 0.0))
         solid = kernel._MakeBox(2.0, 3.0, 4.0).Shape()
         collection = kernel.validate_shapes([solid, TopoDS_Shape()])
         self.assertFalse(collection["is_valid"])

@@ -63,6 +63,8 @@ class OpenCascadeKernel:
         from OCP.BRepCheck import BRepCheck_Analyzer
         from OCP.BRepGProp import BRepGProp
         from OCP.GProp import GProp_GProps
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepBndLib import BRepBndLib
         from OCP.BRepFilletAPI import BRepFilletAPI_MakeFillet, BRepFilletAPI_MakeChamfer
         from OCP.BRepPrimAPI import (BRepPrimAPI_MakeBox, BRepPrimAPI_MakePrism,
                                      BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakeRevol)
@@ -81,6 +83,8 @@ class OpenCascadeKernel:
         self._SurfaceProperties = BRepGProp.SurfaceProperties_s
         self._LinearProperties = BRepGProp.LinearProperties_s
         self._GProps = GProp_GProps
+        self._BoundingBox = Bnd_Box
+        self._AddShapeToBounds = BRepBndLib.Add_s
         self._MakeBox = BRepPrimAPI_MakeBox
         self._MakePrism = BRepPrimAPI_MakePrism
         self._MakeCylinder = BRepPrimAPI_MakeCylinder
@@ -137,6 +141,7 @@ class OpenCascadeKernel:
                 "shell_count": 0, "face_count": 0, "edge_count": 0,
                 "volume": 0.0, "surface_area": 0.0,
                 "center_of_mass": (0.0, 0.0, 0.0),
+                "bounding_box": {"min": (0.0, 0.0, 0.0), "max": (0.0, 0.0, 0.0), "size": (0.0, 0.0, 0.0)},
                 "issues": ["هندسه تهی است."],
             }
 
@@ -160,6 +165,14 @@ class OpenCascadeKernel:
         surface_area = abs(float(surface_props.Mass()))
         center = volume_props.CentreOfMass() if solid_count else surface_props.CentreOfMass()
         center_of_mass = (float(center.X()), float(center.Y()), float(center.Z()))
+        bounds = self._BoundingBox()
+        self._AddShapeToBounds(shape, bounds)
+        xmin, ymin, zmin, xmax, ymax, zmax = (float(value) for value in bounds.Get())
+        bounding_box = {
+            "min": (xmin, ymin, zmin),
+            "max": (xmax, ymax, zmax),
+            "size": (xmax - xmin, ymax - ymin, zmax - zmin),
+        }
         issues = []
         if not analyzer_valid:
             issues.append("کنترل توپولوژی OCCT خطا یا ناسازگاری هندسی گزارش کرد.")
@@ -184,6 +197,7 @@ class OpenCascadeKernel:
             "volume": volume,
             "surface_area": surface_area,
             "center_of_mass": center_of_mass,
+            "bounding_box": bounding_box,
             "issues": issues,
         }
 
