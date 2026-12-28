@@ -114,4 +114,36 @@ class SketchWorkstreamTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     doc.add_sketch_polyline(points, plane=plane, elevation=elevation)
 
+    def test_arc_sketch_generates_profile_on_all_principal_planes_and_persists(self):
+        import tempfile
+        from pathlib import Path
+        doc = Document("Arc sketch")
+        arc = doc.add_sketch_arc(2, 3, 10, 0, 180, plane="XZ", elevation=7)
+        self.assertEqual(arc.kind, "sketch_arc")
+        self.assertEqual(arc.parameters["plane"], "XZ")
+        self.assertEqual(arc.parameters["radius"], 10.0)
+        self.assertEqual(len(arc.profile), 37)
+        self.assertAlmostEqual(arc.profile[0][0], 12.0)
+        self.assertAlmostEqual(arc.profile[-1][0], -8.0)
+        for plane in ("XY", "XZ", "YZ"):
+            self.assertEqual(doc.add_sketch_arc(0, 0, 5, 0, 90, plane=plane).parameters["plane"], plane)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "arc.fcd"
+            doc.save(path)
+            loaded = Document.load(path)
+            self.assertEqual(loaded.features[0].parameters, arc.parameters)
+        self.assertTrue(doc.undo())
+        self.assertTrue(doc.redo())
+
+    def test_arc_sketch_rejects_invalid_radius_angles_coordinates_and_plane(self):
+        doc = Document("Arc validation")
+        invalid = [(0, 0, 0, 0, 90, "XY", 0), (0, 0, -2, 0, 90, "XY", 0),
+                   (0, 0, 2, 10, 10, "XY", 0), (0, 0, 2, 0, 361, "XY", 0),
+                   (float("inf"), 0, 2, 0, 90, "XY", 0),
+                   (0, 0, 2, 0, 90, "AB", 0),
+                   (0, 0, 2, 0, 90, "XY", float("nan"))]
+        for args in invalid:
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                doc.add_sketch_arc(*args)
+
 if __name__ == "__main__": unittest.main()
