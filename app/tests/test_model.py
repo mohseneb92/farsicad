@@ -835,5 +835,39 @@ class DocumentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "تولیدکننده حجم"):
             doc.set_material(sketch.id, material="steel")
 
+    def test_document_mass_report_uses_feature_provenance_and_mixed_materials(self):
+        from farsicad.kernel import OpenCascadeKernel
+        doc = Document("Material-aware document report")
+        steel_box = doc.add_box(10, 10, 10)
+        doc.set_material(steel_box.id, material="steel")
+        aluminum_box = doc.add_box(20, 10, 10)
+        doc.set_material(aluminum_box.id, material="aluminum")
+        report = OpenCascadeKernel().document_mass_properties(doc)
+        self.assertEqual(report["body_count"], 2)
+        self.assertTrue(report["mass_assigned"])
+        self.assertEqual(report["unassigned_body_count"], 0)
+        self.assertEqual([body["feature_id"] for body in report["bodies"]], [steel_box.id, aluminum_box.id])
+        self.assertEqual([body["body_index"] for body in report["bodies"]], [0, 0])
+        steel_mass = 1000.0e-9 * 7850.0
+        aluminum_mass = 2000.0e-9 * 2700.0
+        self.assertAlmostEqual(report["mass_kg"], steel_mass + aluminum_mass)
+        expected_x = (5.0 * steel_mass + 30.0 * aluminum_mass) / (steel_mass + aluminum_mass)
+        self.assertAlmostEqual(report["center_of_mass_mm"][0], expected_x)
+
+    def test_document_mass_report_handles_unassigned_bodies_without_guessing_mass(self):
+        from farsicad.kernel import OpenCascadeKernel
+        doc = Document("Partially assigned materials")
+        assigned = doc.add_box(10, 10, 10)
+        doc.set_material(assigned.id, density_kg_m3=1000)
+        doc.add_box(20, 10, 10)
+        report = OpenCascadeKernel().document_mass_properties(doc)
+        self.assertEqual(report["body_count"], 2)
+        self.assertFalse(report["mass_assigned"])
+        self.assertEqual(report["unassigned_body_count"], 1)
+        self.assertNotIn("mass_kg", report)
+        self.assertNotIn("center_of_mass_mm", report)
+        self.assertIn("mass_kg", report["bodies"][0])
+        self.assertNotIn("mass_kg", report["bodies"][1])
+
 if __name__ == "__main__":
     unittest.main()

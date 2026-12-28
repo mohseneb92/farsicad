@@ -310,6 +310,44 @@ class OpenCascadeKernel:
             )
         return result
 
+    def document_mass_properties(self, document) -> dict:
+        """Report material-aware mass properties using exact rebuild provenance."""
+        shapes = self.rebuild_document(document)
+        sources = list(self.last_rebuild_body_sources)
+        if len(shapes) != len(sources):
+            raise RuntimeError("ردیابی منشأ بدنه‌ها با خروجی بازسازی هندسه هم‌خوانی ندارد.")
+        features = {feature.id: feature for feature in document.features}
+        entries = []
+        for shape, source in zip(shapes, sources):
+            feature = features.get(source["feature_id"])
+            if feature is None:
+                raise RuntimeError("ویژگی منشأ بدنه در سند پیدا نشد.")
+            entry = {"shape": shape, "feature_id": feature.id,
+                     "feature_name": feature.name, "body_index": source["body_index"]}
+            if "material" in feature.parameters:
+                entry["material"] = feature.parameters["material"]
+            elif "density_kg_m3" in feature.parameters:
+                entry["density_kg_m3"] = feature.parameters["density_kg_m3"]
+            entries.append(entry)
+        if not entries:
+            return {"body_count": 0, "volume_mm3": 0.0, "surface_area_mm2": 0.0,
+                    "center_of_volume_mm": None, "bodies": [],
+                    "mass_assigned": False, "unassigned_body_count": 0}
+        assembly = self.assembly_mass_properties(entries)
+        reports = []
+        for entry, report in zip(entries, assembly["bodies"]):
+            reports.append({"feature_id": entry["feature_id"],
+                            "feature_name": entry["feature_name"],
+                            "body_index": entry["body_index"], **report})
+        result = {**assembly, "bodies": reports}
+        assigned = sum("mass_kg" in report for report in reports)
+        result["mass_assigned"] = assigned == len(reports)
+        result["unassigned_body_count"] = len(reports) - assigned
+        if assigned != len(reports):
+            result.pop("mass_kg", None)
+            result.pop("center_of_mass_mm", None)
+        return result
+
     def _accept_shape(self, shape):
         if shape.IsNull() or not self._Analyzer(shape).IsValid():
             raise ValueError("هسته هندسی نتوانست یک حجم معتبر بسازد.")
