@@ -803,5 +803,37 @@ class DocumentTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     doc.add_mirror(target_id=imported.id, target_body_index=invalid)
 
+    def test_material_assignment_persists_validates_and_supports_undo(self):
+        doc = Document("Material assignment")
+        box = doc.add_box(10, 20, 30)
+        doc.set_material(box.id, material="steel")
+        self.assertEqual(box.parameters["material"], "steel")
+        self.assertNotIn("density_kg_m3", box.parameters)
+        self.assertTrue(doc.undo())
+        self.assertNotIn("material", doc.get_feature(box.id).parameters)
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(box.id).parameters["material"], "steel")
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "material.fcd"
+            doc.save(path)
+            loaded = Document.load(path)
+            self.assertEqual(loaded.get_feature(box.id).parameters["material"], "steel")
+
+        doc.set_material(box.id, density_kg_m3=2700)
+        self.assertEqual(box.parameters["density_kg_m3"], 2700.0)
+        self.assertNotIn("material", box.parameters)
+        for kwargs in ({"material": "unknown"}, {"density_kg_m3": 0},
+                       {"density_kg_m3": float("nan")},
+                       {"material": "steel", "density_kg_m3": 7850}):
+            with self.assertRaises(ValueError):
+                doc.set_material(box.id, **kwargs)
+
+    def test_material_assignment_rejects_non_solid_features(self):
+        doc = Document()
+        sketch = doc.add_sketch_rectangle(10, 10)
+        with self.assertRaisesRegex(ValueError, "تولیدکننده حجم"):
+            doc.set_material(sketch.id, material="steel")
+
 if __name__ == "__main__":
     unittest.main()

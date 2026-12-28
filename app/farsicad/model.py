@@ -724,6 +724,35 @@ class Document:
         loft.parameters["sections"] = [_loft_profile(section, sample_rectangle=sample_rectangle) for section in ordered]
         loft.parameters["heights"] = [float(section.parameters.get("elevation", 0.0)) for section in ordered]
 
+    def set_material(self, feature_id: str, material: str | None = None,
+                     density_kg_m3: float | None = None) -> None:
+        """Assign a validated material or explicit density to a solid-producing feature."""
+        if material is not None and density_kg_m3 is not None:
+            raise ValueError("ماده و چگالی مستقیم را هم‌زمان مشخص نکنید.")
+        feature = self.get_feature(feature_id)
+        solid_kinds = {"box", "extrude", "loft", "revolve", "imported_step"}
+        if feature.kind not in solid_kinds:
+            raise ValueError("تخصیص ماده فقط برای ویژگی‌های تولیدکننده حجم پشتیبانی می‌شود.")
+        assignment = {}
+        if material is not None:
+            from .materials import get_material
+            selected = get_material(material)
+            assignment = {"material": selected.id}
+        elif density_kg_m3 is not None:
+            if isinstance(density_kg_m3, bool):
+                raise ValueError("چگالی باید عددی مثبت و متناهی بر حسب kg/m³ باشد.")
+            try:
+                density = float(density_kg_m3)
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ValueError("چگالی باید عددی مثبت و متناهی بر حسب kg/m³ باشد.") from exc
+            if not math.isfinite(density) or density <= 0:
+                raise ValueError("چگالی باید عددی مثبت و متناهی بر حسب kg/m³ باشد.")
+            assignment = {"density_kg_m3": density}
+        self._checkpoint()
+        feature.parameters.pop("material", None)
+        feature.parameters.pop("density_kg_m3", None)
+        feature.parameters.update(assignment)
+
     def delete_feature(self, feature_id: str) -> list[str]:
         """Delete a feature and every downstream feature that depends on it."""
         self.get_feature(feature_id)
