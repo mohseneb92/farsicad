@@ -23,6 +23,7 @@ class Viewport(QWidget):
         self._solid_shapes = []
         self._geometry_error: str | None = None
         self.selection_mode = "edge"
+        self.selected_sketch_id: str | None = None
         self.selected_edges: list[str] = []
         self.selected_faces: list[str] = []
         self._topology_items = {"edge": [], "face": []}
@@ -68,6 +69,7 @@ class Viewport(QWidget):
 
     def set_document(self, document: Document):
         self.document = document
+        self.selected_sketch_id = None
         self._solid_meshes = []
         self._solid_shapes = []
         self._topology_items = {"edge": [], "face": []}
@@ -345,7 +347,7 @@ class Viewport(QWidget):
     def _draw_sketch_lines(self, painter):
         features = [feature for feature in
                     (self.document.features if self.document else [])
-                    if feature.visible and feature.kind in ("sketch_line", "sketch_polyline", "sketch_arc", "sketch_polygon")]
+                    if feature.visible and feature.kind in ("sketch_line", "sketch_polyline", "sketch_arc", "sketch_polygon", "sketch_rectangle", "sketch_circle")]
         if not features:
             return False
         paths = []

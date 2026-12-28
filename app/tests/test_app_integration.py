@@ -46,6 +46,36 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
             window.deleteLater()
             self.app.processEvents()
 
+    def test_viewport_projects_rectangle_circle_and_polygon_sketches_for_selection(self):
+        from PySide6.QtCore import QPointF
+        from PySide6.QtGui import QMouseEvent
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QApplication
+        from farsicad.model import Document
+        from farsicad.viewport import Viewport
+
+        app = QApplication.instance() or QApplication([])
+        doc = Document("Sketch picking")
+        rectangle = doc.add_sketch_rectangle(40, 20)
+        circle = doc.add_sketch_circle(12, center_x=55)
+        polygon = doc.add_sketch_polygon(5, 10, center_x=95)
+        viewport = Viewport()
+        try:
+            viewport.resize(640, 480)
+            viewport.set_document(doc)
+            # Sketch-only documents establish their view transform from sketch geometry.
+            viewport._draw_sketch_lines_for_test = True
+            paths = [viewport._sketch_polyline_world_points(feature)
+                     for feature in doc.features]
+            self.assertEqual([len(path) for path in paths], [4, 64, 5])
+            self.assertEqual(paths[0][0], (-20.0, -10.0, 0.0))
+            self.assertAlmostEqual(paths[1][0][0], 67.0)
+            self.assertEqual(viewport.selected_sketch_id, None)
+            viewport.close()
+        finally:
+            viewport.deleteLater()
+            app.processEvents()
+
     def test_create_box_rebuilds_exact_geometry_and_updates_feature_tree(self):
         window = MainWindow()
         try:
