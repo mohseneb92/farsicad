@@ -941,6 +941,32 @@ class Document:
                 check_finite(parameters, "parameters")
                 check_finite(getattr(feature, "profile", None), "profile")
 
+            constraints = getattr(feature, "constraints", None)
+            if not isinstance(constraints, list):
+                add(feature, "invalid_constraints", "فهرست قیدهای ویژگی باید یک فهرست معتبر باشد.")
+            else:
+                for constraint_index, constraint in enumerate(constraints):
+                    if not isinstance(constraint, dict):
+                        add(feature, "invalid_constraint", f"قید شماره {constraint_index + 1} ساختار معتبری ندارد.")
+                    else:
+                        check_finite(constraint, f"constraints[{constraint_index}]")
+
+            profile = getattr(feature, "profile", None)
+            if profile is not None:
+                if not isinstance(profile, (list, tuple)) or len(profile) < 3:
+                    add(feature, "invalid_profile", "پروفایل ویژگی باید دست‌کم سه نقطه دوبعدی داشته باشد.")
+                else:
+                    for point_index, point in enumerate(profile):
+                        if not isinstance(point, (list, tuple)) or len(point) != 2:
+                            add(feature, "invalid_profile_point", f"نقطه شماره {point_index + 1} پروفایل دوبعدی معتبر نیست.")
+                            continue
+                        try:
+                            coordinates = [float(value) for value in point]
+                        except (TypeError, ValueError, OverflowError):
+                            coordinates = []
+                        if len(coordinates) != 2 or not all(math.isfinite(value) for value in coordinates):
+                            add(feature, "invalid_profile_point", f"مختصات نقطه شماره {point_index + 1} پروفایل معتبر نیست.")
+
             target_id = getattr(feature, "target_id", None)
             if kind in target_required and not target_id:
                 add(feature, "missing_target", "این عملیات به بدنه هدف نیاز دارد.")
@@ -965,6 +991,8 @@ class Document:
                 if not isinstance(section_ids, list) or len(section_ids) < 2:
                     add(feature, "invalid_loft_sections", "Loft باید دست‌کم دو شناسه مقطع داشته باشد.")
                 else:
+                    if len(set(section_ids)) != len(section_ids):
+                        add(feature, "duplicate_loft_section", "شناسه مقاطع Loft نباید تکراری باشد.")
                     for section_id in section_ids:
                         section = seen.get(section_id)
                         if section is None:

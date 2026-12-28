@@ -51,6 +51,26 @@ class HistoryRecoveryWorkstreamTests(unittest.TestCase):
         self.assertEqual(report["proposals"][0]["status"], "ambiguous")
         self.assertEqual(cut.target_id, "missing")
 
+    def test_history_validator_checks_constraint_numbers_and_profile_points(self):
+        doc = Document("Malformed feature payload")
+        sketch = doc.add_sketch_rectangle(10, 10)
+        pad = doc.add_extrude(sketch.id, 5)
+        pad.constraints.append({"dimension": "depth", "value": float("nan")})
+        sketch.profile = [(0.0, 0.0), ("not-a-number", 2.0), (1.0, 1.0)]
+        report = doc.validate_history()
+        codes = [issue["code"] for issue in report["issues"]]
+        self.assertIn("non_finite_parameter", codes)
+        self.assertIn("invalid_profile_point", codes)
+
+    def test_history_validator_rejects_duplicate_loft_sections(self):
+        doc = Document("Duplicate loft sections")
+        first = doc.add_sketch_rectangle(10, 10, elevation=0)
+        second = doc.add_sketch_rectangle(8, 8, elevation=10)
+        loft = doc.add_loft([first.id, second.id])
+        loft.parameters["section_ids"] = [first.id, first.id]
+        report = doc.validate_history()
+        self.assertIn("duplicate_loft_section", [issue["code"] for issue in report["issues"]])
+
     def test_rebuild_diagnostic_finds_first_failed_feature(self):
         kernel = object.__new__(OpenCascadeKernel)
         doc = Document("Rebuild diagnosis")
