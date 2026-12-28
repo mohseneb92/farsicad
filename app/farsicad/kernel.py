@@ -167,7 +167,10 @@ class OpenCascadeKernel:
         center_of_mass = (float(center.X()), float(center.Y()), float(center.Z()))
         bounds = self._BoundingBox()
         self._AddShapeToBounds(shape, bounds)
-        xmin, ymin, zmin, xmax, ymax, zmax = (float(value) for value in bounds.Get())
+        minimum = bounds.CornerMin()
+        maximum = bounds.CornerMax()
+        xmin, ymin, zmin = float(minimum.X()), float(minimum.Y()), float(minimum.Z())
+        xmax, ymax, zmax = float(maximum.X()), float(maximum.Y()), float(maximum.Z())
         bounding_box = {
             "min": (xmin, ymin, zmin),
             "max": (xmax, ymax, zmax),
