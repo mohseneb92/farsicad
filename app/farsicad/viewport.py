@@ -286,14 +286,14 @@ class Viewport(QWidget):
             "XZ": lambda x, y: (x, elevation, y),
             "YZ": lambda x, y: (elevation, x, y),
         }.get(plane)
-        coordinates = (feature.profile or []) if feature.kind == "sketch_arc" else parameters.get("points", [])
+        coordinates = (feature.profile or []) if feature.kind in ("sketch_arc", "sketch_polygon") else parameters.get("points", [])
         return [mapper(float(point[0]), float(point[1]))
                 for point in coordinates] if mapper else []
 
     def _draw_sketch_lines(self, painter):
         features = [feature for feature in
                     (self.document.features if self.document else [])
-                    if feature.visible and feature.kind in ("sketch_line", "sketch_polyline", "sketch_arc")]
+                    if feature.visible and feature.kind in ("sketch_line", "sketch_polyline", "sketch_arc", "sketch_polygon")]
         if not features:
             return False
         paths = []
@@ -302,14 +302,15 @@ class Viewport(QWidget):
                 points = self._sketch_line_world_points(feature)
             else:
                 points = self._sketch_polyline_world_points(feature)
-            paths.append(points)
-        points = [point for path in paths for point in path]
+            paths.append((feature.kind, points))
+        points = [point for _, path in paths for point in path]
         if not self._solid_meshes and points:
             self._update_view_transform(points)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(QColor("#f29a52"), 2.2))
-        for path in paths:
-            for start, end in zip(path, path[1:]):
+        for kind, path in paths:
+            segments = zip(path, path[1:] + path[:1]) if kind == "sketch_polygon" else zip(path, path[1:])
+            for start, end in segments:
                 painter.drawLine(self._screen_point(start), self._screen_point(end))
         return bool(points)
 

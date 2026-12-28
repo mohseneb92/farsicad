@@ -51,7 +51,7 @@ class MainWindow(QMainWindow):
         for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("Hole",self.add_hole),("Revolve",self.add_revolve),("Loft",self.add_loft),("Fillet",self.add_fillet),("Chamfer",self.add_chamfer),("الگوی خطی",self.add_linear_pattern),("قرینه‌سازی",self.add_mirror),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
             b=QPushButton(label); b.clicked.connect(fn); row.addWidget(b)
         tabs.addTab(home,"مدل‌سازی")
-        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); line=QPushButton("خط مستقیم"); line.clicked.connect(self.add_line_sketch); arc=QPushButton("کمان"); arc.clicked.connect(self.add_arc_sketch); polyline=QPushButton("چندخطی"); polyline.clicked.connect(self.add_polyline_sketch); sl.addWidget(arc); sl.addWidget(polyline); sl.addWidget(line); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("ابزارهای ترسیم دوبعدی")); tabs.addTab(sketch,"اسکچ")
+        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); line=QPushButton("خط مستقیم"); line.clicked.connect(self.add_line_sketch); arc=QPushButton("کمان"); arc.clicked.connect(self.add_arc_sketch); polyline=QPushButton("چندخطی"); polyline.clicked.connect(self.add_polyline_sketch); polygon=QPushButton("چندضلعی"); polygon.clicked.connect(self.add_polygon_sketch); sl.addWidget(polygon); sl.addWidget(arc); sl.addWidget(polyline); sl.addWidget(line); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("ابزارهای ترسیم دوبعدی")); tabs.addTab(sketch,"اسکچ")
         view=QWidget(); vl=QHBoxLayout(view); vl.addWidget(QLabel("حالت انتخاب:"))
         edge=QPushButton("انتخاب لبه"); edge.setCheckable(True); edge.setChecked(True)
         face=QPushButton("انتخاب سطح"); face.setCheckable(True)
@@ -106,10 +106,12 @@ class MainWindow(QMainWindow):
             label = f.name
             if f.kind == "imported_step":
                 label += "  |  بدنه‌های واردشده از STEP"
-            if f.kind == "sketch_rectangle":
+            if f.kind in ("sketch_rectangle", "sketch_polygon"):
                 plane = f.parameters.get("plane", "XY")
                 elevation = float(f.parameters.get("elevation", 0.0))
                 label += f"  |  {plane}  |  Z={elevation:.2f} mm"
+            if f.kind == "sketch_polygon":
+                label += f"  |  {f.parameters['sides']} ضلع"
             item=QTreeWidgetItem([label]); item.setData(0,Qt.ItemDataRole.UserRole,f.id); root.addChild(item)
         root.setExpanded(True); self.viewport.set_document(self.doc)
     def _tree_selection(self):
@@ -197,6 +199,45 @@ class MainWindow(QMainWindow):
         except Exception as error:
             QMessageBox.warning(self, "خطای ترسیم کمان", str(error))
 
+    def add_polygon_sketch(self):
+        try:
+            sides, accepted = QInputDialog.getInt(
+                self, "ترسیم چندضلعی", "تعداد ضلع (۳ تا ۱۲۸):", 6, 3, 128)
+            if not accepted:
+                return
+            values = []
+            prompts = [
+                ("شعاع چندضلعی (میلی‌متر):", 20.0),
+                ("مرکز X (میلی‌متر):", 0.0),
+                ("مرکز Y (میلی‌متر):", 0.0),
+                ("زاویه چرخش (درجه):", 0.0),
+            ]
+            for prompt, default in prompts:
+                value, accepted = QInputDialog.getDouble(
+                    self, "ترسیم چندضلعی", prompt, default,
+                    -100000.0, 100000.0, 2)
+                if not accepted:
+                    return
+                values.append(value)
+            if values[0] <= 0:
+                raise ValueError("شعاع چندضلعی باید بزرگ‌تر از صفر باشد.")
+            plane, accepted = QInputDialog.getItem(
+                self, "صفحه اسکچ", "صفحه مرجع:", ["XY", "XZ", "YZ"], 0, False)
+            if not accepted:
+                return
+            elevation, accepted = QInputDialog.getDouble(
+                self, "ارتفاع صفحه اسکچ", "ارتفاع صفحه (میلی‌متر):",
+                0.0, -100000.0, 100000.0, 2)
+            if not accepted:
+                return
+            feature = self.doc.add_sketch_polygon(
+                sides, values[0], center_x=values[1], center_y=values[2],
+                rotation_degrees=values[3], plane=plane, elevation=elevation)
+            self._refresh_tree()
+            self.statusBar().showMessage(f"{feature.name} ساخته شد", 4000)
+        except Exception as error:
+            QMessageBox.warning(self, "خطای ترسیم چندضلعی", str(error))
+
     def add_polyline_sketch(self):
         try:
             count, accepted = QInputDialog.getInt(
@@ -246,8 +287,8 @@ class MainWindow(QMainWindow):
             return
         try:
             sketch = self.doc.get_feature(self.selected_id)
-            if sketch.kind != "sketch_rectangle":
-                raise ValueError("برای Pad باید اسکچ مستطیلی انتخاب شود.")
+            if sketch.kind not in ("sketch_rectangle", "sketch_polygon"):
+                raise ValueError("برای Pad باید اسکچ بسته مستطیلی یا چندضلعی انتخاب شود.")
             feature = self.doc.add_extrude(sketch.id, self.spin["z"].value())
             self._refresh_tree()
             self.statusBar().showMessage(f"{feature.name} ایجاد شد", 4000)

@@ -121,8 +121,11 @@ class Document:
         """Create a regular polygon sketch stored as an exact closed profile."""
         if isinstance(sides, bool) or not isinstance(sides, int) or not 3 <= sides <= 128:
             raise ValueError("تعداد ضلع چندضلعی باید عدد صحیحی بین ۳ تا ۱۲۸ باشد.")
-        values = (float(radius), float(center_x), float(center_y),
-                  float(rotation_degrees), float(elevation))
+        try:
+            values = tuple(float(value) for value in
+                           (radius, center_x, center_y, rotation_degrees, elevation))
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("ابعاد و موقعیت چندضلعی باید عددی معتبر باشند.") from exc
         if not all(math.isfinite(value) for value in values) or values[0] <= 0:
             raise ValueError("ابعاد و موقعیت چندضلعی باید مقادیر محدود و شعاع مثبت باشند.")
         if plane not in ("XY", "XZ", "YZ"):

@@ -31,9 +31,35 @@ class SketchWorkstreamTests(unittest.TestCase):
         self.assertTrue(report["is_valid"])
         self.assertEqual(report["solid_count"], 1)
 
+    def test_polygon_sketch_supports_all_planes_and_persists(self):
+        import tempfile
+        from pathlib import Path
+        doc = Document("Polygon persistence")
+        polygon = doc.add_sketch_polygon(
+            7, 12, center_x=4, center_y=-3, rotation_degrees=22,
+            plane="YZ", elevation=8)
+        self.assertEqual(polygon.kind, "sketch_polygon")
+        self.assertEqual(len(polygon.profile), 7)
+        self.assertEqual(polygon.parameters["sides"], 7)
+        self.assertEqual(polygon.parameters["plane"], "YZ")
+        for plane in ("XY", "XZ", "YZ"):
+            self.assertEqual(
+                doc.add_sketch_polygon(5, 8, plane=plane).parameters["plane"],
+                plane)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "polygon.fcd"
+            doc.save(path)
+            loaded = Document.load(path)
+            self.assertEqual(loaded.features[0].profile, polygon.profile)
+            self.assertEqual(loaded.features[0].parameters, polygon.parameters)
+        self.assertTrue(doc.undo())
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.features[-1].id, polygon.id)
+
     def test_polygon_validation_rejects_bad_sides_radius_and_plane(self):
         doc = Document("Polygon validation")
-        for args in ((2, 10), (129, 10), (6, 0), (6, float("inf"))):
+        for args in ((2, 10), (129, 10), (6, 0), (6, float("inf")),
+                     (6, "not-a-number"), (6, 10, float("nan"))):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 doc.add_sketch_polygon(*args)
         with self.assertRaises(ValueError):
