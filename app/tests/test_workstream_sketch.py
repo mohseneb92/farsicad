@@ -52,9 +52,15 @@ class SketchWorkstreamTests(unittest.TestCase):
             loaded = Document.load(path)
             self.assertEqual(loaded.features[0].profile, polygon.profile)
             self.assertEqual(loaded.features[0].parameters, polygon.parameters)
+        feature_ids_before_history = [feature.id for feature in doc.features]
+        last_feature_id = feature_ids_before_history[-1]
+        self.assertIn(polygon.id, feature_ids_before_history)
         self.assertTrue(doc.undo())
+        self.assertNotIn(last_feature_id, [feature.id for feature in doc.features])
         self.assertTrue(doc.redo())
-        self.assertEqual(doc.features[-1].id, polygon.id)
+        self.assertEqual(
+            [feature.id for feature in doc.features], feature_ids_before_history)
+        self.assertIn(polygon.id, [feature.id for feature in doc.features])
 
     def test_polygon_validation_rejects_bad_sides_radius_and_plane(self):
         doc = Document("Polygon validation")
