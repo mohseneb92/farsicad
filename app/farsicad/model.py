@@ -802,7 +802,7 @@ class Document:
         proposals = []
         preceding_solids = []
         for feature in self.features:
-            if feature.kind in target_required:
+            if feature.kind in target_required or feature.target_id:
                 target = next((item for item in self.features
                                if item.id == feature.target_id), None)
                 if target is None or self.features.index(target) >= self.features.index(feature):
