@@ -510,6 +510,22 @@ class Document:
         self._refresh_sketch_dependents(sketch)
         return constraint
 
+    def add_origin_constraint(self, sketch_id: str) -> dict[str, Any]:
+        """Constrain a sketch origin to the global sketch origin."""
+        sketch = self.get_feature(sketch_id)
+        if sketch.kind not in ("sketch_rectangle", "sketch_circle"):
+            raise ValueError("قید مبدأ فقط برای اسکچ مستطیلی یا دایره‌ای پشتیبانی می‌شود.")
+        if any(item.get("kind") == "coincident_origin" for item in sketch.constraints):
+            raise ValueError("قید مبدأ برای این اسکچ از قبل ثبت شده است.")
+        self._checkpoint()
+        constraint = {"id": f"constraint-{uuid.uuid4().hex[:12]}",
+                      "kind": "coincident_origin", "value": [0.0, 0.0]}
+        sketch.constraints.append(constraint)
+        sketch.parameters["center_x"] = 0.0
+        sketch.parameters["center_y"] = 0.0
+        self._refresh_sketch_dependents(sketch)
+        return constraint
+
     def remove_sketch_constraint(self, sketch_id: str, constraint_id: str) -> bool:
         sketch = self.get_feature(sketch_id)
         index = next((i for i, item in enumerate(sketch.constraints)
