@@ -22,6 +22,35 @@ class HistoryRecoveryWorkstreamTests(unittest.TestCase):
         self.assertFalse(report["is_valid"])
         self.assertIn("missing_or_late_target", [issue["code"] for issue in report["issues"]])
 
+    def test_missing_target_repair_preview_and_apply_are_reversible(self):
+        doc = Document("Repair target")
+        body = doc.add_box(10, 10, 10)
+        sketch = doc.add_sketch_rectangle(2, 2)
+        cut = doc.add_extrude(sketch.id, 2, target_id=body.id)
+        cut.target_id = "missing-body"
+        preview = doc.repair_history_references()
+        self.assertFalse(preview["applied"])
+        self.assertEqual(preview["repair_count"], 1)
+        self.assertEqual(cut.target_id, "missing-body")
+        applied = doc.repair_history_references(apply=True)
+        self.assertEqual(applied["repair_count"], 1)
+        self.assertEqual(doc.get_feature(cut.id).target_id, body.id)
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(cut.id).target_id, "missing-body")
+
+    def test_missing_target_repair_does_not_guess_with_multiple_candidates(self):
+        doc = Document("Ambiguous repair")
+        first = doc.add_box(10, 10, 10)
+        second = doc.add_box(20, 20, 20)
+        sketch = doc.add_sketch_rectangle(2, 2)
+        cut = doc.add_extrude(sketch.id, 2, target_id=first.id)
+        cut.kind = "pocket"
+        cut.target_id = "missing"
+        report = doc.repair_history_references()
+        self.assertEqual(report["repair_count"], 0)
+        self.assertEqual(report["proposals"][0]["status"], "ambiguous")
+        self.assertEqual(cut.target_id, "missing")
+
     def test_rebuild_diagnostic_finds_first_failed_feature(self):
         kernel = object.__new__(OpenCascadeKernel)
         doc = Document("Rebuild diagnosis")
