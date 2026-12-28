@@ -292,7 +292,7 @@ class Viewport(QWidget):
     def _draw_sketch_lines(self, painter):
         features = [feature for feature in
                     (self.document.features if self.document else [])
-                    if feature.visible and feature.kind in ("sketch_line", "sketch_polyline")]
+                    if feature.visible and feature.kind in ("sketch_line", "sketch_polyline", "sketch_arc")]
         if not features:
             return False
         paths = []
