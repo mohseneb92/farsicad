@@ -115,6 +115,33 @@ class Document:
         self.features.append(feature)
         return feature
 
+    def add_sketch_polygon(self, sides: int, radius: float, center_x: float = 0.0,
+                          center_y: float = 0.0, rotation_degrees: float = 0.0,
+                          plane: str = "XY", elevation: float = 0.0) -> Feature:
+        """Create a regular polygon sketch stored as an exact closed profile."""
+        if isinstance(sides, bool) or not isinstance(sides, int) or not 3 <= sides <= 128:
+            raise ValueError("تعداد ضلع چندضلعی باید عدد صحیحی بین ۳ تا ۱۲۸ باشد.")
+        values = (float(radius), float(center_x), float(center_y),
+                  float(rotation_degrees), float(elevation))
+        if not all(math.isfinite(value) for value in values) or values[0] <= 0:
+            raise ValueError("ابعاد و موقعیت چندضلعی باید مقادیر محدود و شعاع مثبت باشند.")
+        if plane not in ("XY", "XZ", "YZ"):
+            raise ValueError("صفحه اسکچ باید XY، XZ یا YZ باشد.")
+        cx, cy = values[1], values[2]
+        angle = math.radians(values[3])
+        profile = [(cx + values[0] * math.cos(angle + 2.0 * math.pi * index / sides),
+                    cy + values[0] * math.sin(angle + 2.0 * math.pi * index / sides))
+                   for index in range(sides)]
+        self._checkpoint()
+        number = sum(f.kind.startswith("sketch") for f in self.features) + 1
+        feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "sketch_polygon",
+                          f"اسکچ چندضلعی {number}",
+                          {"sides": sides, "radius": values[0], "center_x": cx,
+                           "center_y": cy, "rotation_degrees": values[3],
+                           "plane": plane, "elevation": values[4]}, True, None, profile)
+        self.features.append(feature)
+        return feature
+
     def add_sketch_circle(self, radius: float, center_x: float = 0.0, center_y: float = 0.0, plane: str = "XY", elevation: float = 0.0) -> Feature:
         if radius <= 0:
             raise ValueError("شعاع دایره باید بزرگ‌تر از صفر باشد.")
@@ -131,8 +158,8 @@ class Document:
     def add_extrude(self, sketch_id: str, depth: float, target_id=None,
                     target_body_index=0) -> Feature:
         sketch = self.get_feature(sketch_id)
-        if sketch.kind != "sketch_rectangle":
-            raise ValueError("برای Pad باید یک اسکچ مستطیلی انتخاب شود.")
+        if sketch.kind not in ("sketch_rectangle", "sketch_polygon"):
+            raise ValueError("برای Pad باید اسکچ مستطیلی یا چندضلعی انتخاب شود.")
         if not math.isfinite(float(depth)) or depth <= 0:
             raise ValueError("طول اکسترود باید عددی محدود و بزرگ‌تر از صفر باشد.")
         target = None
@@ -140,10 +167,14 @@ class Document:
         if target_id is not None:
             target = self._resolve_solid_target(target_id, include_imported=True)
         self._checkpoint()
-        w, h = sketch.parameters["x"], sketch.parameters["y"]
-        cx, cy = sketch.parameters.get("center_x", 0.0), sketch.parameters.get("center_y", 0.0)
-        profile = [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
-                   (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
+        if sketch.kind == "sketch_polygon":
+            profile = list(sketch.profile or [])
+            w = h = 0.0
+        else:
+            w, h = sketch.parameters["x"], sketch.parameters["y"]
+            cx, cy = sketch.parameters.get("center_x", 0.0), sketch.parameters.get("center_y", 0.0)
+            profile = [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
+                       (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
         parameters = {"x": w, "y": h, "z": float(depth),
                       "plane": sketch.parameters.get("plane", "XY")}
         if target is not None:
@@ -793,7 +824,7 @@ class Document:
         issues: list[dict[str, str]] = []
         seen: dict[str, Feature] = {}
         known_kinds = {
-            "box", "sketch_rectangle", "sketch_circle", "imported_step",
+            "box", "sketch_rectangle", "sketch_circle", "sketch_polygon", "imported_step",
             "extrude", "revolve", "loft", "pocket", "hole", "fillet",
             "chamfer", "linear_pattern", "circular_pattern",
             "rectangular_pattern", "mirror",
@@ -865,7 +896,7 @@ class Document:
                 source = seen.get(source_id) if source_id else None
                 if source is None:
                     add(feature, "missing_sketch", "اسکچ مرجع وجود ندارد یا پیش از این ویژگی تعریف نشده است.")
-                elif source.kind not in ("sketch_rectangle", "sketch_circle"):
+                elif source.kind not in ("sketch_rectangle", "sketch_circle", "sketch_polygon"):
                     add(feature, "invalid_sketch", "مرجع این عملیات باید یک اسکچ معتبر باشد.")
             if kind == "loft":
                 section_ids = parameters.get("section_ids", [])

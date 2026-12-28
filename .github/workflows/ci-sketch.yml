@@ -1,0 +1,21 @@
+name: Sketch workstream tests
+on:
+  push:
+    branches: [work/sketch-tools]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  sketch-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: app/pyproject.toml
+      - run: python -m pip install ./app
+      - name: Run isolated sketch regression tests
+        working-directory: app
+        run: python -m unittest discover -s tests -p 'test_workstream_sketch.py' -v
