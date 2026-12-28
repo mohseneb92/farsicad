@@ -39,6 +39,38 @@ class SketchWorkstreamTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             doc.add_sketch_polygon(5, 10, plane="AB")
 
+    def test_line_sketch_validates_geometry_and_supports_all_principal_planes(self):
+        doc = Document("Line sketch")
+        line = doc.add_sketch_line(-5, 2, 15, 12, plane="XZ", elevation=7)
+        self.assertEqual(line.kind, "sketch_line")
+        self.assertEqual(line.parameters["plane"], "XZ")
+        self.assertEqual(line.parameters["elevation"], 7.0)
+        self.assertEqual(line.parameters["start_x"], -5.0)
+        self.assertTrue(doc.validate_history()["is_valid"])
+        for plane in ("XY", "XZ", "YZ"):
+            self.assertEqual(doc.add_sketch_line(0, 0, 1, 1, plane=plane).parameters["plane"], plane)
+        with self.assertRaises(ValueError):
+            doc.add_sketch_line(1, 1, 1, 1)
+        with self.assertRaises(ValueError):
+            doc.add_sketch_line(0, 0, 1, 1, plane="AB")
+        with self.assertRaises(ValueError):
+            doc.add_sketch_line(0, 0, float("inf"), 1)
+
+    def test_line_sketch_persists_and_participates_in_undo_redo(self):
+        import tempfile
+        from pathlib import Path
+        doc = Document("Line persistence")
+        line = doc.add_sketch_line(1, 2, 30, 40, plane="YZ", elevation=-4)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "line.fcd"
+            doc.save(path)
+            loaded = Document.load(path)
+            self.assertEqual(loaded.features[0].parameters, line.parameters)
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.features, [])
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.features[0].id, line.id)
+
     def test_sketch_rejects_nonpositive_dimensions_and_unknown_plane(self):
         doc = Document("Sketch validation")
         with self.assertRaises(ValueError): doc.add_sketch_rectangle(0, 10)

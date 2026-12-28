@@ -262,6 +262,39 @@ class Viewport(QWidget):
                 painter.drawPolygon(QPolygonF(polygon))
         return True
 
+    @staticmethod
+    def _sketch_line_world_points(feature):
+        p = feature.parameters
+        start_x, start_y = float(p["start_x"]), float(p["start_y"])
+        end_x, end_y = float(p["end_x"]), float(p["end_y"])
+        elevation = float(p.get("elevation", 0.0))
+        plane = p.get("plane", "XY")
+        point = {
+            "XY": lambda x, y: (x, y, elevation),
+            "XZ": lambda x, y: (x, elevation, y),
+            "YZ": lambda x, y: (elevation, x, y),
+        }.get(plane)
+        return [point(start_x, start_y), point(end_x, end_y)] if point else []
+
+    def _draw_sketch_lines(self, painter):
+        features = [feature for feature in
+                    (self.document.features if self.document else [])
+                    if feature.visible and feature.kind == "sketch_line"]
+        if not features:
+            return False
+        lines = [(feature, self._sketch_line_world_points(feature))
+                 for feature in features]
+        points = [point for _, segment in lines for point in segment]
+        if not self._solid_meshes and points:
+            self._update_view_transform(points)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor("#f29a52"), 2.2))
+        for _, segment in lines:
+            if len(segment) == 2:
+                painter.drawLine(self._screen_point(segment[0]),
+                                 self._screen_point(segment[1]))
+        return bool(points)
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -270,6 +303,8 @@ class Viewport(QWidget):
         drawn = self._draw_exact_solids(painter) if self._solid_meshes else False
         if not drawn:
             drawn = self._draw_preview(painter)
+        sketch_drawn = self._draw_sketch_lines(painter)
+        drawn = drawn or sketch_drawn
         if not drawn:
             painter.setPen(QColor("#aab7c5"))
             if self._geometry_error:

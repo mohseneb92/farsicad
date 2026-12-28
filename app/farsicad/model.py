@@ -142,6 +142,31 @@ class Document:
         self.features.append(feature)
         return feature
 
+    def add_sketch_line(self, start_x: float, start_y: float, end_x: float, end_y: float,
+                        plane: str = "XY", elevation: float = 0.0) -> Feature:
+        """Create a finite, non-zero-length line segment in a principal sketch plane."""
+        try:
+            values = tuple(float(value) for value in
+                           (start_x, start_y, end_x, end_y, elevation))
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("مختصات خط باید عددی معتبر باشند.") from exc
+        if not all(math.isfinite(value) for value in values):
+            raise ValueError("مختصات خط باید مقادیر محدود و معتبر باشند.")
+        sx, sy, ex, ey, level = values
+        if math.hypot(ex - sx, ey - sy) <= 1e-9:
+            raise ValueError("ابتدا و انتهای خط نباید یکسان باشند.")
+        if plane not in ("XY", "XZ", "YZ"):
+            raise ValueError("صفحه خط باید XY، XZ یا YZ باشد.")
+        self._checkpoint()
+        number = sum(f.kind.startswith("sketch") for f in self.features) + 1
+        feature = Feature(
+            f"feature-{uuid.uuid4().hex[:12]}", "sketch_line",
+            f"خط اسکچ {number}",
+            {"start_x": sx, "start_y": sy, "end_x": ex, "end_y": ey,
+             "plane": plane, "elevation": level})
+        self.features.append(feature)
+        return feature
+
     def add_sketch_circle(self, radius: float, center_x: float = 0.0, center_y: float = 0.0, plane: str = "XY", elevation: float = 0.0) -> Feature:
         if radius <= 0:
             raise ValueError("شعاع دایره باید بزرگ‌تر از صفر باشد.")
@@ -886,7 +911,7 @@ class Document:
         issues: list[dict[str, str]] = []
         seen: dict[str, Feature] = {}
         known_kinds = {
-            "box", "sketch_rectangle", "sketch_circle", "sketch_polygon", "imported_step",
+            "box", "sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_line", "imported_step",
             "extrude", "revolve", "loft", "pocket", "hole", "fillet",
             "chamfer", "linear_pattern", "circular_pattern",
             "rectangular_pattern", "mirror",

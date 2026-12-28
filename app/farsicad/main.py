@@ -51,7 +51,7 @@ class MainWindow(QMainWindow):
         for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("Hole",self.add_hole),("Revolve",self.add_revolve),("Loft",self.add_loft),("Fillet",self.add_fillet),("Chamfer",self.add_chamfer),("الگوی خطی",self.add_linear_pattern),("قرینه‌سازی",self.add_mirror),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
             b=QPushButton(label); b.clicked.connect(fn); row.addWidget(b)
         tabs.addTab(home,"مدل‌سازی")
-        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("پروفایل‌های دوبعدی پارامتریک")); tabs.addTab(sketch,"اسکچ")
+        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); line=QPushButton("خط مستقیم"); line.clicked.connect(self.add_line_sketch); sl.addWidget(line); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("ابزارهای ترسیم دوبعدی")); tabs.addTab(sketch,"اسکچ")
         view=QWidget(); vl=QHBoxLayout(view); vl.addWidget(QLabel("حالت انتخاب:"))
         edge=QPushButton("انتخاب لبه"); edge.setCheckable(True); edge.setChecked(True)
         face=QPushButton("انتخاب سطح"); face.setCheckable(True)
@@ -148,6 +148,34 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"{feature.name} ساخته شد", 4000)
         except Exception as e:
             QMessageBox.warning(self, "خطا", str(e))
+    def add_line_sketch(self):
+        try:
+            values = []
+            prompts = ("نقطه شروع X (میلی‌متر):", "نقطه شروع Y (میلی‌متر):",
+                       "نقطه پایان X (میلی‌متر):", "نقطه پایان Y (میلی‌متر):")
+            for prompt in prompts:
+                value, accepted = QInputDialog.getDouble(
+                    self, "ترسیم خط مستقیم", prompt, 0.0,
+                    -100000.0, 100000.0, 2)
+                if not accepted:
+                    return
+                values.append(value)
+            plane, accepted = QInputDialog.getItem(
+                self, "صفحه اسکچ", "صفحه مرجع:", ["XY", "XZ", "YZ"], 0, False)
+            if not accepted:
+                return
+            elevation, accepted = QInputDialog.getDouble(
+                self, "ارتفاع صفحه اسکچ", "ارتفاع صفحه (میلی‌متر):",
+                0.0, -100000.0, 100000.0, 2)
+            if not accepted:
+                return
+            feature = self.doc.add_sketch_line(*values, plane=plane,
+                                               elevation=elevation)
+            self._refresh_tree()
+            self.statusBar().showMessage(f"{feature.name} ساخته شد", 4000)
+        except Exception as error:
+            QMessageBox.warning(self, "خطای ترسیم خط", str(error))
+
     def add_circle_sketch(self):
         try:
             center_x, ok = QInputDialog.getDouble(self, "اسکچ دایره", "مرکز در راستای X (میلی‌متر):", 0.0, -100000.0, 100000.0, 2)
