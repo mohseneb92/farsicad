@@ -93,15 +93,20 @@ jobs:
       - name: Verify OCP license and source notices
         shell: pwsh
         run: |
-          $ocpRoot = python -c "from pathlib import Path; import OCP; print(Path(OCP.__file__).resolve().parent)"
+          # OCP 8.0.1.2.0 ships redistribution notices in its wheel metadata
+          # directory (PEP 639), not inside the importable OCP package folder.
+          $distInfo = python -c "import importlib.metadata as m; print(m.distribution('cadquery-ocp')._path)"
+          if (-not (Test-Path $distInfo)) { throw "OCP distribution metadata directory was not found: $distInfo" }
           $required = @('THIRD-PARTY-NOTICES.txt', 'CORRESPONDING-SOURCE.txt', 'BUILD-MANIFEST.txt')
           $missing = @()
           foreach ($name in $required) {
-            if (-not (Get-ChildItem -Path $ocpRoot -Recurse -File -Filter $name -ErrorAction SilentlyContinue)) { $missing += $name }
+            if (-not (Get-ChildItem -Path $distInfo -Recurse -File -Filter $name -ErrorAction SilentlyContinue)) { $missing += $name }
           }
-          $licenses = Get-ChildItem -Path (Join-Path $ocpRoot 'licenses') -Recurse -File -ErrorAction SilentlyContinue
-          if (-not $licenses) { $missing += 'OCP/licenses/*' }
+          $licenseRoot = Join-Path $distInfo 'licenses'
+          $licenses = Get-ChildItem -Path $licenseRoot -Recurse -File -ErrorAction SilentlyContinue
+          if (-not $licenses) { $missing += "$licenseRoot/*" }
           if ($missing) { throw "OCP wheel is missing required redistribution notices: $($missing -join ', ')" }
+          Write-Host "OCP distribution metadata: $distInfo"
           Write-Host "OCP license files verified: $($licenses.Count)"
       - name: Generate OCP runtime import hooks
         run: python app/scripts/generate_ocp_hooks.py
