@@ -22,9 +22,29 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install ./app pyinstaller==6.22.3
-      - name: Run model tests
+      - name: Run core geometry and modeling tests
         working-directory: app
-        run: python -m unittest discover -s tests -v
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests -p 'test_kernel.py' -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p 'test_model.py' -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run measurement and material tests
+        working-directory: app
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests -p 'test_measurement.py' -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p 'test_measurement_ui.py' -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p 'test_materials.py' -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p 'test_material_ui.py' -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run viewport interaction tests
+        working-directory: app
+        run: python -m unittest discover -s tests -p 'test_viewport_picking.py' -v
       - name: Inspect OCP native extension layout
         shell: pwsh
         run: |
