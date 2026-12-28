@@ -32,6 +32,9 @@ jobs:
       - name: Run model tests
         working-directory: app
         run: python -m unittest discover -s tests -p 'test_model.py' -v
+      - name: Run sketch workstream tests
+        working-directory: app
+        run: python -m unittest discover -s tests -p 'test_workstream_sketch.py' -v
       - name: Run desktop-to-kernel integration tests
         working-directory: app
         env:
