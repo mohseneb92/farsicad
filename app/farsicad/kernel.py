@@ -61,6 +61,7 @@ class OpenCascadeKernel:
         from OCP.TopoDS import TopoDS
         from OCP.TopLoc import TopLoc_Location
         from OCP.BRepCheck import BRepCheck_Analyzer
+        from OCP.BRepExtrema import BRepExtrema_DistShapeShape
         from OCP.BRepGProp import BRepGProp
         from OCP.GProp import GProp_GProps
         from OCP.Bnd import Bnd_Box
@@ -79,6 +80,7 @@ class OpenCascadeKernel:
         self._MakeWire = BRepBuilderAPI_MakeWire
         self._Circle = gp_Circ
         self._Analyzer = BRepCheck_Analyzer
+        self._ShapeDistance = BRepExtrema_DistShapeShape
         self._VolumeProperties = BRepGProp.VolumeProperties_s
         self._SurfaceProperties = BRepGProp.SurfaceProperties_s
         self._LinearProperties = BRepGProp.LinearProperties_s
@@ -207,6 +209,77 @@ class OpenCascadeKernel:
             "center_of_mass": center_of_mass,
             "bounding_box": bounding_box,
             "issues": issues,
+        }
+
+    def analyze_thickness(self, shape, tolerance: float = 1.0e-6) -> dict:
+        """Estimate minimum spacing between non-adjacent B-Rep faces.
+
+        This is a conservative face-to-face spacing diagnostic, not a
+        full local-thickness ray-casting algorithm. Adjacent faces sharing
+        an edge are excluded; curved/complex walls may need denser analysis.
+        """
+        from math import isfinite
+
+        if isinstance(tolerance, bool):
+            raise ValueError("تلرانس ضخامت باید عددی متناهی و مثبت باشد.")
+        try:
+            tolerance = float(tolerance)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("تلرانس ضخامت باید عددی متناهی و مثبت باشد.") from exc
+        if not isfinite(tolerance) or tolerance <= 0.0:
+            raise ValueError("تلرانس ضخامت باید عددی متناهی و مثبت باشد.")
+        report = self.validate_shape(shape)
+        if not report["is_valid"]:
+            raise ValueError("برای بررسی ضخامت، قطعه باید یک B-Rep معتبر و بسته باشد: "
+                             + " ".join(report["issues"]))
+
+        face_map = self._IndexedShapeMap()
+        self._MapShapes(shape, self._TopAbsFace, face_map)
+        faces = [face_map.FindKey(index) for index in range(1, face_map.Extent() + 1)]
+        if len(faces) < 4:
+            raise ValueError("برای برآورد ضخامت، دست‌کم چهار سطح لازم است.")
+
+        edge_maps = []
+        for face in faces:
+            edge_map = self._IndexedShapeMap()
+            self._MapShapes(face, self._TopAbsEdge, edge_map)
+            edge_maps.append([edge_map.FindKey(index)
+                              for index in range(1, edge_map.Extent() + 1)])
+
+        candidates = []
+        for first_index in range(len(faces)):
+            first_edges = edge_maps[first_index]
+            for second_index in range(first_index + 1, len(faces)):
+                # Exclude topologically adjacent faces: their distance is zero
+                # by construction and is not a wall-thickness measurement.
+                if any(first_edge.IsSame(second_edge)
+                       for first_edge in first_edges
+                       for second_edge in edge_maps[second_index]):
+                    continue
+                distance = self._ShapeDistance(faces[first_index], faces[second_index])
+                distance.Perform()
+                if not distance.IsDone():
+                    continue
+                value = float(distance.Value())
+                if isfinite(value) and value > tolerance:
+                    candidates.append((value, first_index + 1, second_index + 1))
+
+        if not candidates:
+            raise ValueError("فاصله معتبر بین سطوح غیرمجاور برای برآورد ضخامت پیدا نشد.")
+        value, first_face, second_face = min(candidates)
+        return {
+            "status": "estimated",
+            "method": "minimum_non_adjacent_face_spacing",
+            "minimum_thickness_mm": value,
+            "first_face_index": first_face,
+            "second_face_index": second_face,
+            "face_pair_count": len(candidates),
+            "tolerance_mm": tolerance,
+            "is_local_thickness_analysis": False,
+            "limitations": [
+                "این مقدار کمترین فاصله بین سطوح غیرمجاور است، نه تحلیل کامل ضخامت موضعی.",
+                "برای پوسته‌ها و هندسه‌های منحنی پیچیده، بررسی تکمیلی لازم است.",
+            ],
         }
 
     def validate_shapes(self, shapes) -> dict:

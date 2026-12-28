@@ -49,6 +49,29 @@ class ExactMeasurementTests(unittest.TestCase):
         self.assertAlmostEqual(report["value"], 90.0, places=6)
         self.assertEqual(report["unit"], "deg")
 
+    def test_thickness_estimate_finds_minimum_spacing_of_box_faces(self):
+        report = self.kernel.analyze_thickness(self.shape)
+        self.assertEqual(report["status"], "estimated")
+        self.assertEqual(report["method"], "minimum_non_adjacent_face_spacing")
+        self.assertAlmostEqual(report["minimum_thickness_mm"], 10.0, places=5)
+        self.assertFalse(report["is_local_thickness_analysis"])
+        self.assertGreater(report["face_pair_count"], 0)
+
+    def test_thickness_estimate_rejects_invalid_tolerance_and_open_geometry(self):
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeFace
+        from OCP.gp import gp_Pnt
+        for tolerance in (0, -1, float("nan"), float("inf"), True, "bad"):
+            with self.subTest(tolerance=tolerance):
+                with self.assertRaisesRegex(ValueError, "تلرانس ضخامت"):
+                    self.kernel.analyze_thickness(self.shape, tolerance)
+        polygon = BRepBuilderAPI_MakePolygon()
+        for point in ((0, 0, 0), (10, 0, 0), (0, 10, 0)):
+            polygon.Add(gp_Pnt(*point))
+        polygon.Close()
+        face = BRepBuilderAPI_MakeFace(polygon.Wire()).Face()
+        with self.assertRaisesRegex(ValueError, "قطعه باید"):
+            self.kernel.analyze_thickness(face)
+
     def test_measurements_reject_stale_or_invalid_references(self):
         with self.assertRaisesRegex(ValueError, "وجود ندارد"):
             measure_edge(self.kernel, self.shape, "stale-reference")
