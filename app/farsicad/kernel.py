@@ -317,6 +317,21 @@ class OpenCascadeKernel:
         if len(shapes) != len(sources):
             raise RuntimeError("ردیابی منشأ بدنه‌ها با خروجی بازسازی هندسه هم‌خوانی ندارد.")
         features = {feature.id: feature for feature in document.features}
+        body_indices_by_feature = {}
+        for source in sources:
+            body_indices_by_feature.setdefault(source["feature_id"], set()).add(source["body_index"])
+        for feature in document.features:
+            body_materials = feature.parameters.get("body_materials", {})
+            if not isinstance(body_materials, dict):
+                raise ValueError(f"فهرست مواد بدنه‌های ویژگی «{feature.name}» معتبر نیست.")
+            valid_indices = body_indices_by_feature.get(feature.id, set())
+            for body_key in body_materials:
+                if (not isinstance(body_key, str) or not body_key.isdigit()
+                        or str(int(body_key)) != body_key or int(body_key) not in valid_indices):
+                    raise ValueError(
+                        f"شماره بدنه {body_key!r} برای ویژگی «{feature.name}» وجود ندارد؛ "
+                        "مدل STEP را بازسازی و شماره بدنه را بررسی کنید."
+                    )
         entries = []
         for shape, source in zip(shapes, sources):
             feature = features.get(source["feature_id"])

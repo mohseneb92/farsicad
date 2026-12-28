@@ -927,6 +927,21 @@ class DocumentTests(unittest.TestCase):
             self.assertAlmostEqual(loaded_report["mass_kg"],
                                    1000.0e-9 * 7850.0 + 2000.0e-9 * 2700.0)
 
+    def test_step_body_material_assignment_rejects_out_of_range_index_in_report(self):
+        from farsicad.kernel import OpenCascadeKernel
+        source_kernel = OpenCascadeKernel()
+        source = Document("STEP source for body index validation")
+        source.add_box(10, 10, 10)
+        source.add_box(20, 10, 10)
+        with tempfile.TemporaryDirectory() as folder:
+            step_path = Path(folder) / "two_bodies.step"
+            source_kernel.export_step(source, step_path)
+            doc = Document("STEP body index validation")
+            imported = doc.add_imported_step(step_path)
+            doc.set_material(imported.id, material="steel", body_index=2)
+            with self.assertRaisesRegex(ValueError, "شماره بدنه.*وجود ندارد"):
+                OpenCascadeKernel().document_mass_properties(doc)
+
     def test_body_material_index_is_only_valid_for_imported_step(self):
         doc = Document("Body material validation")
         box = doc.add_box(10, 10, 10)
