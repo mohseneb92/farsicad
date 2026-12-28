@@ -29,8 +29,9 @@ class MainWindow(QMainWindow):
         super().__init__(); self.doc=Document(); self.selected_id=None
         self.setWindowTitle("فارسی‌کد | طراحی مکانیکی"); self.resize(1280,820); self.setMinimumSize(900,620)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self.viewport=Viewport(); self.viewport.set_document(self.doc)
         self._build_menu(); self._build_command_manager(); self._build_panels()
-        self.viewport=Viewport(); self.viewport.set_document(self.doc); self.setCentralWidget(self.viewport)
+        self.setCentralWidget(self.viewport)
         self.viewport.selectionChanged.connect(self._topology_selection_changed)
         self.setStatusBar(QStatusBar()); self.statusBar().showMessage("آماده | واحد: میلی‌متر")
         self._refresh_tree()
