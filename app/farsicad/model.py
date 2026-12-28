@@ -285,20 +285,22 @@ class Document:
         return feature
 
     def add_linear_pattern(self, count: int, spacing: float, target_id=None,
-                           target_body_index=0) -> Feature:
+                           target_body_index=0, axis: str = "X") -> Feature:
         if isinstance(count, bool) or not isinstance(count, int) or count < 2 or count > 100:
             raise ValueError("تعداد نمونه‌ها باید بین ۲ تا ۱۰۰ باشد.")
         if not math.isfinite(float(spacing)) or spacing <= 0:
             raise ValueError("فاصله الگو باید بزرگ‌تر از صفر و معتبر باشد.")
+        if axis not in ("X", "Y", "Z"):
+            raise ValueError("محور الگوی خطی باید X، Y یا Z باشد.")
         target = self._resolve_solid_target(target_id, include_imported=True)
         body_index = self._validate_body_index(target_body_index)
         self._checkpoint()
-        parameters = {"count": float(count), "spacing": float(spacing)}
+        parameters = {"count": float(count), "spacing": float(spacing), "axis": axis}
         if target_id is not None or body_index != 0:
             parameters["target_body_index"] = body_index
         feature = Feature(
             f"feature-{uuid.uuid4().hex[:12]}", "linear_pattern",
-            f"Linear Pattern ×{count}", parameters,
+            f"Linear Pattern {axis} ×{count}", parameters,
             True, None, None, target.id)
         self.features.append(feature)
         return feature
@@ -572,7 +574,7 @@ class Document:
             "hole": {"x", "z", "center_x", "center_y"},
             "fillet": {"radius"},
             "chamfer": {"distance"},
-            "linear_pattern": {"count", "spacing"},
+            "linear_pattern": {"count", "spacing", "axis"},
             "circular_pattern": {"count", "angle_degrees", "axis"},
             "rectangular_pattern": {"count_x", "count_y", "spacing_x", "spacing_y"},
             "mirror": {"plane", "offset"},

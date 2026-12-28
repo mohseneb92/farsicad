@@ -1019,14 +1019,18 @@ class OpenCascadeKernel:
             raise ValueError(f"خروجی الگوی مستطیلی نامعتبر است: {details}")
         return self._accept_shape(result)
 
-    def linear_pattern(self, base_shape, count: int, spacing: float):
-        """Create a fused linear pattern along the global X axis."""
-        if count < 2 or count > 100 or spacing <= 0:
+    def linear_pattern(self, base_shape, count: int, spacing: float, axis: str = "X"):
+        """Create a fused linear pattern along a selected global principal axis."""
+        if count < 2 or count > 100 or not __import__("math").isfinite(float(spacing)) or spacing <= 0:
             raise ValueError("پارامترهای الگوی خطی معتبر نیستند.")
+        directions = {"X": (1.0, 0.0, 0.0), "Y": (0.0, 1.0, 0.0), "Z": (0.0, 0.0, 1.0)}
+        if axis not in directions:
+            raise ValueError("محور الگوی خطی باید X، Y یا Z باشد.")
+        direction = directions[axis]
         result = base_shape
         for index in range(1, int(count)):
             transform = self._Transform3D()
-            transform.SetTranslation(self._Vector(float(index) * float(spacing), 0.0, 0.0))
+            transform.SetTranslation(self._Vector(*(float(index) * float(spacing) * component for component in direction)))
             copy = self._Transform(base_shape, transform, True)
             if not copy.IsDone() or copy.Shape().IsNull():
                 raise ValueError("تکثیر هندسه در الگوی خطی ناموفق بود.")

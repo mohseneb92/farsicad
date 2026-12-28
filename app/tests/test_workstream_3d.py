@@ -14,6 +14,25 @@ class ThreeDFeatureWorkstreamTests(unittest.TestCase):
         self.assertTrue(report["is_valid"])
         self.assertEqual(report["solid_count"], 1)
 
+    def test_linear_pattern_supports_each_principal_axis(self):
+        for axis in ("X", "Y", "Z"):
+            with self.subTest(axis=axis):
+                doc = Document("Axis pattern")
+                box = doc.add_box(4, 4, 4)
+                doc.add_linear_pattern(3, 10, target_id=box.id, axis=axis)
+                kernel = OpenCascadeKernel()
+                shapes = kernel.rebuild_document(doc)
+                report = kernel.validate_shape(shapes[0])
+                self.assertTrue(report["is_valid"])
+                self.assertEqual(report["solid_count"], 3)
+                self.assertAlmostEqual(report["volume"], 192.0, places=5)
+
+    def test_linear_pattern_rejects_unknown_axis(self):
+        doc = Document("Invalid axis")
+        box = doc.add_box(4, 4, 4)
+        with self.assertRaises(ValueError):
+            doc.add_linear_pattern(2, 10, target_id=box.id, axis="A")
+
     def test_loft_rebuilds_between_multiple_sections(self):
         doc = Document("Loft workstream")
         lower = doc.add_sketch_rectangle(30, 20, elevation=0)
