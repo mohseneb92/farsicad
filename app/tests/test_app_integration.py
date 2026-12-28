@@ -76,6 +76,34 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
             viewport.deleteLater()
             app.processEvents()
 
+    def test_viewport_click_selects_sketch_and_syncs_feature_tree(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QMouseEvent
+
+        window = MainWindow()
+        try:
+            feature = window.doc.add_sketch_rectangle(40.0, 20.0)
+            window._refresh_tree()
+            window.show()
+            self.app.processEvents()
+            path = window.viewport._sketch_polyline_world_points(feature)
+            screen = window.viewport._screen_point(path[0])
+            event = QMouseEvent(
+                QMouseEvent.Type.MouseButtonPress, screen,
+                Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.NoModifier)
+            self.app.sendEvent(window.viewport, event)
+            self.app.processEvents()
+            self.assertEqual(window.selected_id, feature.id)
+            self.assertEqual(window.viewport.selected_sketch_id, feature.id)
+            self.assertEqual(window.tree.selectedItems()[0].data(
+                0, Qt.ItemDataRole.UserRole), feature.id)
+            self.assertIn(feature.name, window.property_title.text())
+        finally:
+            window.close()
+            window.deleteLater()
+            self.app.processEvents()
+
     def test_create_box_rebuilds_exact_geometry_and_updates_feature_tree(self):
         window = MainWindow()
         try:
