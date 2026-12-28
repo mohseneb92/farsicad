@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBo
     QFormLayout,QGroupBox,QFileDialog,QMessageBox,QStatusBar,QSplitter,QInputDialog)
 from .model import Document
 from .materials import list_materials
+from .measurement import measure_edge, measure_face, measure_center_distance, measure_edge_angle
 from .viewport import Viewport
 
 STYLE = """
@@ -60,6 +61,12 @@ class MainWindow(QMainWindow):
         fit=QPushButton("بازنمایی"); fit.clicked.connect(self.viewport.update)
         for control in (edge, face, clear, fit): vl.addWidget(control)
         tabs.addTab(view,"نمایش")
+        measure_tab=QWidget(); measure_layout=QHBoxLayout(measure_tab)
+        measure_one=QPushButton("اندازه‌گیری انتخاب"); measure_one.clicked.connect(self.measure_selected_geometry)
+        measure_pair=QPushButton("فاصله / زاویه دو انتخاب"); measure_pair.clicked.connect(self.measure_between_selected)
+        measure_layout.addWidget(measure_one); measure_layout.addWidget(measure_pair)
+        measure_layout.addWidget(QLabel("طول لبه، مساحت سطح، فاصله مراکز و زاویه لبه‌ها"))
+        tabs.addTab(measure_tab,"اندازه‌گیری")
         materials=QWidget(); ml=QHBoxLayout(materials)
         assign=QPushButton("اختصاص ماده به قطعه / بدنه")
         assign.clicked.connect(self._assign_material_dialog)
@@ -272,6 +279,40 @@ class MainWindow(QMainWindow):
         except Exception as e:
             QMessageBox.warning(self, "خطای قرینه‌سازی", str(e))
 
+    @staticmethod
+    def _format_measurement_report(report):
+        labels = {"edge_length": "طول لبه", "face_area": "مساحت سطح", "center_distance": "فاصله مستقیم مراکز", "edge_angle": "زاویه بین لبه‌ها"}
+        units = {"mm": "میلی‌متر", "mm^2": "میلی‌متر مربع", "deg": "درجه"}
+        precision = 3 if report.get("unit") == "mm^2" else 4
+        return f"{labels.get(report.get('kind'), 'اندازه‌گیری')}: {report.get('value', 0):,.{precision}f} {units.get(report.get('unit'), report.get('unit', ''))}"
+
+    def _selected_measurement_context(self, kind):
+        selected = self.viewport.selected_edges if kind == "edge" else self.viewport.selected_faces
+        if not selected: raise ValueError("ابتدا یک لبه یا سطح را در محیط سه‌بعدی انتخاب کنید.")
+        target = self.viewport.selected_edge_target if kind == "edge" else self.viewport.selected_face_target
+        if target is None: raise ValueError("انتخاب هندسی معتبر نیست.")
+        sources = getattr(self.viewport.kernel, "last_rebuild_body_sources", [])
+        shape_index = next((i for i, source in enumerate(sources) if source.get("feature_id") == target["feature_id"] and source.get("body_index") == target["body_index"]), None)
+        if shape_index is None or shape_index >= len(self.viewport._solid_shapes): raise ValueError("بدنه انتخاب‌شده پیدا نشد؛ انتخاب را تازه‌سازی کنید.")
+        return self.viewport._solid_shapes[shape_index], target["references"]
+
+    def measure_selected_geometry(self):
+        try:
+            kind = self.viewport.selection_mode
+            shape, refs = self._selected_measurement_context(kind)
+            if len(refs) != 1: raise ValueError("برای اندازه‌گیری تکی، دقیقاً یک لبه یا سطح انتخاب کنید.")
+            report = measure_edge(self.viewport.kernel, shape, refs[0]) if kind == "edge" else measure_face(self.viewport.kernel, shape, refs[0])
+            QMessageBox.information(self, "نتیجه اندازه‌گیری", self._format_measurement_report(report))
+        except Exception as error: QMessageBox.warning(self, "اندازه‌گیری", str(error))
+
+    def measure_between_selected(self):
+        try:
+            kind = self.viewport.selection_mode
+            shape, refs = self._selected_measurement_context(kind)
+            if len(refs) != 2: raise ValueError("دقیقاً دو لبه یا دو سطح هم‌نوع انتخاب کنید؛ Ctrl را نگه دارید.")
+            report = measure_edge_angle(self.viewport.kernel, shape, refs[0], refs[1]) if kind == "edge" else measure_center_distance(self.viewport.kernel, shape, refs[0], refs[1], kind="face")
+            QMessageBox.information(self, "نتیجه اندازه‌گیری", self._format_measurement_report(report))
+        except Exception as error: QMessageBox.warning(self, "اندازه‌گیری", str(error))
     def assign_material_to_selected(self, material=None, density_kg_m3=None):
         """Apply a preset/custom density to the selected feature or STEP body."""
         target = self.viewport.selected_face_target or self.viewport.selected_edge_target
