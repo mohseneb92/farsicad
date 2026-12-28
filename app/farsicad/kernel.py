@@ -259,6 +259,57 @@ class OpenCascadeKernel:
                 result["material"] = material_name
         return result
 
+    def assembly_mass_properties(self, bodies) -> dict:
+        """Aggregate independent solid bodies with optional per-body material."""
+        from math import isfinite
+
+        if isinstance(bodies, (str, bytes)) or bodies is None:
+            raise ValueError("فهرست بدنه‌های مونتاژ باید غیرخالی باشد.")
+        try:
+            entries = list(bodies)
+        except TypeError as exc:
+            raise ValueError("فهرست بدنه‌های مونتاژ معتبر نیست.") from exc
+        if not entries:
+            raise ValueError("فهرست بدنه‌های مونتاژ نباید خالی باشد.")
+
+        reports = []
+        for index, body in enumerate(entries):
+            if not isinstance(body, dict) or "shape" not in body:
+                raise ValueError(f"تعریف بدنه شماره {index + 1} معتبر نیست.")
+            if "material" in body and "density_kg_m3" in body:
+                raise ValueError("برای هر بدنه فقط ماده یا چگالی مستقیم را مشخص کنید.")
+            reports.append(self.mass_properties(
+                body["shape"],
+                density_kg_m3=body.get("density_kg_m3"),
+                material=body.get("material"),
+            ))
+
+        total_volume = sum(item["volume_mm3"] for item in reports)
+        total_area = sum(item["surface_area_mm2"] for item in reports)
+        if total_volume <= 0.0 or not isfinite(total_volume):
+            raise ValueError("حجم کل بدنه‌های مونتاژ معتبر نیست.")
+        volume_center = tuple(
+            sum(item["center_of_mass_mm"][axis] * item["volume_mm3"] for item in reports) / total_volume
+            for axis in range(3)
+        )
+        result = {
+            "body_count": len(reports),
+            "volume_mm3": total_volume,
+            "surface_area_mm2": total_area,
+            "center_of_volume_mm": volume_center,
+            "bodies": reports,
+        }
+        if all("mass_kg" in item for item in reports):
+            total_mass = sum(item["mass_kg"] for item in reports)
+            if total_mass <= 0.0 or not isfinite(total_mass):
+                raise ValueError("جرم کل بدنه‌های مونتاژ معتبر نیست.")
+            result["mass_kg"] = total_mass
+            result["center_of_mass_mm"] = tuple(
+                sum(item["center_of_mass_mm"][axis] * item["mass_kg"] for item in reports) / total_mass
+                for axis in range(3)
+            )
+        return result
+
     def _accept_shape(self, shape):
         if shape.IsNull() or not self._Analyzer(shape).IsValid():
             raise ValueError("هسته هندسی نتوانست یک حجم معتبر بسازد.")
