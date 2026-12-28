@@ -286,8 +286,9 @@ class Viewport(QWidget):
             "XZ": lambda x, y: (x, elevation, y),
             "YZ": lambda x, y: (elevation, x, y),
         }.get(plane)
+        coordinates = (feature.profile or []) if feature.kind == "sketch_arc" else parameters.get("points", [])
         return [mapper(float(point[0]), float(point[1]))
-                for point in parameters.get("points", [])] if mapper else []
+                for point in coordinates] if mapper else []
 
     def _draw_sketch_lines(self, painter):
         features = [feature for feature in
