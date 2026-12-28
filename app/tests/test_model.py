@@ -927,6 +927,29 @@ class DocumentTests(unittest.TestCase):
             self.assertAlmostEqual(loaded_report["mass_kg"],
                                    1000.0e-9 * 7850.0 + 2000.0e-9 * 2700.0)
 
+    def test_step_body_material_density_and_clear_fallback(self):
+        from farsicad.kernel import OpenCascadeKernel
+        source_kernel = OpenCascadeKernel()
+        source = Document("STEP source for body density")
+        source.add_box(10, 10, 10)
+        source.add_box(20, 10, 10)
+        with tempfile.TemporaryDirectory() as folder:
+            step_path = Path(folder) / "two_bodies.step"
+            source_kernel.export_step(source, step_path)
+            doc = Document("STEP body density and clear")
+            imported = doc.add_imported_step(step_path)
+            doc.set_material(imported.id, density_kg_m3=1000.0)
+            doc.set_material(imported.id, density_kg_m3=2700.0, body_index=1)
+            kernel = OpenCascadeKernel()
+            report = kernel.document_mass_properties(doc)
+            self.assertAlmostEqual(report["mass_kg"], 1000.0e-9 * 1000.0 + 2000.0e-9 * 2700.0)
+
+            # Clearing the body-specific override restores feature-level density.
+            doc.set_material(imported.id, body_index=1)
+            self.assertEqual(imported.parameters["body_materials"], {})
+            cleared_report = kernel.document_mass_properties(doc)
+            self.assertAlmostEqual(cleared_report["mass_kg"], 3000.0e-9 * 1000.0)
+
     def test_step_body_material_assignment_rejects_out_of_range_index_in_report(self):
         from farsicad.kernel import OpenCascadeKernel
         source_kernel = OpenCascadeKernel()
