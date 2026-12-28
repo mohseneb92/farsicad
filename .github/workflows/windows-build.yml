@@ -9,7 +9,7 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  test-and-package:
+  core-tests:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v5
@@ -22,29 +22,70 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install ./app pyinstaller==6.22.3
-      - name: Run core geometry and modeling tests
+      - name: Run core geometry tests
         working-directory: app
-        shell: pwsh
-        run: |
-          python -m unittest discover -s tests -p 'test_kernel.py' -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m unittest discover -s tests -p 'test_model.py' -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Run measurement and material tests
+        run: python -m unittest discover -s tests -p 'test_kernel.py' -v
+      - name: Run model tests
         working-directory: app
-        shell: pwsh
+        run: python -m unittest discover -s tests -p 'test_model.py' -v
+
+  measurement-material-tests:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: app/pyproject.toml
+      - name: Install dependencies
         run: |
-          python -m unittest discover -s tests -p 'test_measurement.py' -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m unittest discover -s tests -p 'test_measurement_ui.py' -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m unittest discover -s tests -p 'test_materials.py' -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m unittest discover -s tests -p 'test_material_ui.py' -v
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install --upgrade pip
+          python -m pip install ./app pyinstaller==6.22.3
+      - name: Run measurement tests
+        working-directory: app
+        run: python -m unittest discover -s tests -p 'test_measurement.py' -v
+      - name: Run measurement UI tests
+        working-directory: app
+        run: python -m unittest discover -s tests -p 'test_measurement_ui.py' -v
+      - name: Run material tests
+        working-directory: app
+        run: python -m unittest discover -s tests -p 'test_materials.py' -v
+      - name: Run material UI tests
+        working-directory: app
+        run: python -m unittest discover -s tests -p 'test_material_ui.py' -v
+
+  viewport-tests:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: app/pyproject.toml
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ./app pyinstaller==6.22.3
       - name: Run viewport interaction tests
         working-directory: app
         run: python -m unittest discover -s tests -p 'test_viewport_picking.py' -v
+
+  package-windows:
+    runs-on: windows-2022
+    needs: [core-tests, measurement-material-tests, viewport-tests]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: app/pyproject.toml
+      - name: Install packaging dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ./app pyinstaller==6.22.3
       - name: Inspect OCP native extension layout
         shell: pwsh
         run: |
