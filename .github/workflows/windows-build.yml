@@ -21,12 +21,10 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          # cadquery-ocp declares VTK as a package dependency, but FarsiCAD
-          # uses OCP's native OCCT kernel directly and does not import VTK.
-          # Install the required runtime wheels explicitly to avoid bundling
-          # the unused VTK/Matplotlib stack in the portable application.
+          # Use the official no-VTK OCP distribution: it keeps the OCCT
+          # kernel but omits VTK bindings and their large runtime stack.
           python -m pip install PySide6==6.6.3 "numpy<2" pyinstaller==6.22.3
-          python -m pip install --no-deps cadquery-ocp==8.0.1.2.0
+          python -m pip install --no-deps cadquery-ocp-novtk==8.0.1.2.0
           python -m pip install --no-deps ./app
       - name: Run core geometry tests
         working-directory: app
@@ -52,12 +50,10 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          # cadquery-ocp declares VTK as a package dependency, but FarsiCAD
-          # uses OCP's native OCCT kernel directly and does not import VTK.
-          # Install the required runtime wheels explicitly to avoid bundling
-          # the unused VTK/Matplotlib stack in the portable application.
+          # Use the official no-VTK OCP distribution: it keeps the OCCT
+          # kernel but omits VTK bindings and their large runtime stack.
           python -m pip install PySide6==6.6.3 "numpy<2" pyinstaller==6.22.3
-          python -m pip install --no-deps cadquery-ocp==8.0.1.2.0
+          python -m pip install --no-deps cadquery-ocp-novtk==8.0.1.2.0
           python -m pip install --no-deps ./app
       - name: Run measurement tests
         working-directory: app
@@ -84,12 +80,10 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          # cadquery-ocp declares VTK as a package dependency, but FarsiCAD
-          # uses OCP's native OCCT kernel directly and does not import VTK.
-          # Install the required runtime wheels explicitly to avoid bundling
-          # the unused VTK/Matplotlib stack in the portable application.
+          # Use the official no-VTK OCP distribution: it keeps the OCCT
+          # kernel but omits VTK bindings and their large runtime stack.
           python -m pip install PySide6==6.6.3 "numpy<2" pyinstaller==6.22.3
-          python -m pip install --no-deps cadquery-ocp==8.0.1.2.0
+          python -m pip install --no-deps cadquery-ocp-novtk==8.0.1.2.0
           python -m pip install --no-deps ./app
       - name: Run viewport interaction tests
         working-directory: app
@@ -108,12 +102,10 @@ jobs:
       - name: Install packaging dependencies
         run: |
           python -m pip install --upgrade pip
-          # cadquery-ocp declares VTK as a package dependency, but FarsiCAD
-          # uses OCP's native OCCT kernel directly and does not import VTK.
-          # Install the required runtime wheels explicitly to avoid bundling
-          # the unused VTK/Matplotlib stack in the portable application.
+          # Use the official no-VTK OCP distribution: it keeps the OCCT
+          # kernel but omits VTK bindings and their large runtime stack.
           python -m pip install PySide6==6.6.3 "numpy<2" pyinstaller==6.22.3
-          python -m pip install --no-deps cadquery-ocp==8.0.1.2.0
+          python -m pip install --no-deps cadquery-ocp-novtk==8.0.1.2.0
           python -m pip install --no-deps ./app
       - name: Inspect OCP native extension layout
         shell: pwsh
@@ -124,7 +116,7 @@ jobs:
         run: |
           # OCP 8.0.1.2.0 ships redistribution notices in its wheel metadata
           # directory (PEP 639), not inside the importable OCP package folder.
-          $distInfo = python -c "import importlib.metadata as m; print(m.distribution('cadquery-ocp')._path)"
+          $distInfo = python -c "import importlib.metadata as m; print(m.distribution('cadquery-ocp-novtk')._path)"
           if (-not (Test-Path $distInfo)) { throw "OCP distribution metadata directory was not found: $distInfo" }
           $required = @('THIRD-PARTY-NOTICES.txt', 'CORRESPONDING-SOURCE.txt', 'BUILD-MANIFEST.txt')
           $missing = @()
