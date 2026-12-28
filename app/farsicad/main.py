@@ -68,7 +68,9 @@ class MainWindow(QMainWindow):
         measure_solid.clicked.connect(self.show_solid_geometry_report)
         validate_geometry = QPushButton("اعتبارسنجی هندسه")
         validate_geometry.clicked.connect(self.validate_selected_geometry)
-        measure_layout.addWidget(measure_one); measure_layout.addWidget(measure_pair); measure_layout.addWidget(measure_solid); measure_layout.addWidget(validate_geometry)
+        validate_document = QPushButton("اعتبارسنجی کل مدل")
+        validate_document.clicked.connect(self.validate_document_geometry)
+        measure_layout.addWidget(measure_one); measure_layout.addWidget(measure_pair); measure_layout.addWidget(measure_solid); measure_layout.addWidget(validate_geometry); measure_layout.addWidget(validate_document)
         measure_layout.addWidget(QLabel("طول لبه، مساحت سطح، فاصله مراکز، زاویه، حجم و ابعاد بدنه"))
         tabs.addTab(measure_tab,"اندازه‌گیری")
         materials=QWidget(); ml=QHBoxLayout(materials)
@@ -360,6 +362,33 @@ class MainWindow(QMainWindow):
         lines.append("موارد قابل بررسی:")
         lines.extend(f"• {issue}" for issue in issues) if issues else lines.append("• موردی گزارش نشد.")
         return "\\n".join(lines)
+
+    def validate_document_geometry(self):
+        try:
+            shapes = list(self.viewport.kernel.rebuild_document(self.doc))
+            sources = list(getattr(self.viewport.kernel, "last_rebuild_body_sources", []))
+            if len(shapes) != len(sources):
+                raise RuntimeError("ردیابی منشأ بدنه‌ها با هندسه بازسازی‌شده هم‌خوانی ندارد.")
+            if not shapes:
+                raise ValueError("مدل هیچ بدنه‌ای برای اعتبارسنجی ندارد.")
+            report = self.viewport.kernel.validate_shapes(shapes)
+            invalid = set(report["invalid_indices"])
+            lines = [
+                f"تعداد بدنه‌ها: {report['shape_count']}",
+                f"بدنه‌های معتبر: {report['shape_count'] - len(invalid)}",
+                f"بدنه‌های نامعتبر: {len(invalid)}",
+                f"نتیجه کلی: {'معتبر' if report['is_valid'] else 'نیازمند بررسی'}",
+                "",
+            ]
+            for index, (shape_report, source) in enumerate(zip(report["shapes"], sources)):
+                feature = self.doc.get_feature(source["feature_id"])
+                state = "معتبر" if shape_report["is_valid"] else "نامعتبر"
+                lines.append(f"{index + 1}. {feature.name} | بدنه {source['body_index'] + 1}: {state}")
+                for issue in shape_report["issues"]:
+                    lines.append(f"   • {issue}")
+            QMessageBox.information(self, "گزارش اعتبارسنجی کل مدل", "\\n".join(lines))
+        except Exception as error:
+            QMessageBox.warning(self, "اعتبارسنجی کل مدل", str(error))
 
     def validate_selected_geometry(self):
         try:

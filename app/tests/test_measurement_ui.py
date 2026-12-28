@@ -29,6 +29,7 @@ class MeasurementUiTests(unittest.TestCase):
         self.assertIn("فاصله / زاویه دو انتخاب", labels)
         self.assertIn("حجم و خواص بدنه", labels)
         self.assertIn("اعتبارسنجی هندسه", labels)
+        self.assertIn("اعتبارسنجی کل مدل", labels)
 
     def test_measurement_result_format(self):
         cases = [
@@ -40,6 +41,38 @@ class MeasurementUiTests(unittest.TestCase):
         for report, expected in cases:
             with self.subTest(kind=report["kind"]):
                 self.assertEqual(self.window._format_measurement_report(report), expected)
+
+    def test_document_validation_report_lists_body_summary_and_issues(self):
+        class Kernel:
+            def rebuild_document(self, document):
+                return ["shape-a", "shape-b"]
+            last_rebuild_body_sources = [
+                {"feature_id": "feature-a", "body_index": 0},
+                {"feature_id": "feature-b", "body_index": 0},
+            ]
+            def validate_shapes(self, shapes):
+                return {
+                    "is_valid": False, "shape_count": 2, "invalid_indices": [1],
+                    "shapes": [
+                        {"is_valid": True, "issues": []},
+                        {"is_valid": False, "issues": ["هندسه فاقد حجم بسته است."]},
+                    ],
+                }
+        class Feature:
+            def __init__(self, name):
+                self.name = name
+        class Document:
+            features = []
+            def get_feature(self, feature_id):
+                return Feature({"feature-a": "قطعه اول", "feature-b": "قطعه دوم"}[feature_id])
+        self.window.viewport.kernel = Kernel()
+        self.window.doc = Document()
+        self.window.validate_document_geometry()
+        message = self.message_box_text()
+        self.assertIn("بدنه‌های معتبر: 1", message)
+        self.assertIn("بدنه‌های نامعتبر: 1", message)
+        self.assertIn("قطعه دوم", message)
+        self.assertIn("هندسه فاقد حجم بسته است", message)
 
     def test_geometry_validation_report_formats_integrity_and_issues(self):
         report = {
