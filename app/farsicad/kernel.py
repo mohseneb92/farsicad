@@ -994,7 +994,13 @@ class OpenCascadeKernel:
                     raise ValueError(f"بازیابی بدنه واردشده STEP ناموفق بود: {exc}") from exc
                 by_id[feature.id] = imported_solids
             if feature.kind == "box":
-                self.create_box(**feature.parameters)
+                # Material metadata belongs to the document/report layer, not
+                # to the geometric box constructor.
+                geometry_parameters = {
+                    key: value for key, value in feature.parameters.items()
+                    if key not in ("material", "density_kg_m3")
+                }
+                self.create_box(**geometry_parameters)
                 by_id[feature.id] = self.shapes[-1]
             elif feature.kind == "extrude":
                 extruded_shape = self.extrude_profile(
