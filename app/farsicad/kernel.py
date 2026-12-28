@@ -220,6 +220,34 @@ class OpenCascadeKernel:
             "shapes": reports,
         }
 
+    def mass_properties(self, shape, density_kg_m3: float | None = None) -> dict:
+        """Return validated solid mass properties; model dimensions are in mm."""
+        from math import isfinite
+
+        report = self.validate_shape(shape)
+        if not report["is_valid"]:
+            details = " ".join(report["issues"]) or "هندسه حجم معتبر ندارد."
+            raise ValueError(f"محاسبه خواص جرمی برای هندسه نامعتبر ممکن نیست: {details}")
+
+        result = {
+            "volume_mm3": report["volume"],
+            "surface_area_mm2": report["surface_area"],
+            "center_of_mass_mm": report["center_of_mass"],
+            "bounding_box_mm": report["bounding_box"],
+        }
+        if density_kg_m3 is not None:
+            if isinstance(density_kg_m3, bool):
+                raise ValueError("چگالی باید عددی مثبت و متناهی بر حسب kg/m³ باشد.")
+            try:
+                density = float(density_kg_m3)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("چگالی باید عددی مثبت و متناهی بر حسب kg/m³ باشد.") from exc
+            if not isfinite(density) or density <= 0.0:
+                raise ValueError("چگالی باید عددی مثبت و متناهی بر حسب kg/m³ باشد.")
+            result["density_kg_m3"] = density
+            result["mass_kg"] = report["volume"] * 1.0e-9 * density
+        return result
+
     def _accept_shape(self, shape):
         if shape.IsNull() or not self._Analyzer(shape).IsValid():
             raise ValueError("هسته هندسی نتوانست یک حجم معتبر بسازد.")

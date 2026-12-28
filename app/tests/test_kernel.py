@@ -64,6 +64,33 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertEqual(report["bounding_box"]["size"], (10.0, 20.0, 30.0))
         self.assertEqual(report["issues"], [])
 
+    def test_mass_properties_calculates_volume_area_center_and_mass(self):
+        kernel = OpenCascadeKernel()
+        shape = kernel._MakeBox(10.0, 20.0, 30.0).Shape()
+
+        geometry = kernel.mass_properties(shape)
+        self.assertAlmostEqual(geometry["volume_mm3"], 6000.0, places=5)
+        self.assertAlmostEqual(geometry["surface_area_mm2"], 2200.0, places=5)
+        self.assertEqual(geometry["center_of_mass_mm"], (5.0, 10.0, 15.0))
+        self.assertEqual(geometry["bounding_box_mm"]["size"], (10.0, 20.0, 30.0))
+        self.assertNotIn("mass_kg", geometry)
+
+        steel = kernel.mass_properties(shape, density_kg_m3=7850.0)
+        self.assertAlmostEqual(steel["mass_kg"], 0.0471, places=9)
+        self.assertEqual(steel["density_kg_m3"], 7850.0)
+
+    def test_mass_properties_rejects_invalid_density_and_geometry(self):
+        kernel = OpenCascadeKernel()
+        shape = kernel._MakeBox(1.0, 1.0, 1.0).Shape()
+        for density in (0, -1, float("inf"), float("nan"), True, "steel"):
+            with self.subTest(density=density):
+                with self.assertRaisesRegex(ValueError, "چگالی"):
+                    kernel.mass_properties(shape, density_kg_m3=density)
+
+        from OCP.TopoDS import TopoDS_Shape
+        with self.assertRaisesRegex(ValueError, "هندسه نامعتبر"):
+            kernel.mass_properties(TopoDS_Shape(), density_kg_m3=7850.0)
+
     def test_shape_validation_identifies_open_non_solid_geometry(self):
         kernel = OpenCascadeKernel()
         polygon = kernel._MakePolygon()
