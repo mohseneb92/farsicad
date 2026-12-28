@@ -34,6 +34,7 @@ class MainWindow(QMainWindow):
         self._build_menu(); self._build_command_manager(); self._build_panels()
         self.setCentralWidget(self.viewport)
         self.viewport.selectionChanged.connect(self._topology_selection_changed)
+        self.viewport.sketchSelected.connect(self._sketch_selected)
         self.setStatusBar(QStatusBar()); self.statusBar().showMessage("آماده | واحد: میلی‌متر")
         self._refresh_tree()
     def _build_menu(self):
@@ -124,6 +125,19 @@ class MainWindow(QMainWindow):
                 if k in self.spin: self.spin[k].setValue(v)
             if f.kind == "sketch_rectangle": self.spin["z"].setValue(10.0)
             elif f.kind == "sketch_circle": self.spin["x"].setValue(f.parameters["x"]); self.spin["y"].setValue(0.0); self.spin["z"].setValue(10.0); self.spin["center_x"].setValue(f.parameters.get("center_x",0.0)); self.spin["center_y"].setValue(f.parameters.get("center_y",0.0))
+    def _sketch_selected(self, feature_id):
+        self.selected_id = feature_id
+        self.viewport.selected_sketch_id = feature_id
+        matches = self.tree.findItems("", Qt.MatchFlag.MatchContains | Qt.MatchFlag.MatchRecursive, 0)
+        for item in matches:
+            if item.data(0, Qt.ItemDataRole.UserRole) == feature_id:
+                self.tree.setCurrentItem(item)
+                break
+        feature = self.doc.get_feature(feature_id)
+        self.property_title.setText(feature.name)
+        self.statusBar().showMessage(f"اسکچ انتخاب شد: {feature.name} | برای حذف کلید Delete را بزنید", 5000)
+        self.viewport.update()
+
     def _topology_selection_changed(self, kind, count):
         label = "لبه" if kind == "edge" else "سطح"
         self.statusBar().showMessage(f"{count} {label} انتخاب شده | Ctrl برای انتخاب چندگانه", 5000)

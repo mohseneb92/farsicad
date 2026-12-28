@@ -13,6 +13,7 @@ from .viewport_picking import (pick_edge_hit, pick_face_hit,
 class Viewport(QWidget):
     """Lightweight OCCT viewport with revision-local face/edge picking."""
     selectionChanged = Signal(str, int)
+    sketchSelected = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -129,8 +130,46 @@ class Viewport(QWidget):
         return x + y + z
 
     def mousePressEvent(self, event):
-        if event.button() != Qt.MouseButton.LeftButton or not self._solid_shapes:
+        if event.button() != Qt.MouseButton.LeftButton:
             return super().mousePressEvent(event)
+        # Sketch entities are selectable independently of solid topology.
+        # Pick the closest projected sketch segment within a forgiving pixel tolerance.
+        sketch_features = [feature for feature in
+                           (self.document.features if self.document else [])
+                           if feature.visible and feature.kind in (
+                               "sketch_line", "sketch_polyline", "sketch_arc",
+                               "sketch_polygon", "sketch_rectangle", "sketch_circle")]
+        cursor = (float(event.position().x()), float(event.position().y()))
+        sketch_hits = []
+        for feature in sketch_features:
+            if feature.kind == "sketch_line":
+                world = self._sketch_line_world_points(feature)
+            elif feature.kind in ("sketch_rectangle", "sketch_circle"):
+                world = self._sketch_polyline_world_points(feature)
+            else:
+                world = self._sketch_polyline_world_points(feature)
+            if len(world) < 2:
+                continue
+            projected = [self._screen_point(point) for point in world]
+            pairs = list(zip(projected, projected[1:]))
+            if feature.kind in ("sketch_polygon", "sketch_rectangle", "sketch_circle"):
+                pairs.append((projected[-1], projected[0]))
+            for start, end in pairs:
+                dx, dy = end.x() - start.x(), end.y() - start.y()
+                length2 = dx * dx + dy * dy
+                t = 0.0 if length2 <= 1e-12 else max(
+                    0.0, min(1.0, ((cursor[0] - start.x()) * dx +
+                                    (cursor[1] - start.y()) * dy) / length2))
+                distance = ((cursor[0] - start.x() - t * dx) ** 2 +
+                            (cursor[1] - start.y() - t * dy) ** 2) ** 0.5
+                if distance <= 9.0:
+                    sketch_hits.append((distance, feature.id))
+        if sketch_hits:
+            self.sketchSelected.emit(min(sketch_hits)[1])
+            self.update()
+            return
+        if not self._solid_shapes:
+            return
         kind = self.selection_mode
         items = self._topology_items.get(kind, [])
         if not items:
@@ -286,9 +325,22 @@ class Viewport(QWidget):
             "XZ": lambda x, y: (x, elevation, y),
             "YZ": lambda x, y: (elevation, x, y),
         }.get(plane)
-        coordinates = (feature.profile or []) if feature.kind in ("sketch_arc", "sketch_polygon") else parameters.get("points", [])
-        return [mapper(float(point[0]), float(point[1]))
-                for point in coordinates] if mapper else []
+        if not mapper:
+            return []
+        if feature.kind == "sketch_rectangle":
+            cx, cy = float(parameters.get("center_x", 0.0)), float(parameters.get("center_y", 0.0))
+            width, height = float(parameters["x"]), float(parameters["y"])
+            coordinates = [(cx-width/2,cy-height/2),(cx+width/2,cy-height/2),
+                           (cx+width/2,cy+height/2),(cx-width/2,cy+height/2)]
+        elif feature.kind == "sketch_circle":
+            cx, cy, radius = (float(parameters.get("center_x", 0.0)),
+                              float(parameters.get("center_y", 0.0)), float(parameters["x"]))
+            coordinates = [(cx+radius*__import__("math").cos(i*__import__("math").tau/64),
+                            cy+radius*__import__("math").sin(i*__import__("math").tau/64))
+                           for i in range(64)]
+        else:
+            coordinates = (feature.profile or []) if feature.kind in ("sketch_arc", "sketch_polygon") else parameters.get("points", [])
+        return [mapper(float(point[0]), float(point[1])) for point in coordinates]
 
     def _draw_sketch_lines(self, painter):
         features = [feature for feature in
@@ -307,9 +359,12 @@ class Viewport(QWidget):
         if not self._solid_meshes and points:
             self._update_view_transform(points)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor("#f29a52"), 2.2))
-        for kind, path in paths:
-            segments = zip(path, path[1:] + path[:1]) if kind == "sketch_polygon" else zip(path, path[1:])
+        selected_id = getattr(self, "selected_sketch_id", None)
+        for feature, (_, path) in zip(features, paths):
+            color = "#ffd166" if feature.id == selected_id else "#f29a52"
+            width = 3.4 if feature.id == selected_id else 2.2
+            painter.setPen(QPen(QColor(color), width))
+            segments = zip(path, path[1:] + path[:1]) if feature.kind in ("sketch_polygon", "sketch_rectangle", "sketch_circle") else zip(path, path[1:])
             for start, end in segments:
                 painter.drawLine(self._screen_point(start), self._screen_point(end))
         return bool(points)
