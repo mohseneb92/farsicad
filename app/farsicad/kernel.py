@@ -220,7 +220,7 @@ class OpenCascadeKernel:
             "shapes": reports,
         }
 
-    def mass_properties(self, shape, density_kg_m3: float | None = None) -> dict:
+    def mass_properties(self, shape, density_kg_m3: float | None = None, material: str | None = None) -> dict:
         """Return validated solid mass properties; model dimensions are in mm."""
         from math import isfinite
 
@@ -228,6 +228,15 @@ class OpenCascadeKernel:
         if not report["is_valid"]:
             details = " ".join(report["issues"]) or "هندسه حجم معتبر ندارد."
             raise ValueError(f"محاسبه خواص جرمی برای هندسه نامعتبر ممکن نیست: {details}")
+
+        if material is not None and density_kg_m3 is not None:
+            raise ValueError("چگالی مستقیم و نام ماده را هم‌زمان وارد نکنید.")
+        material_name = None
+        if material is not None:
+            from .materials import get_material
+            selected_material = get_material(material)
+            density_kg_m3 = selected_material.density_kg_m3
+            material_name = selected_material.name
 
         result = {
             "volume_mm3": report["volume"],
@@ -246,6 +255,8 @@ class OpenCascadeKernel:
                 raise ValueError("چگالی باید عددی مثبت و متناهی بر حسب kg/m³ باشد.")
             result["density_kg_m3"] = density
             result["mass_kg"] = report["volume"] * 1.0e-9 * density
+            if material_name is not None:
+                result["material"] = material_name
         return result
 
     def _accept_shape(self, shape):
