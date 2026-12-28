@@ -166,6 +166,9 @@ class OpenCascadeKernel:
         center = volume_props.CentreOfMass() if solid_count else surface_props.CentreOfMass()
         center_of_mass = (float(center.X()), float(center.Y()), float(center.Z()))
         bounds = self._BoundingBox()
+        # OCCT Bnd_Box has a default 1e-7 gap; clear it so the report
+        # contains exact geometric extents rather than padded bounds.
+        bounds.SetGap(0.0)
         self._AddShapeToBounds(shape, bounds)
         minimum = bounds.CornerMin()
         maximum = bounds.CornerMax()
