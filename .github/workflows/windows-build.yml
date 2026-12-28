@@ -28,6 +28,11 @@ jobs:
       - name: Run model tests
         working-directory: app
         run: python -m unittest discover -s tests -p 'test_model.py' -v
+      - name: Run desktop-to-kernel integration tests
+        working-directory: app
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p 'test_app_integration.py' -v
 
   measurement-material-tests:
     runs-on: windows-2022
@@ -112,6 +117,27 @@ jobs:
         run: python app/scripts/generate_ocp_hooks.py
       - name: Build Windows executable
         run: pyinstaller --noconfirm --clean --windowed --name FarsiCAD --paths app --additional-hooks-dir app/pyinstaller_hooks app/launcher.py
+      - name: Benchmark exact-kernel memory and runtime
+        run: python app/scripts/benchmark_low_memory.py --output build/FarsiCAD-resource-report.json --max-working-set-mib 1024
+      - name: Audit portable package size
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Path 'dist/FarsiCAD' -Recurse -File
+          $bytes = ($files | Measure-Object -Property Length -Sum).Sum
+          $mib = [math]::Round($bytes / 1MB, 2)
+          $report = [ordered]@{ file_count = $files.Count; package_bytes = $bytes; package_mib = $mib; maximum_mib = 180; note = 'Size measured on GitHub-hosted Windows runner.' }
+          $report | ConvertTo-Json | Set-Content -Path 'build/FarsiCAD-package-size.json' -Encoding utf8
+          Write-Host "Portable package: $mib MiB across $($files.Count) files"
+          if ($mib -gt 180) { throw "Portable package exceeds 180 MiB: $mib MiB" }
+      - name: Upload resource and package reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: FarsiCAD-Resource-Reports
+          path: |
+            build/FarsiCAD-resource-report.json
+            build/FarsiCAD-package-size.json
+          if-no-files-found: warn
       - name: Publish complete PyInstaller warning report
         if: always()
         shell: pwsh
