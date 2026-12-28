@@ -158,8 +158,8 @@ class Document:
     def add_extrude(self, sketch_id: str, depth: float, target_id=None,
                     target_body_index=0) -> Feature:
         sketch = self.get_feature(sketch_id)
-        if sketch.kind != "sketch_rectangle":
-            raise ValueError("برای Pad باید یک اسکچ مستطیلی انتخاب شود.")
+        if sketch.kind not in ("sketch_rectangle", "sketch_polygon"):
+            raise ValueError("برای Pad باید اسکچ مستطیلی یا چندضلعی انتخاب شود.")
         if not math.isfinite(float(depth)) or depth <= 0:
             raise ValueError("طول اکسترود باید عددی محدود و بزرگ‌تر از صفر باشد.")
         target = None
@@ -167,10 +167,14 @@ class Document:
         if target_id is not None:
             target = self._resolve_solid_target(target_id, include_imported=True)
         self._checkpoint()
-        w, h = sketch.parameters["x"], sketch.parameters["y"]
-        cx, cy = sketch.parameters.get("center_x", 0.0), sketch.parameters.get("center_y", 0.0)
-        profile = [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
-                   (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
+        if sketch.kind == "sketch_polygon":
+            profile = list(sketch.profile or [])
+            w = h = 0.0
+        else:
+            w, h = sketch.parameters["x"], sketch.parameters["y"]
+            cx, cy = sketch.parameters.get("center_x", 0.0), sketch.parameters.get("center_y", 0.0)
+            profile = [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
+                       (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
         parameters = {"x": w, "y": h, "z": float(depth),
                       "plane": sketch.parameters.get("plane", "XY")}
         if target is not None:
