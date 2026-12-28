@@ -7,6 +7,47 @@ from farsicad.model import Document
 
 
 class KernelAdapterTests(unittest.TestCase):
+
+    def test_rebuild_diagnostics_locates_first_failing_feature(self):
+        kernel = object.__new__(OpenCascadeKernel)
+        document = Document("Rebuild diagnosis")
+        document.add_box(20, 20, 20)
+        sketch = document.add_sketch_rectangle(5, 5)
+        pad = document.add_extrude(sketch.id, 10, target_id=document.features[0].id)
+
+        calls = []
+        def simulated_rebuild(prefix_document):
+            kinds = [feature.kind for feature in prefix_document.features]
+            calls.append(tuple(kinds))
+            if "extrude" in kinds:
+                raise ValueError("simulated OCCT rebuild failure")
+            return []
+
+        kernel.rebuild_document = simulated_rebuild
+        report = kernel.diagnose_rebuild(document)
+        self.assertFalse(report["is_valid"])
+        self.assertEqual(report["status"], "rebuild_failed")
+        self.assertEqual(report["failed_feature"]["feature_id"], pad.id)
+        self.assertEqual(report["failed_feature"]["kind"], "extrude")
+        self.assertEqual(report["rebuilt_feature_count"], 2)
+        self.assertGreaterEqual(len(calls), 2)
+
+    def test_rebuild_diagnostics_reports_success_and_invalid_history(self):
+        kernel = object.__new__(OpenCascadeKernel)
+        document = Document("Successful rebuild diagnosis")
+        document.add_box(10, 10, 10)
+        kernel.rebuild_document = lambda prefix_document: []
+        report = kernel.diagnose_rebuild(document)
+        self.assertTrue(report["is_valid"])
+        self.assertEqual(report["status"], "success")
+        self.assertEqual(report["rebuilt_feature_count"], 1)
+
+        document.features[0].id = ""
+        invalid = kernel.diagnose_rebuild(document)
+        self.assertFalse(invalid["is_valid"])
+        self.assertEqual(invalid["status"], "invalid_history")
+        self.assertIsNone(invalid["failed_feature"])
+
     def test_default_backend_uses_occt(self):
         kernel = create_kernel()
         self.assertIsInstance(kernel, OpenCascadeKernel)

@@ -1271,6 +1271,80 @@ class OpenCascadeKernel:
         self.last_rebuild_body_sources = body_sources
         return result_shapes
 
+
+    def diagnose_rebuild(self, document) -> dict:
+        """Locate the first feature whose exact-geometry rebuild fails.
+
+        History references are checked first. If structural validation passes,
+        prefix rebuilds are used with binary search to identify the earliest
+        failing feature without changing the document itself.
+        """
+        history_validator = getattr(document, "validate_history", None)
+        if callable(history_validator):
+            history = history_validator()
+            if not history.get("is_valid", False):
+                return {
+                    "is_valid": False,
+                    "status": "invalid_history",
+                    "feature_count": len(document.features),
+                    "rebuilt_feature_count": 0,
+                    "failed_feature": None,
+                    "message": "ساختار تاریخچه پیش از بازسازی نامعتبر است.",
+                    "history_issues": history.get("issues", []),
+                }
+
+        features = list(document.features)
+        count = len(features)
+        if not count:
+            return {
+                "is_valid": True, "status": "success", "feature_count": 0,
+                "rebuilt_feature_count": 0, "failed_feature": None,
+                "message": "تاریخچه خالی است؛ بازسازی لازم نیست.",
+                "history_issues": [],
+            }
+
+        from types import SimpleNamespace
+
+        def rebuild_prefix(end):
+            return self.rebuild_document(SimpleNamespace(features=features[:end]))
+
+        try:
+            rebuild_prefix(count)
+            return {
+                "is_valid": True, "status": "success",
+                "feature_count": count, "rebuilt_feature_count": count,
+                "failed_feature": None,
+                "message": "تمام ویژگی‌ها با موفقیت بازسازی شدند.",
+                "history_issues": [],
+            }
+        except Exception as full_error:
+            failure_message = str(full_error)
+
+        low, high = 1, count
+        while low < high:
+            middle = (low + high) // 2
+            try:
+                rebuild_prefix(middle)
+                low = middle + 1
+            except Exception:
+                high = middle
+
+        failed = features[low - 1]
+        return {
+            "is_valid": False,
+            "status": "rebuild_failed",
+            "feature_count": count,
+            "rebuilt_feature_count": low - 1,
+            "failed_feature": {
+                "feature_id": str(getattr(failed, "id", "")),
+                "feature_name": str(getattr(failed, "name", "ویژگی ناشناس")),
+                "kind": str(getattr(failed, "kind", "")),
+                "index": low - 1,
+            },
+            "message": failure_message,
+            "history_issues": [],
+        }
+
     def tessellate(self, shape, linear_deflection: float = 0.6):
         """Convert an exact B-Rep into a lightweight triangle mesh for the viewport."""
         if shape.IsNull():
