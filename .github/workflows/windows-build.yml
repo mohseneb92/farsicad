@@ -132,7 +132,7 @@ jobs:
       - name: Generate OCP runtime import hooks
         run: python app/scripts/generate_ocp_hooks.py
       - name: Build Windows executable
-        run: pyinstaller --noconfirm --clean --windowed --name FarsiCAD --paths app --additional-hooks-dir app/pyinstaller_hooks app/launcher.py
+        run: pyinstaller --noconfirm --clean --windowed --name FarsiCAD --paths app --additional-hooks-dir app/pyinstaller_hooks --exclude-module PySide6.QtQuick --exclude-module PySide6.QtQml --exclude-module PySide6.QtQmlModels --exclude-module PySide6.QtQmlNetwork --exclude-module PySide6.QtPdf --exclude-module PySide6.QtPdfWidgets --exclude-module PySide6.QtQuickWidgets app/launcher.py
       - name: Audit portable package size
         shell: pwsh
         run: |
@@ -142,8 +142,27 @@ jobs:
           $report = [ordered]@{ file_count = $files.Count; package_bytes = $bytes; package_mib = $mib; maximum_mib = 180; note = 'Size measured on GitHub-hosted Windows runner.' }
           $report | ConvertTo-Json | Set-Content -Path 'build/FarsiCAD-package-size.json' -Encoding utf8
           Write-Host "Portable package: $mib MiB across $($files.Count) files"
-          Write-Host "Largest packaged files:"
-          $files | Sort-Object Length -Descending | Select-Object -First 20 FullName,Length | Format-Table -AutoSize | Out-String | Write-Host
+          Write-Host "Largest packaged files (exact bytes and MiB):"
+          $largest = @($files | Sort-Object Length -Descending | Select-Object -First 30 | ForEach-Object {
+            [pscustomobject]@{
+              path = $_.FullName.Substring((Resolve-Path 'dist/FarsiCAD').Path.Length + 1)
+              bytes = [int64]$_.Length
+              mib = [math]::Round($_.Length / 1MB, 3)
+            }
+          })
+          $largest | ForEach-Object { Write-Host ("{0,12} bytes | {1,8} MiB | {2}" -f $_.bytes, $_.mib, $_.path) }
+          $largest | ConvertTo-Json -Depth 3 | Set-Content -Path 'build/FarsiCAD-largest-files.json' -Encoding utf8
+          $folderBreakdown = @($files | ForEach-Object {
+            $relative = $_.FullName.Substring((Resolve-Path 'dist/FarsiCAD').Path.Length + 1)
+            $top = ($relative -split '[\\/]')[0]
+            [pscustomobject]@{ folder = $top; bytes = [int64]$_.Length }
+          } | Group-Object folder | ForEach-Object {
+            $sum = ($_.Group | Measure-Object -Property bytes -Sum).Sum
+            [pscustomobject]@{ folder = $_.Name; bytes = [int64]$sum; mib = [math]::Round($sum / 1MB, 3) }
+          } | Sort-Object bytes -Descending)
+          $folderBreakdown | ConvertTo-Json -Depth 3 | Set-Content -Path 'build/FarsiCAD-folder-breakdown.json' -Encoding utf8
+          Write-Host "Top-level folder breakdown:"
+          $folderBreakdown | ForEach-Object { Write-Host ("{0,12} bytes | {1,8} MiB | {2}" -f $_.bytes, $_.mib, $_.folder) }
           if ($mib -gt 180) { throw "Portable package exceeds 180 MiB: $mib MiB" }
       - name: Benchmark exact-kernel memory and runtime
         run: python app/scripts/benchmark_low_memory.py --output build/FarsiCAD-resource-report.json --max-working-set-mib 1024
@@ -155,6 +174,8 @@ jobs:
           path: |
             build/FarsiCAD-resource-report.json
             build/FarsiCAD-package-size.json
+            build/FarsiCAD-largest-files.json
+            build/FarsiCAD-folder-breakdown.json
           if-no-files-found: warn
       - name: Publish complete PyInstaller warning report
         if: always()
