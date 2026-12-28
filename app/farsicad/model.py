@@ -737,7 +737,7 @@ class Document:
         if material is not None:
             from .materials import get_material
             selected = get_material(material)
-            assignment = {"material": selected.id}
+            assignment = {"material": selected.key}
         elif density_kg_m3 is not None:
             if isinstance(density_kg_m3, bool):
                 raise ValueError("چگالی باید عددی مثبت و متناهی بر حسب kg/m³ باشد.")
