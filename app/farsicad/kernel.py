@@ -1222,7 +1222,8 @@ class OpenCascadeKernel:
                 elif feature.kind == "linear_pattern":
                     changed_shape = self.linear_pattern(
                         target_shape, int(feature.parameters["count"]),
-                        feature.parameters["spacing"])
+                        feature.parameters["spacing"],
+                        feature.parameters.get("axis", "X"))
                 elif feature.kind == "circular_pattern":
                     changed_shape = self.circular_pattern(
                         target_shape, int(feature.parameters["count"]),

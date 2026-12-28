@@ -26,6 +26,11 @@ class ThreeDFeatureWorkstreamTests(unittest.TestCase):
                 self.assertTrue(report["is_valid"])
                 self.assertEqual(report["solid_count"], 3)
                 self.assertAlmostEqual(report["volume"], 192.0, places=5)
+                expected_size = {"X": (24.0, 4.0, 4.0),
+                                 "Y": (4.0, 24.0, 4.0),
+                                 "Z": (4.0, 4.0, 24.0)}[axis]
+                for actual, expected in zip(report["bounding_box"]["size"], expected_size):
+                    self.assertAlmostEqual(actual, expected, places=5)
 
     def test_linear_pattern_rejects_unknown_axis(self):
         doc = Document("Invalid axis")
