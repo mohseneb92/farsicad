@@ -131,8 +131,42 @@ jobs:
           Write-Host "OCP license files verified: $($licenses.Count)"
       - name: Generate OCP runtime import hooks
         run: python app/scripts/generate_ocp_hooks.py
+      - name: Install UPX binary compressor
+        shell: pwsh
+        run: |
+          choco install upx --yes --no-progress
+          $upx = (Get-Command upx.exe -ErrorAction Stop).Source
+          Write-Host "UPX executable: $upx"
+          "UPX_DIR=$((Split-Path $upx -Parent))" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Build Windows executable
-        run: pyinstaller --noconfirm --clean --windowed --name FarsiCAD --paths app --additional-hooks-dir app/pyinstaller_hooks --exclude-module PySide6.QtQuick --exclude-module PySide6.QtQml --exclude-module PySide6.QtQmlModels --exclude-module PySide6.QtQmlNetwork --exclude-module PySide6.QtPdf --exclude-module PySide6.QtPdfWidgets --exclude-module PySide6.QtQuickWidgets app/launcher.py
+        run: pyinstaller --noconfirm --clean --windowed --upx-dir "$env:UPX_DIR" --name FarsiCAD --paths app --additional-hooks-dir app/pyinstaller_hooks --exclude-module PySide6.QtQuick --exclude-module PySide6.QtQml --exclude-module PySide6.QtQmlModels --exclude-module PySide6.QtQmlNetwork --exclude-module PySide6.QtPdf --exclude-module PySide6.QtPdfWidgets --exclude-module PySide6.QtQuickWidgets app/launcher.py
+      - name: Prune unused Qt runtime libraries
+        shell: pwsh
+        run: |
+          # PyInstaller's PySide6 hook can collect Qt libraries even when their
+          # Python modules were excluded. FarsiCAD uses Widgets/Gui/Core only.
+          $unusedNames = @(
+            'Qt6Quick.dll',
+            'Qt6Qml.dll',
+            'Qt6QmlModels.dll',
+            'Qt6QmlWorkerScript.dll',
+            'Qt6QmlCore.dll',
+            'Qt6QmlNetwork.dll',
+            'Qt6Pdf.dll',
+            'Qt6PdfWidgets.dll'
+          )
+          $removed = @(Get-ChildItem -Path 'dist/FarsiCAD' -Recurse -File |
+            Where-Object { $unusedNames -contains $_.Name })
+          foreach ($file in $removed) {
+            Write-Host "Removing unused Qt runtime: $($file.FullName)"
+            Remove-Item -LiteralPath $file.FullName -Force
+          }
+          $remaining = @(Get-ChildItem -Path 'dist/FarsiCAD' -Recurse -File |
+            Where-Object { $unusedNames -contains $_.Name })
+          if ($remaining.Count -gt 0) {
+            throw "Unused Qt runtime pruning incomplete: $($remaining.Count) files remain."
+          }
+          Write-Host "Removed $($removed.Count) unused Qt runtime DLLs."
       - name: Audit portable package size
         shell: pwsh
         run: |
