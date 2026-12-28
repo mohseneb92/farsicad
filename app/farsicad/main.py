@@ -64,8 +64,10 @@ class MainWindow(QMainWindow):
         measure_tab=QWidget(); measure_layout=QHBoxLayout(measure_tab)
         measure_one=QPushButton("اندازه‌گیری انتخاب"); measure_one.clicked.connect(self.measure_selected_geometry)
         measure_pair=QPushButton("فاصله / زاویه دو انتخاب"); measure_pair.clicked.connect(self.measure_between_selected)
-        measure_layout.addWidget(measure_one); measure_layout.addWidget(measure_pair)
-        measure_layout.addWidget(QLabel("طول لبه، مساحت سطح، فاصله مراکز و زاویه لبه‌ها"))
+        measure_solid = QPushButton("حجم و خواص بدنه")
+        measure_solid.clicked.connect(self.show_solid_geometry_report)
+        measure_layout.addWidget(measure_one); measure_layout.addWidget(measure_pair); measure_layout.addWidget(measure_solid)
+        measure_layout.addWidget(QLabel("طول لبه، مساحت سطح، فاصله مراکز، زاویه، حجم و ابعاد بدنه"))
         tabs.addTab(measure_tab,"اندازه‌گیری")
         materials=QWidget(); ml=QHBoxLayout(materials)
         assign=QPushButton("اختصاص ماده به قطعه / بدنه")
@@ -295,6 +297,47 @@ class MainWindow(QMainWindow):
         shape_index = next((i for i, source in enumerate(sources) if source.get("feature_id") == target["feature_id"] and source.get("body_index") == target["body_index"]), None)
         if shape_index is None or shape_index >= len(self.viewport._solid_shapes): raise ValueError("بدنه انتخاب‌شده پیدا نشد؛ انتخاب را تازه‌سازی کنید.")
         return self.viewport._solid_shapes[shape_index], target["references"]
+
+
+    @staticmethod
+    def _format_solid_geometry_report(report, body_number=None):
+        box = report.get("bounding_box_mm") or {}
+        center = report.get("center_of_mass_mm")
+        lines = []
+        prefix = f"بدنه {body_number}: " if body_number is not None else ""
+        lines.append(f"{prefix}حجم: {report['volume_mm3']:,.3f} میلی‌متر مکعب")
+        lines.append(f"مساحت کل: {report['surface_area_mm2']:,.3f} میلی‌متر مربع")
+        if center is not None:
+            lines.append("مرکز هندسی: " + ", ".join(f"{float(v):,.3f}" for v in center) + " mm")
+        if box:
+            lines.append("ابعاد جعبه محاطی: " + " × ".join(
+                f"{float(box[key]):,.3f}" for key in ("x", "y", "z")) + " mm")
+        return "\\n".join(lines)
+
+    def show_solid_geometry_report(self):
+        try:
+            target = self.viewport.selected_face_target or self.viewport.selected_edge_target
+            feature_id = target["feature_id"] if target else self.selected_id
+            if not feature_id:
+                raise ValueError("ابتدا یک قطعه یا بدنه را از محیط سه‌بعدی یا درخت طراحی انتخاب کنید.")
+            sources = getattr(self.viewport.kernel, "last_rebuild_body_sources", [])
+            selected = []
+            for index, source in enumerate(sources):
+                if source.get("feature_id") != feature_id:
+                    continue
+                if target and source.get("body_index") != target["body_index"]:
+                    continue
+                if index < len(self.viewport._solid_shapes):
+                    selected.append((source.get("body_index", 0), self.viewport._solid_shapes[index]))
+            if not selected:
+                raise ValueError("بدنه انتخاب‌شده پیدا نشد؛ مدل را بازسازی و دوباره انتخاب کنید.")
+            reports = []
+            for body_index, shape in selected:
+                report = self.viewport.kernel.mass_properties(shape)
+                reports.append(self._format_solid_geometry_report(report, body_index + 1))
+            QMessageBox.information(self, "خواص هندسی بدنه", "\\n\\n".join(reports))
+        except Exception as error:
+            QMessageBox.warning(self, "اندازه‌گیری حجم", str(error))
 
     def measure_selected_geometry(self):
         try:
