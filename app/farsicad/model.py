@@ -837,6 +837,50 @@ class Document:
         self.features = [feature for feature in self.features if feature.id not in removed]
         return removed_in_order
 
+    def repair_history_references(self, apply: bool = False) -> dict[str, Any]:
+        """Suggest or apply deterministic repairs for missing/late solid targets.
+
+        A repair is proposed only when the operation has exactly one preceding
+        visible solid candidate. The default is a non-mutating preview.
+        """
+        solid_kinds = {"box", "imported_step", "extrude", "revolve", "loft",
+                       "pocket", "hole", "fillet", "chamfer", "linear_pattern",
+                       "circular_pattern", "rectangular_pattern", "mirror"}
+        target_required = {"pocket", "hole", "fillet", "chamfer", "linear_pattern",
+                           "circular_pattern", "rectangular_pattern", "mirror"}
+        proposals = []
+        preceding_solids = []
+        for feature in self.features:
+            if feature.kind in target_required or feature.target_id:
+                target = next((item for item in self.features
+                               if item.id == feature.target_id), None)
+                if target is None or self.features.index(target) >= self.features.index(feature):
+                    candidates = [item for item in preceding_solids if item.visible]
+                    if len(candidates) == 1:
+                        proposals.append({"feature_id": feature.id,
+                                          "old_target_id": feature.target_id,
+                                          "new_target_id": candidates[0].id,
+                                          "status": "repairable"})
+                    else:
+                        proposals.append({"feature_id": feature.id,
+                                          "old_target_id": feature.target_id,
+                                          "new_target_id": None,
+                                          "status": "ambiguous" if candidates else "no_candidate"})
+            if feature.kind in solid_kinds:
+                preceding_solids.append(feature)
+        if apply:
+            repairs = [item for item in proposals if item["status"] == "repairable"]
+            if repairs:
+                self._checkpoint()
+                by_id = {feature.id: feature for feature in self.features}
+                for item in repairs:
+                    by_id[item["feature_id"]].target_id = item["new_target_id"]
+                for item in repairs:
+                    item["status"] = "repaired"
+        return {"applied": bool(apply), "repair_count": sum(
+                    item["status"] == ("repaired" if apply else "repairable")
+                    for item in proposals), "proposals": proposals}
+
     def validate_history(self) -> dict[str, Any]:
         """Check parametric feature references and ordering without rebuilding geometry."""
         issues: list[dict[str, str]] = []
