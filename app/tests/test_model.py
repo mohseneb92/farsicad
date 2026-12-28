@@ -339,7 +339,7 @@ class DocumentTests(unittest.TestCase):
         pattern = doc.add_linear_pattern(3, 30)
         self.assertEqual(pattern.kind, "linear_pattern")
         self.assertEqual(pattern.target_id, pad.id)
-        self.assertEqual(pattern.parameters, {"count": 3.0, "spacing": 30.0})
+        self.assertEqual(pattern.parameters, {"count": 3.0, "spacing": 30.0, "axis": "X"})
         mirror = doc.add_mirror()
         self.assertEqual(mirror.kind, "mirror")
         self.assertEqual(mirror.target_id, pattern.id)
