@@ -142,6 +142,30 @@ class Document:
         self.features.append(feature)
         return feature
 
+    def add_sketch_arc(self, center_x: float, center_y: float, radius: float,
+                       start_angle_degrees: float, end_angle_degrees: float,
+                       plane: str = "XY", elevation: float = 0.0) -> Feature:
+        """Create a counter-clockwise circular arc, angles measured in degrees."""
+        try:
+            values = tuple(float(value) for value in (center_x, center_y, radius, start_angle_degrees, end_angle_degrees, elevation))
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("پارامترهای کمان باید عددی معتبر باشند.") from exc
+        if not all(math.isfinite(value) for value in values):
+            raise ValueError("پارامترهای کمان باید مقادیر متناهی باشند.")
+        cx, cy, r, start, end, level = values
+        if r <= 0 or abs(end - start) <= 1e-9 or abs(end - start) > 360.0:
+            raise ValueError("شعاع باید مثبت و اختلاف زاویه‌ها بین صفر تا ۳۶۰ درجه باشد.")
+        if plane not in ("XY", "XZ", "YZ"):
+            raise ValueError("صفحه کمان باید XY، XZ یا YZ باشد.")
+        sweep = math.radians(end - start)
+        segments = max(8, min(256, int(math.ceil(abs(sweep) / (math.pi / 36.0)))))
+        profile = [(cx + r * math.cos(math.radians(start) + sweep * i / segments), cy + r * math.sin(math.radians(start) + sweep * i / segments)) for i in range(segments + 1)]
+        self._checkpoint()
+        number = sum(f.kind.startswith("sketch") for f in self.features) + 1
+        feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "sketch_arc", f"کمان اسکچ {number}", {"center_x": cx, "center_y": cy, "radius": r, "start_angle_degrees": start, "end_angle_degrees": end, "plane": plane, "elevation": level}, True, None, profile)
+        self.features.append(feature)
+        return feature
+
     def add_sketch_polyline(self, points, plane: str = "XY", elevation: float = 0.0) -> Feature:
         """Create an open polyline sketch from two or more distinct consecutive points."""
         if plane not in ("XY", "XZ", "YZ"):
@@ -939,7 +963,7 @@ class Document:
         issues: list[dict[str, str]] = []
         seen: dict[str, Feature] = {}
         known_kinds = {
-            "box", "sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_line", "sketch_polyline", "imported_step",
+            "box", "sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_line", "sketch_polyline", "sketch_arc", "imported_step",
             "extrude", "revolve", "loft", "pocket", "hole", "fillet",
             "chamfer", "linear_pattern", "circular_pattern",
             "rectangular_pattern", "mirror",
