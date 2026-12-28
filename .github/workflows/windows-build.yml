@@ -117,8 +117,6 @@ jobs:
         run: python app/scripts/generate_ocp_hooks.py
       - name: Build Windows executable
         run: pyinstaller --noconfirm --clean --windowed --name FarsiCAD --paths app --additional-hooks-dir app/pyinstaller_hooks app/launcher.py
-      - name: Benchmark exact-kernel memory and runtime
-        run: python app/scripts/benchmark_low_memory.py --output build/FarsiCAD-resource-report.json --max-working-set-mib 1024
       - name: Audit portable package size
         shell: pwsh
         run: |
@@ -129,6 +127,8 @@ jobs:
           $report | ConvertTo-Json | Set-Content -Path 'build/FarsiCAD-package-size.json' -Encoding utf8
           Write-Host "Portable package: $mib MiB across $($files.Count) files"
           if ($mib -gt 180) { throw "Portable package exceeds 180 MiB: $mib MiB" }
+      - name: Benchmark exact-kernel memory and runtime
+        run: python app/scripts/benchmark_low_memory.py --output build/FarsiCAD-resource-report.json --max-working-set-mib 1024
       - name: Upload resource and package reports
         if: always()
         uses: actions/upload-artifact@v6
