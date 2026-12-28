@@ -64,6 +64,47 @@ class KernelAdapterTests(unittest.TestCase):
         self.assertEqual(report["bounding_box"]["size"], (10.0, 20.0, 30.0))
         self.assertEqual(report["issues"], [])
 
+    def test_interference_check_detects_partial_overlap_and_exact_volume(self):
+        kernel = OpenCascadeKernel()
+        first = kernel._MakeBox(10.0, 10.0, 10.0).Shape()
+        overlapping = kernel._MakeBox(
+            kernel._Point(5.0, 0.0, 0.0),
+            kernel._Point(15.0, 10.0, 10.0),
+        ).Shape()
+        report = kernel.check_interferences([first, overlapping])
+        self.assertTrue(report["has_interference"])
+        self.assertEqual(report["body_count"], 2)
+        self.assertEqual(report["pair_count"], 1)
+        self.assertEqual(report["interference_count"], 1)
+        self.assertAlmostEqual(report["interferences"][0]["overlap_volume_mm3"], 500.0, places=5)
+
+    def test_interference_check_ignores_disjoint_and_face_touching_bodies(self):
+        kernel = OpenCascadeKernel()
+        first = kernel._MakeBox(10.0, 10.0, 10.0).Shape()
+        touching = kernel._MakeBox(
+            kernel._Point(10.0, 0.0, 0.0),
+            kernel._Point(20.0, 10.0, 10.0),
+        ).Shape()
+        distant = kernel._MakeBox(
+            kernel._Point(30.0, 0.0, 0.0),
+            kernel._Point(40.0, 10.0, 10.0),
+        ).Shape()
+        report = kernel.check_interferences([first, touching, distant])
+        self.assertFalse(report["has_interference"])
+        self.assertEqual(report["interference_count"], 0)
+        self.assertEqual(report["pair_count"], 3)
+
+    def test_interference_check_rejects_invalid_shapes_and_tolerance(self):
+        from OCP.TopoDS import TopoDS_Shape
+        kernel = OpenCascadeKernel()
+        solid = kernel._MakeBox(1.0, 1.0, 1.0).Shape()
+        with self.assertRaisesRegex(ValueError, "بدنه شماره 2"):
+            kernel.check_interferences([solid, TopoDS_Shape()])
+        for tolerance in (-1.0, float("nan"), float("inf"), True, "bad"):
+            with self.subTest(tolerance=tolerance):
+                with self.assertRaisesRegex(ValueError, "تلرانس"):
+                    kernel.check_interferences([solid], tolerance)
+
     def test_mass_properties_calculates_volume_area_center_and_mass(self):
         kernel = OpenCascadeKernel()
         shape = kernel._MakeBox(10.0, 20.0, 30.0).Shape()

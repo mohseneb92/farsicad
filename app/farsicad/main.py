@@ -70,7 +70,9 @@ class MainWindow(QMainWindow):
         validate_geometry.clicked.connect(self.validate_selected_geometry)
         validate_document = QPushButton("اعتبارسنجی کل مدل")
         validate_document.clicked.connect(self.validate_document_geometry)
-        measure_layout.addWidget(measure_one); measure_layout.addWidget(measure_pair); measure_layout.addWidget(measure_solid); measure_layout.addWidget(validate_geometry); measure_layout.addWidget(validate_document)
+        check_interference = QPushButton("بررسی تداخل بدنه‌ها")
+        check_interference.clicked.connect(self.check_document_interferences)
+        measure_layout.addWidget(measure_one); measure_layout.addWidget(measure_pair); measure_layout.addWidget(measure_solid); measure_layout.addWidget(validate_geometry); measure_layout.addWidget(validate_document); measure_layout.addWidget(check_interference)
         measure_layout.addWidget(QLabel("طول لبه، مساحت سطح، فاصله مراکز، زاویه، حجم و ابعاد بدنه"))
         tabs.addTab(measure_tab,"اندازه‌گیری")
         materials=QWidget(); ml=QHBoxLayout(materials)
@@ -389,6 +391,38 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "گزارش اعتبارسنجی کل مدل", "\n".join(lines))
         except Exception as error:
             QMessageBox.warning(self, "اعتبارسنجی کل مدل", str(error))
+
+    def check_document_interferences(self):
+        try:
+            shapes = list(self.viewport.kernel.rebuild_document(self.doc))
+            sources = list(getattr(self.viewport.kernel, "last_rebuild_body_sources", []))
+            if len(shapes) != len(sources):
+                raise RuntimeError("ردیابی منشأ بدنه‌ها با هندسه بازسازی‌شده هم‌خوانی ندارد.")
+            if len(shapes) < 2:
+                raise ValueError("برای بررسی تداخل، حداقل دو بدنه لازم است.")
+            report = self.viewport.kernel.check_interferences(shapes)
+            lines = [
+                f"تعداد بدنه‌ها: {report['body_count']}",
+                f"تعداد جفت‌های بررسی‌شده: {report['pair_count']}",
+                f"تعداد تداخل‌های حجمی: {report['interference_count']}",
+                f"نتیجه: {'تداخل پیدا شد' if report['has_interference'] else 'بدون تداخل حجمی'}",
+                "",
+            ]
+            for index, pair in enumerate(report["interferences"], 1):
+                first = sources[pair["first_index"]]
+                second = sources[pair["second_index"]]
+                first_feature = self.doc.get_feature(first["feature_id"])
+                second_feature = self.doc.get_feature(second["feature_id"])
+                lines.append(
+                    f"{index}. {first_feature.name} (بدنه {first['body_index'] + 1}) "
+                    f"با {second_feature.name} (بدنه {second['body_index'] + 1})"
+                )
+                lines.append(f"   حجم اشتراک: {pair['overlap_volume_mm3']:,.6f} mm³")
+            if not report["interferences"]:
+                lines.append("هیچ اشتراک حجمی بیش از تلرانس گزارش نشد؛ تماس سطحی/لبه‌ای تداخل حجمی محسوب نمی‌شود.")
+            QMessageBox.information(self, "گزارش بررسی تداخل", "\\n".join(lines))
+        except Exception as error:
+            QMessageBox.warning(self, "بررسی تداخل", str(error))
 
     def validate_selected_geometry(self):
         try:

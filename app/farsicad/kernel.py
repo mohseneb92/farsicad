@@ -51,7 +51,7 @@ class OpenCascadeKernel:
         from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon,
                                         BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeWire,
                                         BRepBuilderAPI_Transform)
-        from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+        from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse, BRepAlgoAPI_Common
         from OCP.BRepMesh import BRepMesh_IncrementalMesh
         from OCP.BRep import BRep_Tool
         from OCP.BRepAdaptor import BRepAdaptor_Curve
@@ -95,6 +95,7 @@ class OpenCascadeKernel:
         self._Direction = gp_Dir
         self._Cut = BRepAlgoAPI_Cut
         self._Fuse = BRepAlgoAPI_Fuse
+        self._Common = BRepAlgoAPI_Common
         self._Axis2 = gp_Ax2
         self._Mesh = BRepMesh_IncrementalMesh
         self._Explorer = TopExp_Explorer
@@ -218,6 +219,68 @@ class OpenCascadeKernel:
             "shape_count": len(reports),
             "invalid_indices": invalid_indices,
             "shapes": reports,
+        }
+
+    def check_interferences(self, shapes, volume_tolerance: float = 1.0e-7) -> dict:
+        """Find positive-volume intersections between distinct valid solid bodies.
+
+        The tolerance is expressed in model units (mm^3). Face/edge contact
+        without shared volume is not classified as an interference.
+        """
+        from math import isfinite
+
+        if isinstance(volume_tolerance, bool):
+            raise ValueError("تلرانس حجم باید عددی متناهی و نامنفی باشد.")
+        try:
+            tolerance = float(volume_tolerance)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("تلرانس حجم باید عددی متناهی و نامنفی باشد.") from exc
+        if not isfinite(tolerance) or tolerance < 0.0:
+            raise ValueError("تلرانس حجم باید عددی متناهی و نامنفی باشد.")
+        if shapes is None or isinstance(shapes, (str, bytes)):
+            raise ValueError("فهرست بدنه‌ها معتبر نیست.")
+        try:
+            bodies = list(shapes)
+        except TypeError as exc:
+            raise ValueError("فهرست بدنه‌ها معتبر نیست.") from exc
+
+        for index, shape in enumerate(bodies):
+            report = self.validate_shape(shape)
+            if not report["is_valid"]:
+                raise ValueError(
+                    f"بدنه شماره {index + 1} برای بررسی تداخل معتبر نیست: "
+                    + " ".join(report["issues"])
+                )
+
+        pairs = []
+        for first_index in range(len(bodies)):
+            for second_index in range(first_index + 1, len(bodies)):
+                common = self._Common(bodies[first_index], bodies[second_index])
+                common.Build()
+                if not common.IsDone():
+                    raise RuntimeError(
+                        f"محاسبه اشتراک بدنه‌های {first_index + 1} و {second_index + 1} ناموفق بود."
+                    )
+                common_shape = common.Shape()
+                if common_shape.IsNull():
+                    overlap_volume = 0.0
+                else:
+                    properties = self._GProps()
+                    self._VolumeProperties(common_shape, properties)
+                    overlap_volume = abs(float(properties.Mass()))
+                if overlap_volume > tolerance:
+                    pairs.append({
+                        "first_index": first_index,
+                        "second_index": second_index,
+                        "overlap_volume_mm3": overlap_volume,
+                    })
+        return {
+            "body_count": len(bodies),
+            "pair_count": len(bodies) * (len(bodies) - 1) // 2,
+            "interference_count": len(pairs),
+            "has_interference": bool(pairs),
+            "interferences": pairs,
+            "volume_tolerance_mm3": tolerance,
         }
 
     def mass_properties(self, shape, density_kg_m3: float | None = None, material: str | None = None) -> dict:

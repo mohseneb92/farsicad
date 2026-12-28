@@ -77,6 +77,42 @@ class MeasurementUiTests(unittest.TestCase):
         self.assertIn("قطعه دوم", message)
         self.assertIn("هندسه فاقد حجم بسته است", message)
 
+    def test_interference_command_is_available_and_reports_body_pair(self):
+        labels = [button.text() for button in self.window.findChildren(QPushButton)]
+        self.assertIn("بررسی تداخل بدنه‌ها", labels)
+
+        class Kernel:
+            last_rebuild_body_sources = [
+                {"feature_id": "feature-a", "body_index": 0},
+                {"feature_id": "feature-b", "body_index": 1},
+            ]
+            def rebuild_document(self, document):
+                return ["shape-a", "shape-b"]
+            def check_interferences(self, shapes):
+                return {
+                    "body_count": 2, "pair_count": 1, "interference_count": 1,
+                    "has_interference": True,
+                    "interferences": [{
+                        "first_index": 0, "second_index": 1,
+                        "overlap_volume_mm3": 125.0,
+                    }],
+                }
+        class Feature:
+            def __init__(self, name):
+                self.name = name
+        class Document:
+            def get_feature(self, feature_id):
+                return Feature({"feature-a": "قطعه اول", "feature-b": "قطعه دوم"}[feature_id])
+        self.window.viewport.kernel = Kernel()
+        self.window.doc = Document()
+        with patch.object(QMessageBox, "information") as show_information:
+            self.window.check_document_interferences()
+        message = show_information.call_args.args[2]
+        self.assertIn("تداخل‌های حجمی: 1", message)
+        self.assertIn("قطعه اول", message)
+        self.assertIn("قطعه دوم", message)
+        self.assertIn("125.000000 mm³", message)
+
     def test_geometry_validation_report_formats_integrity_and_issues(self):
         report = {
             "is_valid": False, "solid_count": 0, "shell_count": 1,
