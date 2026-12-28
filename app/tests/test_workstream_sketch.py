@@ -77,4 +77,41 @@ class SketchWorkstreamTests(unittest.TestCase):
         with self.assertRaises(ValueError): doc.add_sketch_circle(-1)
         with self.assertRaises(ValueError): doc.add_sketch_rectangle(10, 10, plane="AB")
 
+    def test_polyline_sketch_supports_multiple_points_planes_and_history(self):
+        import tempfile
+        from pathlib import Path
+        doc = Document("Polyline sketch")
+        polyline = doc.add_sketch_polyline(
+            [(0, 0), (10, 0), (12, 8), (20, 9)], plane="YZ", elevation=4)
+        self.assertEqual(polyline.kind, "sketch_polyline")
+        self.assertEqual(polyline.profile, [(0.0, 0.0), (10.0, 0.0),
+                                            (12.0, 8.0), (20.0, 9.0)])
+        self.assertEqual(polyline.parameters["plane"], "YZ")
+        self.assertTrue(doc.validate_history()["is_valid"])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "polyline.fcd"
+            doc.save(path)
+            loaded = Document.load(path)
+            self.assertEqual(loaded.features[0].parameters, polyline.parameters)
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.features, [])
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.features[0].id, polyline.id)
+
+    def test_polyline_rejects_invalid_points_plane_and_zero_length_segments(self):
+        doc = Document("Polyline validation")
+        invalid = [
+            ([], "XY", 0),
+            ([(0, 0)], "XY", 0),
+            ([(0, 0), (0, 0)], "XY", 0),
+            ([(0, 0), (1, 0), (1, 0)], "XY", 0),
+            ([(0, 0), (float("inf"), 1)], "XY", 0),
+            ([(0, 0), (1, 1)], "AB", 0),
+            ([(0, 0), (1, 1)], "XY", float("nan")),
+        ]
+        for points, plane, elevation in invalid:
+            with self.subTest(points=points, plane=plane, elevation=elevation):
+                with self.assertRaises(ValueError):
+                    doc.add_sketch_polyline(points, plane=plane, elevation=elevation)
+
 if __name__ == "__main__": unittest.main()

@@ -276,23 +276,40 @@ class Viewport(QWidget):
         }.get(plane)
         return [point(start_x, start_y), point(end_x, end_y)] if point else []
 
+    @staticmethod
+    def _sketch_polyline_world_points(feature):
+        parameters = feature.parameters
+        elevation = float(parameters.get("elevation", 0.0))
+        plane = parameters.get("plane", "XY")
+        mapper = {
+            "XY": lambda x, y: (x, y, elevation),
+            "XZ": lambda x, y: (x, elevation, y),
+            "YZ": lambda x, y: (elevation, x, y),
+        }.get(plane)
+        return [mapper(float(point[0]), float(point[1]))
+                for point in parameters.get("points", [])] if mapper else []
+
     def _draw_sketch_lines(self, painter):
         features = [feature for feature in
                     (self.document.features if self.document else [])
-                    if feature.visible and feature.kind == "sketch_line"]
+                    if feature.visible and feature.kind in ("sketch_line", "sketch_polyline")]
         if not features:
             return False
-        lines = [(feature, self._sketch_line_world_points(feature))
-                 for feature in features]
-        points = [point for _, segment in lines for point in segment]
+        paths = []
+        for feature in features:
+            if feature.kind == "sketch_line":
+                points = self._sketch_line_world_points(feature)
+            else:
+                points = self._sketch_polyline_world_points(feature)
+            paths.append(points)
+        points = [point for path in paths for point in path]
         if not self._solid_meshes and points:
             self._update_view_transform(points)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(QColor("#f29a52"), 2.2))
-        for _, segment in lines:
-            if len(segment) == 2:
-                painter.drawLine(self._screen_point(segment[0]),
-                                 self._screen_point(segment[1]))
+        for path in paths:
+            for start, end in zip(path, path[1:]):
+                painter.drawLine(self._screen_point(start), self._screen_point(end))
         return bool(points)
 
     def paintEvent(self, event):

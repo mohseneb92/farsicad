@@ -142,6 +142,34 @@ class Document:
         self.features.append(feature)
         return feature
 
+    def add_sketch_polyline(self, points, plane: str = "XY", elevation: float = 0.0) -> Feature:
+        """Create an open polyline sketch from two or more distinct consecutive points."""
+        if plane not in ("XY", "XZ", "YZ"):
+            raise ValueError("صفحه چندخطی باید XY، XZ یا YZ باشد.")
+        try:
+            coordinates = [(float(point[0]), float(point[1])) for point in points]
+            level = float(elevation)
+        except (TypeError, ValueError, IndexError, OverflowError) as exc:
+            raise ValueError("نقاط چندخطی باید زوج مختصات عددی معتبر باشند.") from exc
+        if len(coordinates) < 2:
+            raise ValueError("چندخطی باید حداقل دو نقطه داشته باشد.")
+        if not math.isfinite(level) or not all(
+                math.isfinite(value) for point in coordinates for value in point):
+            raise ValueError("مختصات چندخطی باید مقادیر متناهی باشند.")
+        if any(math.hypot(b[0] - a[0], b[1] - a[1]) <= 1e-9
+               for a, b in zip(coordinates, coordinates[1:])):
+            raise ValueError("دو نقطه متوالی چندخطی نباید یکسان باشند.")
+        self._checkpoint()
+        number = sum(f.kind.startswith("sketch") for f in self.features) + 1
+        feature = Feature(
+            f"feature-{uuid.uuid4().hex[:12]}", "sketch_polyline",
+            f"چندخطی اسکچ {number}",
+            {"points": [[x, y] for x, y in coordinates],
+             "plane": plane, "elevation": level},
+            True, None, list(coordinates))
+        self.features.append(feature)
+        return feature
+
     def add_sketch_line(self, start_x: float, start_y: float, end_x: float, end_y: float,
                         plane: str = "XY", elevation: float = 0.0) -> Feature:
         """Create a finite, non-zero-length line segment in a principal sketch plane."""
@@ -911,7 +939,7 @@ class Document:
         issues: list[dict[str, str]] = []
         seen: dict[str, Feature] = {}
         known_kinds = {
-            "box", "sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_line", "imported_step",
+            "box", "sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_line", "sketch_polyline", "imported_step",
             "extrude", "revolve", "loft", "pocket", "hole", "fillet",
             "chamfer", "linear_pattern", "circular_pattern",
             "rectangular_pattern", "mirror",
