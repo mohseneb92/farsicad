@@ -70,6 +70,19 @@ class DocumentTests(unittest.TestCase):
         self.assertIn("invalid_body_index", codes)
         self.assertIn("missing_sketch", codes)
 
+    def test_history_validation_rejects_non_finite_feature_parameters_and_profiles(self):
+        doc = Document("Non-finite history")
+        base = doc.add_box(20, 20, 20)
+        base.parameters["x"] = float("nan")
+        sketch = doc.add_sketch_rectangle(5, 5)
+        sketch.parameters["center_x"] = float("inf")
+        pad = doc.add_extrude(sketch.id, 5, target_id=base.id)
+        pad.profile[0] = (float("-inf"), pad.profile[0][1])
+        report = doc.validate_history()
+        codes = [issue["code"] for issue in report["issues"]]
+        self.assertFalse(report["is_valid"])
+        self.assertGreaterEqual(codes.count("non_finite_parameter"), 3)
+
     def test_add_undo_redo(self):
         doc=Document(); doc.add_box(10,20,30)
         self.assertEqual(len(doc.features),1); self.assertTrue(doc.undo()); self.assertEqual(len(doc.features),0)

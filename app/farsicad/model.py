@@ -832,6 +832,21 @@ class Document:
             if not isinstance(parameters, dict):
                 add(feature, "invalid_parameters", "پارامترهای ویژگی باید یک فرهنگ معتبر باشند.")
                 parameters = {}
+            else:
+                # Reject NaN/Infinity before they reach OCCT or poison saved history.
+                def check_finite(value, path):
+                    if isinstance(value, bool):
+                        return
+                    if isinstance(value, (int, float)) and not math.isfinite(float(value)):
+                        add(feature, "non_finite_parameter", f"پارامتر عددی نامعتبر است: {path}.")
+                    elif isinstance(value, dict):
+                        for key, nested in value.items():
+                            check_finite(nested, f"{path}.{key}")
+                    elif isinstance(value, (list, tuple)):
+                        for index, nested in enumerate(value):
+                            check_finite(nested, f"{path}[{index}]")
+                check_finite(parameters, "parameters")
+                check_finite(getattr(feature, "profile", None), "profile")
 
             target_id = getattr(feature, "target_id", None)
             if kind in target_required and not target_id:

@@ -408,7 +408,7 @@ class MainWindow(QMainWindow):
                 lines.append(f"   {issue['message']}")
             if report["is_valid"]:
                 lines.append("هیچ شناسه تکراری، مرجع مفقود، ترتیب وابستگی نامعتبر یا شماره بدنه نامعتبر پیدا نشد.")
-            QMessageBox.information(self, "تشخیص خطاهای تاریخچه مدل", "\\n".join(lines))
+            QMessageBox.information(self, "تشخیص خطاهای تاریخچه مدل", "\n".join(lines))
         except Exception as error:
             QMessageBox.warning(self, "تشخیص خطاهای تاریخچه مدل", str(error))
 
