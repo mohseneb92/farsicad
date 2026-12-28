@@ -136,6 +136,7 @@ class OpenCascadeKernel:
                 "is_valid": False, "is_solid": False, "solid_count": 0,
                 "shell_count": 0, "face_count": 0, "edge_count": 0,
                 "volume": 0.0, "surface_area": 0.0,
+                "center_of_mass": (0.0, 0.0, 0.0),
                 "issues": ["هندسه تهی است."],
             }
 
@@ -157,6 +158,8 @@ class OpenCascadeKernel:
         self._SurfaceProperties(shape, surface_props)
         volume = abs(float(volume_props.Mass()))
         surface_area = abs(float(surface_props.Mass()))
+        center = volume_props.CentreOfMass() if solid_count else surface_props.CentreOfMass()
+        center_of_mass = (float(center.X()), float(center.Y()), float(center.Z()))
         issues = []
         if not analyzer_valid:
             issues.append("کنترل توپولوژی OCCT خطا یا ناسازگاری هندسی گزارش کرد.")
@@ -180,6 +183,7 @@ class OpenCascadeKernel:
             "edge_count": edge_count,
             "volume": volume,
             "surface_area": surface_area,
+            "center_of_mass": center_of_mass,
             "issues": issues,
         }
 
