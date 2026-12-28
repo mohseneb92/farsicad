@@ -341,6 +341,17 @@ class OpenCascadeKernel:
                      "feature_name": feature.name, "body_index": source["body_index"]}
             body_materials = feature.parameters.get("body_materials", {})
             body_assignment = body_materials.get(str(source["body_index"]), {})
+            if not isinstance(body_assignment, dict):
+                raise ValueError(
+                    f"تعریف ماده برای بدنه شماره {source['body_index']} در ویژگی «{feature.name}» معتبر نیست."
+                )
+            assignment_keys = set(body_assignment)
+            if (assignment_keys - {"material", "density_kg_m3"}
+                    or len(assignment_keys) > 1):
+                raise ValueError(
+                    f"برای بدنه شماره {source['body_index']} در ویژگی «{feature.name}» "
+                    "فقط یک ماده یا چگالی معتبر تعریف کنید."
+                )
             if "material" in body_assignment:
                 entry["material"] = body_assignment["material"]
             elif "density_kg_m3" in body_assignment:

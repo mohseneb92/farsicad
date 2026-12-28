@@ -993,5 +993,27 @@ class DocumentTests(unittest.TestCase):
         self.assertIn("mass_kg", report["bodies"][0])
         self.assertNotIn("mass_kg", report["bodies"][1])
 
+
+    def test_step_body_material_report_rejects_malformed_assignments(self):
+        from farsicad.kernel import OpenCascadeKernel
+        source_kernel = OpenCascadeKernel()
+        source = Document("STEP source for invalid material assignments")
+        source.add_box(10, 10, 10)
+        with tempfile.TemporaryDirectory() as folder:
+            step_path = Path(folder) / "one_body.step"
+            source_kernel.export_step(source, step_path)
+            cases = (
+                ({"0": None}, "تعریف ماده"),
+                ({"0": {"material": "steel", "density_kg_m3": 7850}}, "فقط یک ماده"),
+                ({"0": {"material": "steel", "unexpected": True}}, "فقط یک ماده"),
+            )
+            for assignment, message in cases:
+                with self.subTest(assignment=assignment):
+                    doc = Document("Invalid STEP body material assignment")
+                    imported = doc.add_imported_step(step_path)
+                    imported.parameters["body_materials"] = assignment
+                    with self.assertRaisesRegex(ValueError, message):
+                        OpenCascadeKernel().document_mass_properties(doc)
+
 if __name__ == "__main__":
     unittest.main()
