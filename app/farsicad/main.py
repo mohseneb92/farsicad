@@ -66,7 +66,9 @@ class MainWindow(QMainWindow):
         measure_pair=QPushButton("فاصله / زاویه دو انتخاب"); measure_pair.clicked.connect(self.measure_between_selected)
         measure_solid = QPushButton("حجم و خواص بدنه")
         measure_solid.clicked.connect(self.show_solid_geometry_report)
-        measure_layout.addWidget(measure_one); measure_layout.addWidget(measure_pair); measure_layout.addWidget(measure_solid)
+        validate_geometry = QPushButton("اعتبارسنجی هندسه")
+        validate_geometry.clicked.connect(self.validate_selected_geometry)
+        measure_layout.addWidget(measure_one); measure_layout.addWidget(measure_pair); measure_layout.addWidget(measure_solid); measure_layout.addWidget(validate_geometry)
         measure_layout.addWidget(QLabel("طول لبه، مساحت سطح، فاصله مراکز، زاویه، حجم و ابعاد بدنه"))
         tabs.addTab(measure_tab,"اندازه‌گیری")
         materials=QWidget(); ml=QHBoxLayout(materials)
@@ -338,6 +340,52 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "خواص هندسی بدنه", "\\n\\n".join(reports))
         except Exception as error:
             QMessageBox.warning(self, "اندازه‌گیری حجم", str(error))
+
+    @staticmethod
+    def _format_geometry_validation_report(report, body_number=None):
+        prefix = f"بدنه {body_number}: " if body_number is not None else ""
+        lines = [
+            f"{prefix}وضعیت: {'معتبر' if report.get('is_valid') else 'نامعتبر'}",
+            f"تعداد حجم بسته: {report.get('solid_count', 0)}",
+            f"تعداد پوسته: {report.get('shell_count', 0)}",
+            f"تعداد سطح: {report.get('face_count', 0)}",
+            f"تعداد لبه: {report.get('edge_count', 0)}",
+            f"حجم: {report.get('volume', 0.0):,.3f} mm³",
+            f"مساحت: {report.get('surface_area', 0.0):,.3f} mm²",
+        ]
+        bounds = report.get("bounding_box") or {}
+        if bounds.get("size") is not None:
+            lines.append("ابعاد: " + " × ".join(f"{float(v):,.3f}" for v in bounds["size"]) + " mm")
+        issues = report.get("issues") or []
+        lines.append("موارد قابل بررسی:")
+        lines.extend(f"• {issue}" for issue in issues) if issues else lines.append("• موردی گزارش نشد.")
+        return "\\n".join(lines)
+
+    def validate_selected_geometry(self):
+        try:
+            target = self.viewport.selected_face_target or self.viewport.selected_edge_target
+            feature_id = target["feature_id"] if target else self.selected_id
+            if not feature_id:
+                raise ValueError("ابتدا یک قطعه یا بدنه را از محیط سه‌بعدی یا درخت طراحی انتخاب کنید.")
+            sources = getattr(self.viewport.kernel, "last_rebuild_body_sources", [])
+            selected = []
+            for index, source in enumerate(sources):
+                if source.get("feature_id") != feature_id:
+                    continue
+                if target and source.get("body_index") != target["body_index"]:
+                    continue
+                if index < len(self.viewport._solid_shapes):
+                    selected.append((source.get("body_index", 0), self.viewport._solid_shapes[index]))
+            if not selected:
+                raise ValueError("بدنه انتخاب‌شده پیدا نشد؛ مدل را بازسازی و دوباره انتخاب کنید.")
+            reports = [
+                self._format_geometry_validation_report(
+                    self.viewport.kernel.validate_shape(shape), body_index + 1)
+                for body_index, shape in selected
+            ]
+            QMessageBox.information(self, "اعتبارسنجی هندسه", "\\n\\n".join(reports))
+        except Exception as error:
+            QMessageBox.warning(self, "اعتبارسنجی هندسه", str(error))
 
     def measure_selected_geometry(self):
         try:

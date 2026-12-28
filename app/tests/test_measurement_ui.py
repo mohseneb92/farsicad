@@ -28,6 +28,7 @@ class MeasurementUiTests(unittest.TestCase):
         self.assertIn("اندازه‌گیری انتخاب", labels)
         self.assertIn("فاصله / زاویه دو انتخاب", labels)
         self.assertIn("حجم و خواص بدنه", labels)
+        self.assertIn("اعتبارسنجی هندسه", labels)
 
     def test_measurement_result_format(self):
         cases = [
@@ -39,6 +40,19 @@ class MeasurementUiTests(unittest.TestCase):
         for report, expected in cases:
             with self.subTest(kind=report["kind"]):
                 self.assertEqual(self.window._format_measurement_report(report), expected)
+
+    def test_geometry_validation_report_formats_integrity_and_issues(self):
+        report = {
+            "is_valid": False, "solid_count": 0, "shell_count": 1,
+            "face_count": 6, "edge_count": 12, "volume": 0.0,
+            "surface_area": 2200.0, "bounding_box": {"size": (10.0, 20.0, 30.0)},
+            "issues": ["هیچ حجم بسته‌ای (Solid) در هندسه وجود ندارد."],
+        }
+        text = self.window._format_geometry_validation_report(report, 1)
+        self.assertIn("بدنه 1: وضعیت: نامعتبر", text)
+        self.assertIn("تعداد سطح: 6", text)
+        self.assertIn("ابعاد: 10.000 × 20.000 × 30.000 mm", text)
+        self.assertIn("هیچ حجم بسته‌ای", text)
 
     def test_solid_geometry_report_formats_volume_area_center_and_bounds(self):
         report = {
