@@ -876,7 +876,7 @@ class DocumentTests(unittest.TestCase):
         self.assertTrue(report["mass_assigned"])
         self.assertEqual([body["body_index"] for body in report["bodies"]], [0, 1])
         self.assertEqual([body["material"] for body in report["bodies"]],
-                         ["فولاد", "آلومینیوم"])
+                         ["فولاد کربنی", "آلومینیوم"])
         expected = 1000.0e-9 * 7850.0 + 2000.0e-9 * 2700.0
         self.assertAlmostEqual(report["mass_kg"], expected)
 
