@@ -77,6 +77,26 @@ class MeasurementUiTests(unittest.TestCase):
         self.assertIn("قطعه دوم", message)
         self.assertIn("هندسه فاقد حجم بسته است", message)
 
+    def test_history_diagnostics_command_is_available_and_reports_issues(self):
+        labels = [button.text() for button in self.window.findChildren(QPushButton)]
+        self.assertIn("تشخیص خطاهای تاریخچه مدل", labels)
+        class Document:
+            def validate_history(self):
+                return {
+                    "is_valid": False, "feature_count": 3, "issue_count": 1,
+                    "issues": [{
+                        "feature_name": "Pocket test", "code": "missing_target",
+                        "message": "بدنه هدف وجود ندارد.",
+                    }],
+                }
+        self.window.doc = Document()
+        with patch.object(QMessageBox, "information") as show_information:
+            self.window.diagnose_document_history()
+        message = show_information.call_args.args[2]
+        self.assertIn("تعداد خطاهای تاریخچه: 1", message)
+        self.assertIn("Pocket test", message)
+        self.assertIn("بدنه هدف وجود ندارد", message)
+
     def test_interference_command_is_available_and_reports_body_pair(self):
         labels = [button.text() for button in self.window.findChildren(QPushButton)]
         self.assertIn("بررسی تداخل بدنه‌ها", labels)

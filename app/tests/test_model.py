@@ -33,6 +33,43 @@ class DocumentTests(unittest.TestCase):
             self.assertTrue(doc.redo())
             self.assertEqual(doc.features[0].id, feature.id)
 
+    def test_history_validation_accepts_valid_parametric_dependencies(self):
+        doc = Document("Valid feature history")
+        base = doc.add_box(20, 20, 20)
+        sketch = doc.add_sketch_rectangle(5, 5)
+        doc.add_extrude(sketch.id, 10, target_id=base.id)
+        report = doc.validate_history()
+        self.assertTrue(report["is_valid"])
+        self.assertEqual(report["feature_count"], 3)
+        self.assertEqual(report["issue_count"], 0)
+
+    def test_history_validation_reports_duplicate_and_missing_references(self):
+        doc = Document("Broken feature history")
+        base = doc.add_box(20, 20, 20)
+        sketch = doc.add_sketch_rectangle(5, 5)
+        pad = doc.add_extrude(sketch.id, 10, target_id=base.id)
+        pad.id = base.id
+        pad.target_id = "missing-body"
+        report = doc.validate_history()
+        codes = [issue["code"] for issue in report["issues"]]
+        self.assertFalse(report["is_valid"])
+        self.assertIn("duplicate_id", codes)
+        self.assertIn("missing_or_late_target", codes)
+
+    def test_history_validation_detects_missing_sketch_hidden_target_and_bad_body_index(self):
+        doc = Document("Invalid references")
+        base = doc.add_box(20, 20, 20)
+        base.visible = False
+        sketch = doc.add_sketch_rectangle(5, 5)
+        pad = doc.add_extrude(sketch.id, 5, target_id=base.id)
+        pad.parameters["target_body_index"] = -1
+        pad.source_id = "missing-sketch"
+        report = doc.validate_history()
+        codes = [issue["code"] for issue in report["issues"]]
+        self.assertIn("hidden_target", codes)
+        self.assertIn("invalid_body_index", codes)
+        self.assertIn("missing_sketch", codes)
+
     def test_add_undo_redo(self):
         doc=Document(); doc.add_box(10,20,30)
         self.assertEqual(len(doc.features),1); self.assertTrue(doc.undo()); self.assertEqual(len(doc.features),0)

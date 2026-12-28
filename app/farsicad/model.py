@@ -788,6 +788,91 @@ class Document:
         self.features = [feature for feature in self.features if feature.id not in removed]
         return removed_in_order
 
+    def validate_history(self) -> dict[str, Any]:
+        """Check parametric feature references and ordering without rebuilding geometry."""
+        issues: list[dict[str, str]] = []
+        seen: dict[str, Feature] = {}
+        known_kinds = {
+            "box", "sketch_rectangle", "sketch_circle", "imported_step",
+            "extrude", "revolve", "loft", "pocket", "hole", "fillet",
+            "chamfer", "linear_pattern", "circular_pattern",
+            "rectangular_pattern", "mirror",
+        }
+        solid_kinds = {
+            "box", "imported_step", "extrude", "revolve", "loft",
+            "pocket", "hole", "fillet", "chamfer", "linear_pattern",
+            "circular_pattern", "rectangular_pattern", "mirror",
+        }
+        sketch_sources = {"extrude", "revolve", "pocket", "hole"}
+        target_required = {
+            "pocket", "hole", "fillet", "chamfer", "linear_pattern",
+            "circular_pattern", "rectangular_pattern", "mirror",
+        }
+
+        def add(feature, code, message):
+            issues.append({
+                "feature_id": str(getattr(feature, "id", "")),
+                "feature_name": str(getattr(feature, "name", "ویژگی ناشناس")),
+                "code": code, "message": message,
+            })
+
+        for feature in self.features:
+            feature_id = getattr(feature, "id", None)
+            if not isinstance(feature_id, str) or not feature_id.strip():
+                add(feature, "missing_id", "شناسه ویژگی خالی یا نامعتبر است.")
+            elif feature_id in seen:
+                add(feature, "duplicate_id", "شناسه این ویژگی تکراری است.")
+            else:
+                seen[feature_id] = feature
+            kind = getattr(feature, "kind", None)
+            if kind not in known_kinds:
+                add(feature, "unknown_kind", f"نوع ویژگی پشتیبانی نمی‌شود: {kind!r}.")
+                continue
+            parameters = getattr(feature, "parameters", None)
+            if not isinstance(parameters, dict):
+                add(feature, "invalid_parameters", "پارامترهای ویژگی باید یک فرهنگ معتبر باشند.")
+                parameters = {}
+
+            target_id = getattr(feature, "target_id", None)
+            if kind in target_required and not target_id:
+                add(feature, "missing_target", "این عملیات به بدنه هدف نیاز دارد.")
+            if target_id:
+                target = seen.get(target_id)
+                if target is None:
+                    add(feature, "missing_or_late_target", "بدنه هدف وجود ندارد یا بعد از این ویژگی قرار گرفته است.")
+                elif target.kind not in solid_kinds:
+                    add(feature, "invalid_target_kind", "ویژگی هدف یک بدنه سه‌بعدی قابل استفاده نیست.")
+                elif not target.visible:
+                    add(feature, "hidden_target", "بدنه هدف پنهان است و در بازسازی هندسه شرکت نمی‌کند.")
+
+            source_id = getattr(feature, "source_id", None)
+            if kind in sketch_sources:
+                source = seen.get(source_id) if source_id else None
+                if source is None:
+                    add(feature, "missing_sketch", "اسکچ مرجع وجود ندارد یا پیش از این ویژگی تعریف نشده است.")
+                elif source.kind not in ("sketch_rectangle", "sketch_circle"):
+                    add(feature, "invalid_sketch", "مرجع این عملیات باید یک اسکچ معتبر باشد.")
+            if kind == "loft":
+                section_ids = parameters.get("section_ids", [])
+                if not isinstance(section_ids, list) or len(section_ids) < 2:
+                    add(feature, "invalid_loft_sections", "Loft باید دست‌کم دو شناسه مقطع داشته باشد.")
+                else:
+                    for section_id in section_ids:
+                        section = seen.get(section_id)
+                        if section is None:
+                            add(feature, "missing_loft_section", f"مقطع Loft پیدا نشد: {section_id!r}.")
+                        elif section.kind not in ("sketch_rectangle", "sketch_circle"):
+                            add(feature, "invalid_loft_section", f"مقطع Loft از نوع اسکچ نیست: {section_id!r}.")
+            if kind in solid_kinds - {"box", "imported_step"} and "target_body_index" in parameters:
+                body_index = parameters["target_body_index"]
+                if isinstance(body_index, bool) or not isinstance(body_index, int) or body_index < 0:
+                    add(feature, "invalid_body_index", "شماره بدنه هدف باید عدد صحیح نامنفی باشد.")
+
+        return {
+            "is_valid": not issues, "feature_count": len(self.features),
+            "issue_count": len(issues), "issues": issues,
+        }
+
     def get_feature(self, feature_id: str) -> Feature:
         for feature in self.features:
             if feature.id == feature_id:

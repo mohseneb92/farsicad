@@ -72,7 +72,9 @@ class MainWindow(QMainWindow):
         validate_document.clicked.connect(self.validate_document_geometry)
         check_interference = QPushButton("بررسی تداخل بدنه‌ها")
         check_interference.clicked.connect(self.check_document_interferences)
-        measure_layout.addWidget(measure_one); measure_layout.addWidget(measure_pair); measure_layout.addWidget(measure_solid); measure_layout.addWidget(validate_geometry); measure_layout.addWidget(validate_document); measure_layout.addWidget(check_interference)
+        diagnose_history = QPushButton("تشخیص خطاهای تاریخچه مدل")
+        diagnose_history.clicked.connect(self.diagnose_document_history)
+        measure_layout.addWidget(measure_one); measure_layout.addWidget(measure_pair); measure_layout.addWidget(measure_solid); measure_layout.addWidget(validate_geometry); measure_layout.addWidget(validate_document); measure_layout.addWidget(check_interference); measure_layout.addWidget(diagnose_history)
         measure_layout.addWidget(QLabel("طول لبه، مساحت سطح، فاصله مراکز، زاویه، حجم و ابعاد بدنه"))
         tabs.addTab(measure_tab,"اندازه‌گیری")
         materials=QWidget(); ml=QHBoxLayout(materials)
@@ -391,6 +393,24 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "گزارش اعتبارسنجی کل مدل", "\n".join(lines))
         except Exception as error:
             QMessageBox.warning(self, "اعتبارسنجی کل مدل", str(error))
+
+    def diagnose_document_history(self):
+        try:
+            report = self.doc.validate_history()
+            lines = [
+                f"تعداد ویژگی‌ها: {report['feature_count']}",
+                f"تعداد خطاهای تاریخچه: {report['issue_count']}",
+                f"نتیجه: {'تاریخچه پارامتریک سالم است' if report['is_valid'] else 'نیازمند اصلاح'}",
+                "",
+            ]
+            for index, issue in enumerate(report["issues"], 1):
+                lines.append(f"{index}. {issue['feature_name']} [{issue['code']}]")
+                lines.append(f"   {issue['message']}")
+            if report["is_valid"]:
+                lines.append("هیچ شناسه تکراری، مرجع مفقود، ترتیب وابستگی نامعتبر یا شماره بدنه نامعتبر پیدا نشد.")
+            QMessageBox.information(self, "تشخیص خطاهای تاریخچه مدل", "\\n".join(lines))
+        except Exception as error:
+            QMessageBox.warning(self, "تشخیص خطاهای تاریخچه مدل", str(error))
 
     def check_document_interferences(self):
         try:
