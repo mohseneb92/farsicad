@@ -84,7 +84,8 @@ class OpenCascadeKernel:
         self._LinearProperties = BRepGProp.LinearProperties_s
         self._GProps = GProp_GProps
         self._BoundingBox = Bnd_Box
-        self._AddShapeToBounds = BRepBndLib.Add_s
+        # AddOptimal_s avoids expanding the box by per-subshape tolerances.
+        self._AddShapeToBounds = BRepBndLib.AddOptimal_s
         self._MakeBox = BRepPrimAPI_MakeBox
         self._MakePrism = BRepPrimAPI_MakePrism
         self._MakeCylinder = BRepPrimAPI_MakeCylinder
