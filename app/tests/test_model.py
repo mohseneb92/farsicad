@@ -880,6 +880,53 @@ class DocumentTests(unittest.TestCase):
         expected = 1000.0e-9 * 7850.0 + 2000.0e-9 * 2700.0
         self.assertAlmostEqual(report["mass_kg"], expected)
 
+    def test_step_body_materials_persist_support_undo_redo_and_fallback(self):
+        from farsicad.kernel import OpenCascadeKernel
+
+        source_kernel = OpenCascadeKernel()
+        source = Document("STEP source for material persistence")
+        source.add_box(10, 10, 10)
+        source.add_box(20, 10, 10)
+        with tempfile.TemporaryDirectory() as folder:
+            step_path = Path(folder) / "two_bodies.step"
+            source_kernel.export_step(source, step_path)
+
+            doc = Document("STEP body material persistence")
+            imported = doc.add_imported_step(step_path)
+            doc.set_material(imported.id, material="steel")
+            doc.set_material(imported.id, material="aluminum", body_index=1)
+
+            self.assertEqual(imported.parameters["body_materials"],
+                             {"1": {"material": "aluminum"}})
+            kernel = OpenCascadeKernel()
+            report = kernel.document_mass_properties(doc)
+            self.assertEqual([body["material"] for body in report["bodies"]],
+                             ["فولاد کربنی", "آلومینیوم"])
+
+            self.assertTrue(doc.undo())
+            restored = doc.get_feature(imported.id)
+            self.assertNotIn("body_materials", restored.parameters)
+            fallback_report = kernel.document_mass_properties(doc)
+            self.assertEqual([body["material"] for body in fallback_report["bodies"]],
+                             ["فولاد کربنی", "فولاد کربنی"])
+
+            self.assertTrue(doc.redo())
+            redone_report = kernel.document_mass_properties(doc)
+            self.assertEqual([body["material"] for body in redone_report["bodies"]],
+                             ["فولاد کربنی", "آلومینیوم"])
+
+            saved = Path(folder) / "materials.fcd"
+            doc.save(saved)
+            loaded = Document.load(saved)
+            loaded_feature = loaded.get_feature(imported.id)
+            self.assertEqual(loaded_feature.parameters["body_materials"],
+                             {"1": {"material": "aluminum"}})
+            loaded_report = kernel.document_mass_properties(loaded)
+            self.assertEqual([body["material"] for body in loaded_report["bodies"]],
+                             ["فولاد کربنی", "آلومینیوم"])
+            self.assertAlmostEqual(loaded_report["mass_kg"],
+                                   1000.0e-9 * 7850.0 + 2000.0e-9 * 2700.0)
+
     def test_body_material_index_is_only_valid_for_imported_step(self):
         doc = Document("Body material validation")
         box = doc.add_box(10, 10, 10)
