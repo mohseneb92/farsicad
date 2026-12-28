@@ -603,6 +603,9 @@ class Document:
                     raise ValueError("صفحه آینه باید XY، XZ یا YZ باشد.")
                 validated[key] = value
                 continue
+            if (feature.kind in ("linear_pattern", "circular_pattern", "rectangular_pattern")
+                    and key in ("count", "count_x", "count_y") and isinstance(value, bool)):
+                raise ValueError("تعداد نمونه‌های الگو باید یک عدد صحیح باشد.")
             try:
                 numeric = float(value)
             except (TypeError, ValueError, OverflowError) as exc:

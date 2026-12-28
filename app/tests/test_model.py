@@ -339,7 +339,7 @@ class DocumentTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 doc.add_rectangular_pattern(*args)
         pattern = doc.add_rectangular_pattern(2, 2, 10, 10)
-        for update in ({"count_x": 1.5}, {"count_y": 0}, {"spacing_x": 0}):
+        for update in ({"count_x": 1.5}, {"count_x": True}, {"count_y": 0}, {"spacing_x": 0}):
             with self.assertRaises(ValueError):
                 doc.update_feature(pattern.id, update)
 
@@ -350,7 +350,7 @@ class DocumentTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 doc.add_circular_pattern(*args)
         pattern = doc.add_circular_pattern(3, 180, "X")
-        for update in ({"count": 2.5}, {"angle_degrees": 0}, {"axis": "A"}):
+        for update in ({"count": 2.5}, {"count": True}, {"angle_degrees": 0}, {"axis": "A"}):
             with self.assertRaises(ValueError):
                 doc.update_feature(pattern.id, update)
 

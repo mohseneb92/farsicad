@@ -310,9 +310,9 @@
 | FC-A003 | Revolve روی بدنه انتخابی STEP | پیاده‌سازی و CI تأییدشده | Run 51949461709؛ 119 تست، build و smoke موفق |
 | FC-A004 | Pad/Extrude روی بدنه انتخابی STEP | پیاده‌سازی و CI تأییدشده | Run 51949758827؛ 120 تست، build و smoke موفق |
 | FC-A005 | Loft روی بدنه انتخابی STEP | پیاده‌سازی و CI تأییدشده | Run 51950182391؛ گزارش 121 تست و بسته‌بندی موفق |
-| FC-A006 | Circular Pattern پارامتریک با count، زاویه و محور X/Y/Z و پشتیبانی هدف‌گیری بدنه STEP | پیاده‌سازی، تست مدل و smoke runtime بسته‌بندی‌شده تأییدشده | Commit 82d11f91e4f3839030771ec13390669d4d085641؛ Run 51951969277؛ 125 تست، Windows build، EXE exit 0؛ smoke مستقل در Run 197 |
+| FC-A006 | Circular Pattern پارامتریک با count، زاویه و محور X/Y/Z و پشتیبانی هدف‌گیری بدنه STEP | پیاده‌سازی، تست مدل و smoke runtime بسته‌بندی‌شده تأییدشده | Commit 82d11f91e4f3839030771ec13390669d4d085641؛ Run 51951969277؛ 125 تست، Windows build، EXE exit 0؛ smoke مستقل الگوها در Run 51953972704 |
 
-| FC-A007 | Rectangular Pattern پارامتریک دو‌محوره با تعداد و فاصله مستقل X/Y و پشتیبانی هدف‌گیری بدنه STEP | پیاده‌سازی و تست مدل تأییدشده؛ smoke runtime بسته‌بندی‌شده در حال افزودن | Commit 2deb5c798e5347e8e5f5cf54a7719498edebe152؛ Run 196 موفق؛ 129 تست، Windows build و OCP diagnostics موفق |
+| FC-A007 | Rectangular Pattern پارامتریک دو‌محوره با تعداد و فاصله مستقل X/Y و پشتیبانی هدف‌گیری بدنه STEP | پیاده‌سازی، تست مدل و smoke runtime بسته‌بندی‌شده تأییدشده | Commit 2deb5c798e5347e8e5f5cf54a7719498edebe152؛ Run 196 موفق؛ Run 51953972704 smoke runtime شامل rectangular_pattern و circular_pattern را تأیید کرد |
 
 ## محدودیت‌های پذیرش باقی‌مانده
 - آزمون تعاملی با ماوس و رابط کاربری روی رایانه واقعی کاربر هنوز جداگانه لازم است.
