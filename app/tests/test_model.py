@@ -731,7 +731,8 @@ class DocumentTests(unittest.TestCase):
         for dimension, value in (("radius", 5), ("center_x", 0), ("center_y", 0), ("elevation", 0)):
             doc.add_dimension_constraint(sketch.id, dimension, value)
         self.assertEqual(doc.sketch_constraint_status(sketch.id),
-                         {"constrained": 4, "required": 4, "remaining": 0, "fully_constrained": True})
+                         {"constrained": 4, "required": 4, "remaining": 0,
+                          "fully_constrained": True, "under_constrained": False})
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "constraints.fcd"
             doc.save(path)
@@ -740,6 +741,43 @@ class DocumentTests(unittest.TestCase):
             self.assertTrue(loaded.sketch_constraint_status(sketch.id)["fully_constrained"])
         self.assertTrue(doc.undo())
         self.assertFalse(doc.sketch_constraint_status(sketch.id)["fully_constrained"])
+
+    def test_circle_diameter_constraint_drives_radius_and_round_trips(self):
+        doc = Document()
+        circle = doc.add_sketch_circle(5, center_x=2, center_y=3)
+        pad = doc.add_extrude(circle.id, 8)
+        constraint = doc.add_dimension_constraint(circle.id, "diameter", 24)
+        self.assertEqual(circle.parameters["x"], 12.0)
+        self.assertEqual(constraint["value"], 24.0)
+        self.assertTrue(doc.sketch_constraint_status(circle.id)["under_constrained"])
+        with self.assertRaisesRegex(ValueError, "از قبل"):
+            doc.add_dimension_constraint(circle.id, "radius", 12)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "diameter.fcd"
+            doc.save(path)
+            loaded = Document.load(path)
+            loaded_circle = loaded.get_feature(circle.id)
+            self.assertEqual(loaded_circle.parameters["x"], 12.0)
+            self.assertEqual(loaded_circle.constraints[0]["dimension"], "diameter")
+        self.assertTrue(doc.undo())
+        self.assertEqual(circle.parameters["x"], 5.0)
+        self.assertTrue(doc.redo())
+        self.assertEqual(circle.parameters["x"], 12.0)
+        self.assertEqual(pad.profile[0][0], -10.0)
+
+    def test_circle_diameter_constraint_validates_values_and_sketch_status(self):
+        doc = Document()
+        circle = doc.add_sketch_circle(5)
+        self.assertEqual(doc.sketch_constraint_status(circle.id),
+                         {"constrained": 0, "required": 4, "remaining": 4,
+                          "fully_constrained": False, "under_constrained": True})
+        for value in (0, -2, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                doc.add_dimension_constraint(circle.id, "diameter", value)
+        with self.assertRaises(ValueError):
+            doc.add_dimension_constraint(circle.id, "diameter", 10)
+        rectangle = doc.add_sketch_rectangle(10, 8)
+        self.assertTrue(doc.sketch_constraint_status(rectangle.id)["under_constrained"])
 
     def test_fillet_and_chamfer_can_store_selected_edge_indices(self):
         doc = Document()

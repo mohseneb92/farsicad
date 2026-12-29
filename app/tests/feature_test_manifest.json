@@ -41,5 +41,16 @@
   ],
   "FC-058": [
     "test_model:DocumentTests.test_line_length_constraint_preserves_direction_and_supports_undo_redo"
+  ],
+  "FC-059": [
+    "test_model:DocumentTests.test_circle_diameter_constraint_drives_radius_and_round_trips",
+    "test_model:DocumentTests.test_circle_diameter_constraint_validates_values_and_sketch_status"
+  ],
+  "FC-061": [
+    "test_model:DocumentTests.test_constraint_status_and_persistence_and_undo",
+    "test_model:DocumentTests.test_circle_diameter_constraint_validates_values_and_sketch_status"
+  ],
+  "FC-062": [
+    "test_model:DocumentTests.test_circle_diameter_constraint_validates_values_and_sketch_status"
   ]
 }

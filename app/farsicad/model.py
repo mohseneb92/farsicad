@@ -671,7 +671,7 @@ class Document:
 
     _SKETCH_DIMENSIONS = {
         "sketch_rectangle": {"width": "x", "height": "y", "center_x": "center_x", "center_y": "center_y", "elevation": "elevation"},
-        "sketch_circle": {"radius": "x", "center_x": "center_x", "center_y": "center_y", "elevation": "elevation"},
+        "sketch_circle": {"radius": "x", "diameter": "x", "center_x": "center_x", "center_y": "center_y", "elevation": "elevation"},
     }
 
     def add_dimension_constraint(self, sketch_id: str, dimension: str, value: float) -> dict[str, Any]:
@@ -685,13 +685,15 @@ class Document:
             raise ValueError("مقدار قید باید عددی معتبر باشد.")
         if dimension in ("width", "height", "radius") and numeric <= 0:
             raise ValueError("طول، عرض و شعاع باید بزرگ‌تر از صفر باشند.")
-        if any(item.get("dimension") == dimension for item in sketch.constraints):
+        canonical_dimension = "radius" if dimension == "diameter" else dimension
+        if any(("radius" if item.get("dimension") == "diameter" else item.get("dimension")) == canonical_dimension
+               for item in sketch.constraints):
             raise ValueError("برای این بُعد از قبل قید اندازه‌گذاری وجود دارد.")
         self._checkpoint()
         constraint = {"id": f"constraint-{uuid.uuid4().hex[:12]}",
                       "kind": "dimension", "dimension": dimension, "value": numeric}
         sketch.constraints.append(constraint)
-        sketch.parameters[mapping[dimension]] = numeric
+        sketch.parameters[mapping[dimension]] = numeric / 2.0 if dimension == "diameter" else numeric
         self._refresh_sketch_dependents(sketch)
         return constraint
 
@@ -928,10 +930,15 @@ class Document:
         if dimensions is None:
             raise ValueError("این ویژگی اسکچ قابل قیدگذاری نیست.")
         required = len(dimensions)
-        constrained = len({item.get("dimension") for item in sketch.constraints})
+        constrained_dimensions = {
+            "radius" if item.get("dimension") == "diameter" else item.get("dimension")
+            for item in sketch.constraints if item.get("dimension") in dimensions
+        }
+        constrained = len(constrained_dimensions)
+        remaining = max(0, required - constrained)
         return {"constrained": constrained, "required": required,
-                "remaining": max(0, required - constrained),
-                "fully_constrained": constrained == required}
+                "remaining": remaining, "fully_constrained": remaining == 0,
+                "under_constrained": remaining > 0}
 
     def _refresh_sketch_dependents(self, sketch: Feature) -> None:
         feature_id = sketch.id
@@ -1084,7 +1091,8 @@ class Document:
             for constraint in feature.constraints:
                 dimension = constraint.get("dimension")
                 if dimension in mapping:
-                    feature.parameters[mapping[dimension]] = float(constraint["value"])
+                    value = float(constraint["value"])
+                    feature.parameters[mapping[dimension]] = value / 2.0 if dimension == "diameter" else value
             self._refresh_sketch_dependents(feature)
 
         elif feature.kind == "sketch_rectangle":
