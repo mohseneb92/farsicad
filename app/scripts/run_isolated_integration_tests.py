@@ -58,6 +58,8 @@ def run_parent(timeout):
     env = os.environ.copy()
     env["QT_QPA_PLATFORM"] = "offscreen"
     env["PYTHONUNBUFFERED"] = "1"
+    # Ensure child unittest failures containing Persian text can be printed on Windows.
+    env["PYTHONIOENCODING"] = "utf-8"
     failures = []
 
     print(
