@@ -123,7 +123,7 @@ class MainWindow(QMainWindow):
         if self.selected_id:
             f=self.doc.get_feature(self.selected_id); self.property_title.setText(f.name)
             self.viewport.selected_sketch_id = (
-                f.id if f.kind in ("sketch_line", "sketch_polyline", "sketch_arc",
+                f.id if f.kind in ("sketch_line", "sketch_polyline", "sketch_spline", "sketch_arc",
                                    "sketch_polygon", "sketch_ellipse", "sketch_rectangle", "sketch_circle")
                 else None)
             self.viewport.update()

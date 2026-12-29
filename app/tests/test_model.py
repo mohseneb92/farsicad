@@ -178,6 +178,18 @@ class DocumentTests(unittest.TestCase):
         doc.rotate_sketch(polyline.id, 90)
         self.assertAlmostEqual(doc.get_feature(polyline.id).parameters["points"][1][1], 1.0, places=8)
 
+    def test_rotate_arc_updates_angle_parameters_and_profile(self):
+        doc = Document("Rotate arc")
+        arc = doc.add_sketch_arc(0, 0, 10, 0, 90)
+        before = list(arc.profile)
+        doc.rotate_sketch(arc.id, 90)
+        rotated = doc.get_feature(arc.id)
+        self.assertEqual(rotated.parameters["start_angle_degrees"], 90.0)
+        self.assertEqual(rotated.parameters["end_angle_degrees"], 180.0)
+        self.assertAlmostEqual(rotated.profile[0][0], 0.0, places=7)
+        self.assertAlmostEqual(rotated.profile[0][1], 10.0, places=7)
+        self.assertNotEqual(rotated.profile, before)
+
     def test_duplicate_sketch_is_independent_and_undoable(self):
         doc = Document("Duplicate")
         source = doc.add_sketch_rectangle(20, 10)

@@ -1134,8 +1134,8 @@ class Document:
             if feature.kind in {"sketch_polygon", "sketch_ellipse"}:
                 p["rotation_degrees"] = float(p.get("rotation_degrees", 0.0)) + angle
             if feature.kind == "sketch_arc":
-                p["start_angle"] = float(p.get("start_angle", 0.0)) + angle
-                p["end_angle"] = float(p.get("end_angle", 0.0)) + angle
+                p["start_angle_degrees"] = float(p.get("start_angle_degrees", 0.0)) + angle
+                p["end_angle_degrees"] = float(p.get("end_angle_degrees", 0.0)) + angle
             if feature.profile:
                 feature.profile = [rotate_point(point) for point in feature.profile]
         self._refresh_sketch_dependents(feature)
@@ -1160,9 +1160,22 @@ class Document:
             json.loads(json.dumps(source.parameters)),
             visible=source.visible, profile=list(source.profile) if source.profile is not None else None,
             constraints=[])
+        params = clone.parameters
+        if clone.kind in {"sketch_rectangle", "sketch_circle", "sketch_polygon",
+                          "sketch_ellipse", "sketch_arc"}:
+            params["center_x"] = float(params.get("center_x", 0.0)) + dx
+            params["center_y"] = float(params.get("center_y", 0.0)) + dy
+        elif clone.kind == "sketch_line":
+            for key, delta in (("start_x", dx), ("end_x", dx),
+                               ("start_y", dy), ("end_y", dy)):
+                params[key] = float(params[key]) + delta
+        else:
+            params["points"] = [[float(point[0])+dx, float(point[1])+dy]
+                                for point in params.get("points", [])]
+        if clone.profile is not None:
+            clone.profile = [(x+dx, y+dy) for x, y in clone.profile]
         self._checkpoint()
         self.features.insert(self.features.index(source)+1, clone)
-        self.translate_sketch(clone.id, dx, dy)
         return clone
 
     def translate_sketch(self, feature_id: str, delta_x: float, delta_y: float) -> None:
