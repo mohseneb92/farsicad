@@ -1072,6 +1072,7 @@ class DocumentTests(unittest.TestCase):
         pad = doc.add_extrude(sketch.id, 12.0)
         constraint = doc.add_origin_constraint(sketch.id)
         before_features = doc._state()
+        before_pad_profile = list(doc.get_feature(pad.id).profile)
         before_undo = list(doc._undo)
         before_redo = list(doc._redo)
 
@@ -1084,7 +1085,7 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(doc.get_feature(sketch.id).constraints[0]["id"], constraint["id"])
         self.assertEqual(doc.get_feature(sketch.id).parameters["center_x"], 0.0)
         self.assertEqual(doc.get_feature(sketch.id).parameters["center_y"], 0.0)
-        self.assertEqual(doc.get_feature(pad.id).profile, doc.get_feature(sketch.id).profile)
+        self.assertEqual(doc.get_feature(pad.id).profile, before_pad_profile)
 
 if __name__ == "__main__":
     unittest.main()
