@@ -146,4 +146,30 @@ class ConstraintWorkstreamTests(unittest.TestCase):
         doc.add_dimension_constraint(circle.id, "elevation", 0)
         self.assertTrue(doc.sketch_constraint_status(circle.id)["fully_constrained"])
 
+
+    def test_solver_reapplies_equal_line_length_without_changing_direction(self):
+        doc = Document("Equal line solver")
+        reference = doc.add_sketch_line(0, 0, 0, 8)
+        equal = doc.add_sketch_line(2, 1, 8, 1)
+        doc.add_sketch_relation_constraint(equal.id, reference.id, "equal")
+        self.assertAlmostEqual(equal.parameters["end_x"], 10.0, places=7)
+        self.assertAlmostEqual(equal.parameters["end_y"], 1.0, places=7)
+        reference.parameters["end_y"] = 12.0
+        equal.parameters["end_x"], equal.parameters["end_y"] = 2.0, 4.0
+        result = doc.solve_sketch_constraints(equal.id)
+        self.assertIn("equal", result["applied_dimensions"])
+        self.assertAlmostEqual(math.hypot(
+            equal.parameters["end_x"]-equal.parameters["start_x"],
+            equal.parameters["end_y"]-equal.parameters["start_y"]), 12.0, places=7)
+        self.assertAlmostEqual(equal.parameters["end_y"], 1.0, places=7)
+
+    def test_solver_rejects_conflicting_equal_line_and_length_constraints(self):
+        doc = Document("Equal line conflict")
+        reference = doc.add_sketch_line(0, 0, 0, 8)
+        equal = doc.add_sketch_line(2, 1, 8, 1)
+        doc.add_sketch_relation_constraint(equal.id, reference.id, "equal")
+        doc.add_line_length_constraint(equal.id, 5)
+        with self.assertRaisesRegex(ValueError, "تعارض"):
+            doc.solve_sketch_constraints(equal.id)
+
 if __name__ == "__main__": unittest.main()

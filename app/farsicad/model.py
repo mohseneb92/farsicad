@@ -812,8 +812,8 @@ class Document:
             if min(la, lb) <= 1e-9:
                 raise ValueError("طول هر دو خط باید مثبت باشد.")
             if relation == "equal":
-                new_x = float(p["start_x"]) + bx/lb*la
-                new_y = float(p["start_y"]) + by/lb*la
+                new_x = float(p["start_x"]) + ax/la*lb
+                new_y = float(p["start_y"]) + ay/la*lb
             else:
                 raise ValueError("قید مماس و هم‌مرکز برای خطوط مستقیم تعریف نشده است.")
         self._checkpoint()
@@ -1011,6 +1011,27 @@ class Document:
         if sketch.kind == "sketch_line":
             constraints = sketch.constraints
             lengths = [float(item["value"]) for item in constraints if item.get("kind") == "length"]
+            equal_lengths = []
+            for item in constraints:
+                if item.get("kind") != "equal":
+                    continue
+                target = self.get_feature(item.get("target_id"))
+                if target.kind != "sketch_line":
+                    raise ValueError("هدف قید طول مساوی باید خط اسکچ باشد.")
+                q = target.parameters
+                target_length = math.hypot(
+                    float(q["end_x"])-float(q["start_x"]),
+                    float(q["end_y"])-float(q["start_y"]))
+                if target_length <= 1e-9:
+                    raise ValueError("طول خط مرجع قید مساوی باید مثبت باشد.")
+                equal_lengths.append(target_length)
+            if equal_lengths and any(not math.isclose(
+                    equal_lengths[0], value, rel_tol=0.0, abs_tol=1e-9)
+                    for value in equal_lengths[1:]):
+                raise ValueError("قیود طول مساوی خط با یکدیگر تعارض دارند.")
+            if lengths and equal_lengths and not math.isclose(
+                    lengths[0], equal_lengths[0], rel_tol=0.0, abs_tol=1e-9):
+                raise ValueError("قید طول با قید طول مساوی تعارض دارد.")
             angles = [float(item["value_degrees"]) for item in constraints if item.get("kind") == "angle"]
             horizontal = any(item.get("kind") == "horizontal" for item in constraints)
             vertical = any(item.get("kind") == "vertical" for item in constraints)
@@ -1102,7 +1123,8 @@ class Document:
             radians = math.radians(angle) if angles else angle
             if radians is None:
                 radians = math.atan2(dy, dx)
-            target_length = lengths[0] if lengths else current_length
+            target_length = lengths[0] if lengths else (
+                equal_lengths[0] if equal_lengths else current_length)
             new_end = (sx + target_length*math.cos(radians), sy + target_length*math.sin(radians))
             if not all(math.isfinite(value) for value in new_end):
                 raise ValueError("حل قیود به مختصات نامعتبر منجر شد.")
@@ -1120,7 +1142,8 @@ class Document:
                 p["start_x"], p["start_y"] = sx, sy
                 p["end_x"], p["end_y"] = new_end
             return {"solved": True, "applied_dimensions": sorted(
-                        (["length"] if lengths else []) + (["angle"] if angles else []) +
+                        (["length"] if lengths else []) + (["equal"] if equal_lengths else []) +
+                        (["angle"] if angles else []) +
                         (["horizontal"] if horizontal else []) + (["vertical"] if vertical else []) +
                         [item.get("kind") for item in constraints if item.get("kind") in ("parallel", "perpendicular")]),
                     "origin_locked": False, "status": None}
