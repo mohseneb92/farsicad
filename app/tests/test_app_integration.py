@@ -596,9 +596,6 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
             window.deleteLater()
             self.app.processEvents()
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_sketch_orientation_constraint_buttons_apply_constraints_to_selected_line(self):
         window = MainWindow()
         try:
@@ -618,3 +615,5 @@ if __name__ == "__main__":
             window.deleteLater()
             self.app.processEvents()
 
+if __name__ == "__main__":
+    unittest.main()
