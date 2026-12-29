@@ -144,7 +144,7 @@ class Viewport(QWidget):
                            (self.document.features if self.document else [])
                            if feature.visible and feature.kind in (
                                "sketch_line", "sketch_polyline", "sketch_arc",
-                               "sketch_polygon", "sketch_rectangle", "sketch_circle")]
+                               "sketch_polygon", "sketch_ellipse", "sketch_rectangle", "sketch_circle")]
         cursor = (float(event.position().x()), float(event.position().y()))
         sketch_hits = []
         for feature in sketch_features:
@@ -444,7 +444,7 @@ class Viewport(QWidget):
                                for point in screen_path]
                 painter.setPen(QPen(QColor("#7fd1c8"), width, Qt.PenStyle.DashLine))
             segments = (zip(screen_path, screen_path[1:] + screen_path[:1])
-                        if feature.kind in ("sketch_polygon", "sketch_rectangle", "sketch_circle")
+                        if feature.kind in ("sketch_polygon", "sketch_ellipse", "sketch_rectangle", "sketch_circle")
                         else zip(screen_path, screen_path[1:]))
             for start, end in segments:
                 painter.drawLine(start, end)
