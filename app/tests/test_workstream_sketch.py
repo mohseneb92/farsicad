@@ -2,6 +2,28 @@ import unittest
 from farsicad.model import Document
 
 class SketchWorkstreamTests(unittest.TestCase):
+    def test_sketch_translation_updates_dependent_pad_and_history(self):
+        doc = Document("Sketch drag")
+        sketch = doc.add_sketch_rectangle(20, 10, center_x=2, center_y=3)
+        pad = doc.add_extrude(sketch.id, 8)
+        doc.translate_sketch(sketch.id, 5, -4)
+        self.assertEqual((sketch.parameters["center_x"], sketch.parameters["center_y"]), (7.0, -1.0))
+        self.assertEqual(pad.profile, [(-3.0, -6.0), (17.0, -6.0), (17.0, 4.0), (-3.0, 4.0)])
+        self.assertTrue(doc.undo())
+        restored = doc.get_feature(sketch.id)
+        self.assertEqual((restored.parameters["center_x"], restored.parameters["center_y"]), (2.0, 3.0))
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(sketch.id).parameters["center_x"], 7.0)
+
+    def test_sketch_translation_moves_polyline_and_rejects_nonfinite_delta(self):
+        doc = Document("Polyline drag")
+        line = doc.add_sketch_polyline([(0, 0), (4, 3)])
+        doc.translate_sketch(line.id, -2, 6)
+        self.assertEqual(line.parameters["points"], [[-2.0, 6.0], [2.0, 9.0]])
+        self.assertEqual(line.profile, [(-2.0, 6.0), (2.0, 9.0)])
+        with self.assertRaises(ValueError):
+            doc.translate_sketch(line.id, float("inf"), 0)
+
     def test_rectangle_and_circle_sketches_keep_independent_geometry(self):
         doc = Document("Sketch workstream")
         rect = doc.add_sketch_rectangle(40, 20, 12, -8, plane="XZ")

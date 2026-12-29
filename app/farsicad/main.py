@@ -35,6 +35,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.viewport)
         self.viewport.selectionChanged.connect(self._topology_selection_changed)
         self.viewport.sketchSelected.connect(self._sketch_selected)
+        self.viewport.sketchMoved.connect(self._sketch_moved)
         self.setStatusBar(QStatusBar()); self.statusBar().showMessage("آماده | واحد: میلی‌متر")
         self._refresh_tree()
     def _build_menu(self):
@@ -133,6 +134,17 @@ class MainWindow(QMainWindow):
         else:
             self.viewport.selected_sketch_id = None
             self.viewport.update()
+    def _sketch_moved(self, feature_id, delta_x, delta_y):
+        try:
+            self.doc.translate_sketch(feature_id, delta_x, delta_y)
+            self.selected_id = feature_id
+            self._refresh_tree()
+            self._sketch_selected(feature_id)
+            self.statusBar().showMessage(
+                f"اسکچ جابه‌جا شد: ΔX={delta_x:.2f} mm، ΔY={delta_y:.2f} mm", 3500)
+        except Exception as exc:
+            QMessageBox.warning(self, "خطای جابه‌جایی اسکچ", str(exc))
+
     def _sketch_selected(self, feature_id):
         self.selected_id = feature_id
         self.viewport.selected_sketch_id = feature_id

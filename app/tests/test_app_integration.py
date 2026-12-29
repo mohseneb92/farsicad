@@ -104,6 +104,37 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
             window.deleteLater()
             self.app.processEvents()
 
+    def test_dragging_sketch_moves_model_and_is_undoable(self):
+        from PySide6.QtCore import Qt, QPointF
+        from PySide6.QtGui import QMouseEvent
+        window = MainWindow()
+        try:
+            feature = window.doc.add_sketch_rectangle(40.0, 20.0)
+            window._refresh_tree()
+            window.show()
+            self.app.processEvents()
+            point = window.viewport._screen_point(
+                window.viewport._sketch_polyline_world_points(feature)[0])
+            start = QPointF(point)
+            end = QPointF(point.x() + 18.0, point.y() + 9.0)
+            press = QMouseEvent(QMouseEvent.Type.MouseButtonPress, start,
+                Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            release = QMouseEvent(QMouseEvent.Type.MouseButtonRelease, end,
+                Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+            self.app.sendEvent(window.viewport, press)
+            self.app.sendEvent(window.viewport, release)
+            self.app.processEvents()
+            moved = window.doc.get_feature(feature.id)
+            self.assertNotAlmostEqual(moved.parameters["center_x"], 0.0)
+            self.assertNotAlmostEqual(moved.parameters["center_y"], 0.0)
+            self.assertEqual(window.selected_id, feature.id)
+            self.assertTrue(window.doc.undo())
+            self.assertEqual(window.doc.get_feature(feature.id).parameters["center_x"], 0.0)
+        finally:
+            window.close()
+            window.deleteLater()
+            self.app.processEvents()
+
     def test_create_box_rebuilds_exact_geometry_and_updates_feature_tree(self):
         window = MainWindow()
         try:

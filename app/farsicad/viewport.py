@@ -14,6 +14,7 @@ class Viewport(QWidget):
     """Lightweight OCCT viewport with revision-local face/edge picking."""
     selectionChanged = Signal(str, int)
     sketchSelected = Signal(str)
+    sketchMoved = Signal(str, float, float)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -24,6 +25,7 @@ class Viewport(QWidget):
         self._geometry_error: str | None = None
         self.selection_mode = "edge"
         self.selected_sketch_id: str | None = None
+        self._sketch_drag = None
         self.selected_edges: list[str] = []
         self.selected_faces: list[str] = []
         self._topology_items = {"edge": [], "face": []}
@@ -167,7 +169,15 @@ class Viewport(QWidget):
                 if distance <= 9.0:
                     sketch_hits.append((distance, feature.id))
         if sketch_hits:
-            self.sketchSelected.emit(min(sketch_hits)[1])
+            feature_id = min(sketch_hits)[1]
+            self.sketchSelected.emit(feature_id)
+            feature = next(item for item in sketch_features if item.id == feature_id)
+            self._sketch_drag = {
+                "id": feature_id,
+                "plane": feature.parameters.get("plane", "XY"),
+                "scale": max(float(self._view_scale), 1e-9),
+                "start": event.position(),
+            }
             self.update()
             return
         if not self._solid_shapes:
@@ -225,6 +235,28 @@ class Viewport(QWidget):
             selected[:] = [reference]
         self.selectionChanged.emit(kind, len(selected))
         self.update()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self._sketch_drag:
+            drag = self._sketch_drag
+            self._sketch_drag = None
+            delta = event.position() - drag["start"]
+            sx, sy, scale = float(delta.x()), float(delta.y()), drag["scale"]
+            plane = drag["plane"]
+            if plane == "XY":
+                a = sx / (0.8660254037844386 * scale)
+                b = sy / (0.5 * scale)
+                dx, dy = (a + b) * 0.5, (b - a) * 0.5
+            elif plane == "XZ":
+                dx = sx / (0.8660254037844386 * scale)
+                dy = 0.5 * dx - sy / scale
+            else:
+                dx = -sx / (0.8660254037844386 * scale)
+                dy = 0.5 * dx - sy / scale
+            if abs(dx) + abs(dy) > 1e-6:
+                self.sketchMoved.emit(drag["id"], dx, dy)
+            return
+        return super().mouseReleaseEvent(event)
 
     def _draw_grid(self, painter):
         painter.setPen(QPen(QColor("#344252"), 1))

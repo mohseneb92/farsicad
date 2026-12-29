@@ -898,6 +898,38 @@ class Document:
                 body_materials.pop(body_key, None)
             feature.parameters["body_materials"] = body_materials
 
+    def translate_sketch(self, feature_id: str, delta_x: float, delta_y: float) -> None:
+        """Move a sketch entity in its own 2D plane and refresh dependent features."""
+        feature = self.get_feature(feature_id)
+        if feature.kind not in {"sketch_rectangle", "sketch_circle", "sketch_polygon",
+                                "sketch_arc", "sketch_line", "sketch_polyline"}:
+            raise ValueError("فقط هندسه اسکچ قابل جابه‌جایی است.")
+        try:
+            dx, dy = float(delta_x), float(delta_y)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("مقدار جابه‌جایی باید عددی معتبر باشد.") from exc
+        if not math.isfinite(dx) or not math.isfinite(dy):
+            raise ValueError("مقدار جابه‌جایی باید متناهی باشد.")
+        if math.hypot(dx, dy) <= 1e-12:
+            return
+        self._checkpoint()
+        params = feature.parameters
+        if feature.kind in {"sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_arc"}:
+            params["center_x"] = float(params.get("center_x", 0.0)) + dx
+            params["center_y"] = float(params.get("center_y", 0.0)) + dy
+            if feature.kind in {"sketch_polygon", "sketch_arc"}:
+                feature.profile = [(x + dx, y + dy) for x, y in (feature.profile or [])]
+        elif feature.kind == "sketch_line":
+            for key, delta in (("start_x", dx), ("end_x", dx), ("start_y", dy), ("end_y", dy)):
+                params[key] = float(params[key]) + delta
+        else:
+            points = [[float(point[0]) + dx, float(point[1]) + dy]
+                      for point in params.get("points", [])]
+            params["points"] = points
+            feature.profile = [(x, y) for x, y in points]
+        if feature.kind in {"sketch_rectangle", "sketch_circle"}:
+            self._refresh_sketch_dependents(feature)
+
     def delete_feature(self, feature_id: str) -> list[str]:
         """Delete a feature and every downstream feature that depends on it."""
         self.get_feature(feature_id)
