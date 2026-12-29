@@ -236,23 +236,34 @@ class Viewport(QWidget):
         self.selectionChanged.emit(kind, len(selected))
         self.update()
 
+    @staticmethod
+    def _screen_delta_to_sketch_delta(sx: float, sy: float, scale: float, plane: str):
+        """Invert the isometric screen projection for a principal sketch plane."""
+        scale = max(float(scale), 1e-9)
+        if plane == "XY":
+            a = sx / (0.8660254037844386 * scale)
+            b = sy / (0.5 * scale)
+            return (a + b) * 0.5, (b - a) * 0.5
+        if plane == "XZ":
+            dx = sx / (0.8660254037844386 * scale)
+            return dx, 0.5 * dx - sy / scale
+        if plane == "YZ":
+            dx = -sx / (0.8660254037844386 * scale)
+            return dx, 0.5 * dx - sy / scale
+        raise ValueError("صفحه اسکچ برای جابه‌جایی معتبر نیست.")
+
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self._sketch_drag:
             drag = self._sketch_drag
             self._sketch_drag = None
             delta = event.position() - drag["start"]
-            sx, sy, scale = float(delta.x()), float(delta.y()), drag["scale"]
-            plane = drag["plane"]
-            if plane == "XY":
-                a = sx / (0.8660254037844386 * scale)
-                b = sy / (0.5 * scale)
-                dx, dy = (a + b) * 0.5, (b - a) * 0.5
-            elif plane == "XZ":
-                dx = sx / (0.8660254037844386 * scale)
-                dy = 0.5 * dx - sy / scale
-            else:
-                dx = -sx / (0.8660254037844386 * scale)
-                dy = 0.5 * dx - sy / scale
+            sx, sy = float(delta.x()), float(delta.y())
+            # A click selects the sketch; only a deliberate pointer movement drags it.
+            if (sx * sx + sy * sy) ** 0.5 < 3.0:
+                self.update()
+                return
+            dx, dy = self._screen_delta_to_sketch_delta(
+                sx, sy, drag["scale"], drag["plane"])
             if abs(dx) + abs(dy) > 1e-6:
                 self.sketchMoved.emit(drag["id"], dx, dy)
             return

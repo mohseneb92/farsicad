@@ -200,4 +200,28 @@ class SketchWorkstreamTests(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 doc.add_sketch_arc(*args)
 
+
+    def test_polygon_translation_refreshes_dependent_pad_profile(self):
+        doc = Document("Polygon dependency")
+        sketch = doc.add_sketch_polygon(5, 10, center_x=2, center_y=-3)
+        pad = doc.add_extrude(sketch.id, 12)
+        original = list(pad.profile)
+        doc.translate_sketch(sketch.id, 4, 7)
+        expected = [(x + 4, y + 7) for x, y in original]
+        self.assertEqual(pad.profile, expected)
+        self.assertEqual(sketch.profile, expected)
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(pad.id).profile, original)
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(pad.id).profile, expected)
+
+    def test_translation_rejects_origin_constrained_sketch_without_mutation(self):
+        doc = Document("Constrained sketch")
+        sketch = doc.add_sketch_rectangle(20, 10)
+        doc.add_coincident_origin_constraint(sketch.id)
+        before = doc._state()
+        with self.assertRaisesRegex(ValueError, "قید مبدأ"):
+            doc.translate_sketch(sketch.id, 5, -2)
+        self.assertEqual(doc._state(), before)
+
 if __name__ == "__main__": unittest.main()

@@ -673,7 +673,7 @@ class Document:
                     dependent.parameters["x"], dependent.parameters["y"] = w, h
                     if dependent.kind == "revolve":
                         dependent.parameters["axis_x"] = cx - w / 2.0
-                    dependent.profile = profile
+                    dependent.profile = list(profile)
                 if dependent.kind == "loft" and feature_id in dependent.parameters.get("section_ids", []):
                     self._refresh_loft(dependent)
         elif sketch.kind == "sketch_circle":
@@ -684,6 +684,13 @@ class Document:
                     dependent.parameters["center_y"] = float(sketch.parameters.get("center_y", 0.0))
                 if dependent.kind == "loft" and feature_id in dependent.parameters.get("section_ids", []):
                     self._refresh_loft(dependent)
+        elif sketch.kind == "sketch_polygon":
+            # Polygon profiles are supported by Pad/Extrude; preserve the exact
+            # vertex topology while propagating translated coordinates downstream.
+            profile = [(float(x), float(y)) for x, y in (sketch.profile or [])]
+            for dependent in self.features:
+                if dependent.source_id == feature_id and dependent.kind == "extrude":
+                    dependent.profile = list(profile)
 
     def update_feature(self, feature_id: str, parameters: dict[str, Any]) -> None:
         """Edit supported feature parameters with validation before changing history."""
@@ -912,6 +919,8 @@ class Document:
             raise ValueError("مقدار جابه‌جایی باید متناهی باشد.")
         if math.hypot(dx, dy) <= 1e-12:
             return
+        if any(item.get("kind") == "coincident_origin" for item in feature.constraints):
+            raise ValueError("این اسکچ دارای قید مبدأ است؛ برای حفظ قید، ابتدا آن را حذف کنید.")
         self._checkpoint()
         params = feature.parameters
         if feature.kind in {"sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_arc"}:
@@ -927,8 +936,7 @@ class Document:
                       for point in params.get("points", [])]
             params["points"] = points
             feature.profile = [(x, y) for x, y in points]
-        if feature.kind in {"sketch_rectangle", "sketch_circle"}:
-            self._refresh_sketch_dependents(feature)
+        self._refresh_sketch_dependents(feature)
 
     def delete_feature(self, feature_id: str) -> list[str]:
         """Delete a feature and every downstream feature that depends on it."""

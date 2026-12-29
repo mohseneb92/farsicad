@@ -154,5 +154,56 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
             self.app.processEvents()
 
 
+
+    def test_sketch_click_below_drag_threshold_does_not_move_model(self):
+        from PySide6.QtCore import Qt, QPointF
+        from PySide6.QtGui import QMouseEvent
+        window = MainWindow()
+        try:
+            feature = window.doc.add_sketch_rectangle(40.0, 20.0)
+            window._refresh_tree()
+            window.show()
+            self.app.processEvents()
+            point = window.viewport._screen_point(
+                window.viewport._sketch_polyline_world_points(feature)[0])
+            start = QPointF(point)
+            end = QPointF(point.x() + 2.0, point.y() + 1.0)
+            press = QMouseEvent(QMouseEvent.Type.MouseButtonPress, start,
+                Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            release = QMouseEvent(QMouseEvent.Type.MouseButtonRelease, end,
+                Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+            self.app.sendEvent(window.viewport, press)
+            self.app.sendEvent(window.viewport, release)
+            self.app.processEvents()
+            moved = window.doc.get_feature(feature.id)
+            self.assertEqual((moved.parameters["center_x"], moved.parameters["center_y"]), (0.0, 0.0))
+            self.assertFalse(window.doc._undo)
+        finally:
+            window.close()
+            window.deleteLater()
+            self.app.processEvents()
+
+    def test_screen_delta_inverse_projection_for_all_sketch_planes(self):
+        from farsicad.viewport import Viewport
+        scale = 2.5
+        cases = {
+            "XY": (3.0, -4.0),
+            "XZ": (-2.0, 5.0),
+            "YZ": (6.0, 1.5),
+        }
+        for plane, (dx, dy) in cases.items():
+            if plane == "XY":
+                sx = 0.8660254037844386 * scale * (dx - dy)
+                sy = 0.5 * scale * (dx + dy)
+            elif plane == "XZ":
+                sx = 0.8660254037844386 * scale * dx
+                sy = scale * (0.5 * dx - dy)
+            else:
+                sx = -0.8660254037844386 * scale * dx
+                sy = scale * (0.5 * dx - dy)
+            actual = Viewport._screen_delta_to_sketch_delta(sx, sy, scale, plane)
+            self.assertAlmostEqual(actual[0], dx)
+            self.assertAlmostEqual(actual[1], dy)
+
 if __name__ == "__main__":
     unittest.main()
