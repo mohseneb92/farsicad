@@ -1328,6 +1328,12 @@ class DocumentTests(unittest.TestCase):
             doc.add_line_relation_constraint(first.id, other.id, "parallel")
         with self.assertRaises(ValueError):
             doc.add_line_relation_constraint(first.id, second.id, "diagonal")
+        different_level = doc.add_sketch_line(0, 0, 3, 0, elevation=2.0)
+        with self.assertRaisesRegex(ValueError, "یک صفحه"):
+            doc.add_line_relation_constraint(first.id, different_level.id, "parallel")
+        non_line = doc.add_sketch_circle(2.0)
+        with self.assertRaisesRegex(ValueError, "دو خط"):
+            doc.add_line_relation_constraint(first.id, non_line.id, "parallel")
 
 if __name__ == "__main__":
     unittest.main()
