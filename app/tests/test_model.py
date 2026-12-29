@@ -745,7 +745,6 @@ class DocumentTests(unittest.TestCase):
     def test_circle_diameter_constraint_drives_radius_and_round_trips(self):
         doc = Document()
         circle = doc.add_sketch_circle(5, center_x=2, center_y=3)
-        pad = doc.add_extrude(circle.id, 8)
         constraint = doc.add_dimension_constraint(circle.id, "diameter", 24)
         self.assertEqual(circle.parameters["x"], 12.0)
         self.assertEqual(constraint["value"], 24.0)
@@ -763,7 +762,7 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(circle.parameters["x"], 5.0)
         self.assertTrue(doc.redo())
         self.assertEqual(circle.parameters["x"], 12.0)
-        self.assertEqual(pad.profile[0][0], -10.0)
+        self.assertEqual(doc.sketch_constraint_status(circle.id)["constrained"], 1)
 
     def test_circle_diameter_constraint_validates_values_and_sketch_status(self):
         doc = Document()

@@ -683,8 +683,8 @@ class Document:
         numeric = float(value)
         if not math.isfinite(numeric):
             raise ValueError("مقدار قید باید عددی معتبر باشد.")
-        if dimension in ("width", "height", "radius") and numeric <= 0:
-            raise ValueError("طول، عرض و شعاع باید بزرگ‌تر از صفر باشند.")
+        if dimension in ("width", "height", "radius", "diameter") and numeric <= 0:
+            raise ValueError("طول، عرض، شعاع و قطر باید بزرگ‌تر از صفر باشند.")
         canonical_dimension = "radius" if dimension == "diameter" else dimension
         if any(("radius" if item.get("dimension") == "diameter" else item.get("dimension")) == canonical_dimension
                for item in sketch.constraints):
@@ -929,7 +929,7 @@ class Document:
         dimensions = self._SKETCH_DIMENSIONS.get(sketch.kind)
         if dimensions is None:
             raise ValueError("این ویژگی اسکچ قابل قیدگذاری نیست.")
-        required = len(dimensions)
+        required = len(set(dimensions.values()))
         constrained_dimensions = {
             "radius" if item.get("dimension") == "diameter" else item.get("dimension")
             for item in sketch.constraints if item.get("dimension") in dimensions
