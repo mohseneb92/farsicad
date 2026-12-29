@@ -59,6 +59,8 @@ class MainWindow(QMainWindow):
         self.grid_spacing=QDoubleSpinBox(); self.grid_spacing.setRange(0.1,10000.0); self.grid_spacing.setDecimals(1); self.grid_spacing.setValue(10.0); self.grid_spacing.setSuffix(" mm"); self.grid_spacing.setToolTip("فاصله خطوط شبکه و گام جذب"); self.grid_spacing.valueChanged.connect(self.viewport.set_grid_spacing); sl.addWidget(self.grid_spacing)
         horizontal=QPushButton("قید افقی"); horizontal.clicked.connect(lambda: self.constrain_selected_line("horizontal")); sl.addWidget(horizontal)
         vertical=QPushButton("قید عمودی"); vertical.clicked.connect(lambda: self.constrain_selected_line("vertical")); sl.addWidget(vertical)
+        parallel=QPushButton("قید موازی دو خط"); parallel.clicked.connect(lambda: self.constrain_selected_lines("parallel")); sl.addWidget(parallel)
+        perpendicular=QPushButton("قید عمود دو خط"); perpendicular.clicked.connect(lambda: self.constrain_selected_lines("perpendicular")); sl.addWidget(perpendicular)
         tabs.addTab(sketch,"اسکچ")
         view=QWidget(); vl=QHBoxLayout(view); vl.addWidget(QLabel("حالت انتخاب:"))
         edge=QPushButton("انتخاب لبه"); edge.setCheckable(True); edge.setChecked(True)
@@ -94,6 +96,18 @@ class MainWindow(QMainWindow):
         ml.addWidget(QLabel("مواد مهندسی، چگالی سفارشی و گزارش وزن"))
         tabs.addTab(materials,"مواد")
         self.addToolBarBreak(); toolbar=QToolBar("CommandManager"); toolbar.addWidget(tabs); self.addToolBar(toolbar)
+    def constrain_selected_lines(self, relation):
+        try:
+            if len(self.selected_ids) != 2:
+                raise ValueError("برای قید موازی یا عمود، دقیقاً دو خط را در درخت طراحی انتخاب کنید.")
+            constraint = self.doc.add_line_relation_constraint(
+                self.selected_ids[0], self.selected_ids[1], relation)
+            self._refresh_tree()
+            self.statusBar().showMessage(
+                f"قید {'موازی' if relation == 'parallel' else 'عمود'} اعمال شد | شناسه: {constraint['id']}", 4000)
+        except Exception as error:
+            QMessageBox.warning(self, "خطای قید هندسی", str(error))
+
     def constrain_selected_line(self, orientation):
         try:
             if not self.selected_id:
