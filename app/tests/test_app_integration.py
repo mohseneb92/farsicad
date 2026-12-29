@@ -161,6 +161,7 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
         window = MainWindow()
         try:
             feature = window.doc.add_sketch_rectangle(40.0, 20.0)
+            undo_depth = len(window.doc._undo)
             window._refresh_tree()
             window.show()
             self.app.processEvents()
@@ -177,7 +178,7 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
             self.app.processEvents()
             moved = window.doc.get_feature(feature.id)
             self.assertEqual((moved.parameters["center_x"], moved.parameters["center_y"]), (0.0, 0.0))
-            self.assertFalse(window.doc._undo)
+            self.assertEqual(len(window.doc._undo), undo_depth)
         finally:
             window.close()
             window.deleteLater()
