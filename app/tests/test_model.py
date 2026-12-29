@@ -1297,6 +1297,38 @@ class DocumentTests(unittest.TestCase):
             doc.offset_sketch(circle.id, -4.0)
         self.assertEqual(len(doc.features), before)
 
+    def test_parallel_line_relation_preserves_length_and_supports_undo_redo(self):
+        doc = Document()
+        first = doc.add_sketch_line(0, 0, 3, 4)
+        second = doc.add_sketch_line(2, 2, 8, 2)
+        constraint = doc.add_line_relation_constraint(first.id, second.id, "parallel")
+        p = doc.get_feature(first.id).parameters
+        self.assertAlmostEqual(math.hypot(p["end_x"]-p["start_x"], p["end_y"]-p["start_y"]), 5.0)
+        self.assertAlmostEqual(p["end_y"], p["start_y"])
+        self.assertEqual(doc.get_feature(first.id).constraints[-1]["target_id"], second.id)
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(first.id).parameters["end_y"], 4.0)
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(first.id).constraints[-1]["id"], constraint["id"])
+
+    def test_perpendicular_relation_and_invalid_pair_validation(self):
+        doc = Document()
+        first = doc.add_sketch_line(0, 0, 4, 0)
+        second = doc.add_sketch_line(1, 1, 1, 6)
+        doc.add_line_relation_constraint(first.id, second.id, "perpendicular")
+        p = doc.get_feature(first.id).parameters
+        self.assertAlmostEqual((p["end_x"]-p["start_x"])*(6-1) +
+                               (p["end_y"]-p["start_y"])*(1-1), 0.0)
+        with self.assertRaisesRegex(ValueError, "از قبل"):
+            doc.add_line_relation_constraint(first.id, second.id, "perpendicular")
+        with self.assertRaises(ValueError):
+            doc.add_line_relation_constraint(first.id, first.id, "parallel")
+        other = doc.add_sketch_line(0, 0, 0, 3, plane="XZ")
+        with self.assertRaisesRegex(ValueError, "یک صفحه"):
+            doc.add_line_relation_constraint(first.id, other.id, "parallel")
+        with self.assertRaises(ValueError):
+            doc.add_line_relation_constraint(first.id, second.id, "diagonal")
+
 if __name__ == "__main__":
     unittest.main()
 
