@@ -224,4 +224,52 @@ class SketchWorkstreamTests(unittest.TestCase):
             doc.translate_sketch(sketch.id, 5, -2)
         self.assertEqual(doc._state(), before)
 
+
+    def test_rectangle_translation_refreshes_pad_revolve_pocket_and_loft(self):
+        doc = Document("Rectangle drag dependents")
+        sketch = doc.add_sketch_rectangle(20, 10, center_x=2, center_y=3)
+        pad = doc.add_extrude(sketch.id, 8)
+        pocket = doc.add_pocket(sketch.id, 2)
+        revolve = doc.add_revolve(sketch.id)
+        upper = doc.add_sketch_rectangle(12, 8, elevation=25)
+        loft = doc.add_loft([sketch.id, upper.id])
+
+        original_profile = list(pad.profile)
+        doc.translate_sketch(sketch.id, 5, -4)
+        expected = [(x + 5, y - 4) for x, y in original_profile]
+        self.assertEqual(pad.profile, expected)
+        self.assertEqual(pocket.profile, expected)
+        self.assertEqual(revolve.profile, expected)
+        self.assertEqual(revolve.parameters["axis_x"], -3.0)
+        self.assertEqual(loft.parameters["sections"][0], expected)
+        self.assertEqual(loft.parameters["heights"], [0.0, 25.0])
+
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(pad.id).profile, original_profile)
+        self.assertEqual(doc.get_feature(revolve.id).parameters["axis_x"], -8.0)
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(pocket.id).profile, expected)
+        self.assertEqual(doc.get_feature(loft.id).parameters["sections"][0], expected)
+
+    def test_circle_translation_refreshes_hole_and_loft_dependents(self):
+        doc = Document("Circle drag dependents")
+        base = doc.add_sketch_rectangle(40, 30)
+        doc.add_extrude(base.id, 20)
+        circle = doc.add_sketch_circle(5, center_x=2, center_y=3, elevation=0)
+        hole = doc.add_hole(circle.id, 12)
+        upper = doc.add_sketch_circle(3, center_x=2, center_y=3, elevation=25)
+        loft = doc.add_loft([circle.id, upper.id])
+
+        doc.translate_sketch(circle.id, -4, 6)
+        self.assertEqual((hole.parameters["center_x"], hole.parameters["center_y"]), (-2.0, 9.0))
+        self.assertEqual(loft.parameters["sections"][0][0], (3.0, 9.0))
+        self.assertEqual(loft.parameters["heights"], [0.0, 25.0])
+
+        self.assertTrue(doc.undo())
+        restored_hole = doc.get_feature(hole.id)
+        self.assertEqual((restored_hole.parameters["center_x"],
+                          restored_hole.parameters["center_y"]), (2.0, 3.0))
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(hole.id).parameters["center_x"], -2.0)
+
 if __name__ == "__main__": unittest.main()

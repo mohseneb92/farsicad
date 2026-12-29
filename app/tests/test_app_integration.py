@@ -242,5 +242,40 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
             self.assertAlmostEqual(actual[0], dx)
             self.assertAlmostEqual(actual[1], dy)
 
+
+    def test_dragging_sketch_preserves_local_coordinates_on_all_planes(self):
+        from PySide6.QtCore import Qt, QPointF
+        from PySide6.QtGui import QMouseEvent
+        for plane in ("XY", "XZ", "YZ"):
+            window = MainWindow()
+            try:
+                feature = window.doc.add_sketch_rectangle(40.0, 20.0, plane=plane)
+                window._refresh_tree()
+                window.show()
+                self.app.processEvents()
+                point = window.viewport._screen_point(
+                    window.viewport._sketch_polyline_world_points(feature)[0])
+                start = QPointF(point)
+                end = QPointF(point.x() + 18.0, point.y() - 11.0)
+                press = QMouseEvent(QMouseEvent.Type.MouseButtonPress, start,
+                    Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+                self.app.sendEvent(window.viewport, press)
+                self.assertIsNotNone(window.viewport._sketch_drag)
+                scale = window.viewport._sketch_drag["scale"]
+                expected = window.viewport._screen_delta_to_sketch_delta(
+                    18.0, -11.0, scale, plane)
+                release = QMouseEvent(QMouseEvent.Type.MouseButtonRelease, end,
+                    Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+                self.app.sendEvent(window.viewport, release)
+                self.app.processEvents()
+                moved = window.doc.get_feature(feature.id)
+                self.assertAlmostEqual(moved.parameters["center_x"], expected[0], places=6)
+                self.assertAlmostEqual(moved.parameters["center_y"], expected[1], places=6)
+                self.assertIsNone(window.viewport._sketch_drag)
+            finally:
+                window.close()
+                window.deleteLater()
+                self.app.processEvents()
+
 if __name__ == "__main__":
     unittest.main()
