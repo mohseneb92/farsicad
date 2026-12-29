@@ -53,7 +53,7 @@ class MainWindow(QMainWindow):
         for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("Hole",self.add_hole),("Revolve",self.add_revolve),("Loft",self.add_loft),("Fillet",self.add_fillet),("Chamfer",self.add_chamfer),("الگوی خطی",self.add_linear_pattern),("قرینه‌سازی",self.add_mirror),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
             b=QPushButton(label); b.clicked.connect(fn); row.addWidget(b)
         tabs.addTab(home,"مدل‌سازی")
-        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); line=QPushButton("خط مستقیم"); line.clicked.connect(self.add_line_sketch); arc=QPushButton("کمان"); arc.clicked.connect(self.add_arc_sketch); polyline=QPushButton("چندخطی"); polyline.clicked.connect(self.add_polyline_sketch); polygon=QPushButton("چندضلعی"); polygon.clicked.connect(self.add_polygon_sketch); sl.addWidget(polygon); sl.addWidget(arc); sl.addWidget(polyline); sl.addWidget(line); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("ابزارهای ترسیم دوبعدی")); tabs.addTab(sketch,"اسکچ")
+        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); line=QPushButton("خط مستقیم"); line.clicked.connect(self.add_line_sketch); arc=QPushButton("کمان"); arc.clicked.connect(self.add_arc_sketch); polyline=QPushButton("چندخطی"); polyline.clicked.connect(self.add_polyline_sketch); polygon=QPushButton("چندضلعی"); polygon.clicked.connect(self.add_polygon_sketch); ellipse=QPushButton("بیضی"); ellipse.clicked.connect(self.add_ellipse_sketch); sl.addWidget(ellipse); sl.addWidget(polygon); sl.addWidget(arc); sl.addWidget(polyline); sl.addWidget(line); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("ابزارهای ترسیم دوبعدی")); tabs.addTab(sketch,"اسکچ")
         view=QWidget(); vl=QHBoxLayout(view); vl.addWidget(QLabel("حالت انتخاب:"))
         edge=QPushButton("انتخاب لبه"); edge.setCheckable(True); edge.setChecked(True)
         face=QPushButton("انتخاب سطح"); face.setCheckable(True)
@@ -108,7 +108,7 @@ class MainWindow(QMainWindow):
             label = f.name
             if f.kind == "imported_step":
                 label += "  |  بدنه‌های واردشده از STEP"
-            if f.kind in ("sketch_rectangle", "sketch_polygon"):
+            if f.kind in ("sketch_rectangle", "sketch_polygon", "sketch_ellipse"):
                 plane = f.parameters.get("plane", "XY")
                 elevation = float(f.parameters.get("elevation", 0.0))
                 label += f"  |  {plane}  |  Z={elevation:.2f} mm"
@@ -124,7 +124,7 @@ class MainWindow(QMainWindow):
             f=self.doc.get_feature(self.selected_id); self.property_title.setText(f.name)
             self.viewport.selected_sketch_id = (
                 f.id if f.kind in ("sketch_line", "sketch_polyline", "sketch_arc",
-                                   "sketch_polygon", "sketch_rectangle", "sketch_circle")
+                                   "sketch_polygon", "sketch_ellipse", "sketch_rectangle", "sketch_circle")
                 else None)
             self.viewport.update()
             for k,v in f.parameters.items():
@@ -307,6 +307,42 @@ class MainWindow(QMainWindow):
         except Exception as error:
             QMessageBox.warning(self, "خطای ترسیم چندخطی", str(error))
 
+    def add_ellipse_sketch(self):
+        try:
+            values = []
+            prompts = [
+                ("شعاع اصلی X (میلی‌متر):", 20.0),
+                ("شعاع اصلی Y (میلی‌متر):", 10.0),
+                ("مرکز X (میلی‌متر):", 0.0),
+                ("مرکز Y (میلی‌متر):", 0.0),
+                ("زاویه چرخش (درجه):", 0.0),
+            ]
+            for prompt, default in prompts:
+                value, accepted = QInputDialog.getDouble(
+                    self, "ترسیم بیضی", prompt, default,
+                    -100000.0, 100000.0, 2)
+                if not accepted:
+                    return
+                values.append(value)
+            if values[0] <= 0 or values[1] <= 0:
+                raise ValueError("هر دو شعاع بیضی باید بزرگ‌تر از صفر باشند.")
+            plane, accepted = QInputDialog.getItem(
+                self, "صفحه اسکچ", "صفحه مرجع:", ["XY", "XZ", "YZ"], 0, False)
+            if not accepted:
+                return
+            elevation, accepted = QInputDialog.getDouble(
+                self, "ارتفاع صفحه اسکچ", "ارتفاع صفحه (میلی‌متر):",
+                0.0, -100000.0, 100000.0, 2)
+            if not accepted:
+                return
+            feature = self.doc.add_sketch_ellipse(
+                values[0], values[1], center_x=values[2], center_y=values[3],
+                rotation_degrees=values[4], plane=plane, elevation=elevation)
+            self._refresh_tree()
+            self.statusBar().showMessage(f"{feature.name} ساخته شد", 4000)
+        except Exception as error:
+            QMessageBox.warning(self, "خطای ترسیم بیضی", str(error))
+
     def add_circle_sketch(self):
         try:
             center_x, ok = QInputDialog.getDouble(self, "اسکچ دایره", "مرکز در راستای X (میلی‌متر):", 0.0, -100000.0, 100000.0, 2)
@@ -321,7 +357,7 @@ class MainWindow(QMainWindow):
             return
         try:
             sketch = self.doc.get_feature(self.selected_id)
-            if sketch.kind not in ("sketch_rectangle", "sketch_polygon"):
+            if sketch.kind not in ("sketch_rectangle", "sketch_polygon", "sketch_ellipse"):
                 raise ValueError("برای Pad باید اسکچ بسته مستطیلی یا چندضلعی انتخاب شود.")
             feature = self.doc.add_extrude(sketch.id, self.spin["z"].value())
             self._refresh_tree()

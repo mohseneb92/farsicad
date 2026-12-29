@@ -158,7 +158,7 @@ class Viewport(QWidget):
                 continue
             projected = [self._screen_point(point) for point in world]
             pairs = list(zip(projected, projected[1:]))
-            if feature.kind in ("sketch_polygon", "sketch_rectangle", "sketch_circle"):
+            if feature.kind in ("sketch_polygon", "sketch_ellipse", "sketch_rectangle", "sketch_circle"):
                 pairs.append((projected[-1], projected[0]))
             for start, end in pairs:
                 dx, dy = end.x() - start.x(), end.y() - start.y()
@@ -407,6 +407,8 @@ class Viewport(QWidget):
             coordinates = [(cx+radius*__import__("math").cos(i*__import__("math").tau/64),
                             cy+radius*__import__("math").sin(i*__import__("math").tau/64))
                            for i in range(64)]
+        elif feature.kind == "sketch_ellipse":
+            coordinates = feature.profile or []
         else:
             coordinates = (feature.profile or []) if feature.kind in ("sketch_arc", "sketch_polygon") else parameters.get("points", [])
         return [mapper(float(point[0]), float(point[1])) for point in coordinates]
@@ -414,7 +416,7 @@ class Viewport(QWidget):
     def _draw_sketch_lines(self, painter):
         features = [feature for feature in
                     (self.document.features if self.document else [])
-                    if feature.visible and feature.kind in ("sketch_line", "sketch_polyline", "sketch_arc", "sketch_polygon", "sketch_rectangle", "sketch_circle")]
+                    if feature.visible and feature.kind in ("sketch_line", "sketch_polyline", "sketch_arc", "sketch_polygon", "sketch_ellipse", "sketch_rectangle", "sketch_circle")]
         if not features:
             return False
         paths = []

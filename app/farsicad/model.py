@@ -235,11 +235,48 @@ class Document:
         self.features.append(feature)
         return feature
 
+    def add_sketch_ellipse(self, radius_x: float, radius_y: float,
+                           center_x: float = 0.0, center_y: float = 0.0,
+                           rotation_degrees: float = 0.0, plane: str = "XY",
+                           elevation: float = 0.0) -> Feature:
+        """Create a closed, sampled ellipse profile in a principal sketch plane."""
+        try:
+            values = tuple(float(value) for value in
+                           (radius_x, radius_y, center_x, center_y,
+                            rotation_degrees, elevation))
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("ابعاد و موقعیت بیضی باید عددی معتبر باشند.") from exc
+        if not all(math.isfinite(value) for value in values):
+            raise ValueError("پارامترهای بیضی باید متناهی باشند.")
+        rx, ry, cx, cy, rotation, level = values
+        if rx <= 0 or ry <= 0:
+            raise ValueError("شعاع‌های اصلی بیضی باید بزرگ‌تر از صفر باشند.")
+        if plane not in ("XY", "XZ", "YZ"):
+            raise ValueError("صفحه بیضی باید XY، XZ یا YZ باشد.")
+        angle = math.radians(rotation)
+        cosine, sine = math.cos(angle), math.sin(angle)
+        profile = []
+        for index in range(96):
+            theta = math.tau * index / 96
+            x, y = rx * math.cos(theta), ry * math.sin(theta)
+            profile.append((cx + x * cosine - y * sine,
+                            cy + x * sine + y * cosine))
+        self._checkpoint()
+        number = sum(f.kind.startswith("sketch") for f in self.features) + 1
+        feature = Feature(
+            f"feature-{uuid.uuid4().hex[:12]}", "sketch_ellipse",
+            f"اسکچ بیضی {number}",
+            {"radius_x": rx, "radius_y": ry, "center_x": cx, "center_y": cy,
+             "rotation_degrees": rotation, "plane": plane, "elevation": level},
+            True, None, profile)
+        self.features.append(feature)
+        return feature
+
     def add_extrude(self, sketch_id: str, depth: float, target_id=None,
                     target_body_index=0) -> Feature:
         sketch = self.get_feature(sketch_id)
-        if sketch.kind not in ("sketch_rectangle", "sketch_polygon"):
-            raise ValueError("برای Pad باید اسکچ مستطیلی یا چندضلعی انتخاب شود.")
+        if sketch.kind not in ("sketch_rectangle", "sketch_polygon", "sketch_ellipse"):
+            raise ValueError("برای Pad باید اسکچ بسته مستطیلی، چندضلعی یا بیضی انتخاب شود.")
         if not math.isfinite(float(depth)) or depth <= 0:
             raise ValueError("طول اکسترود باید عددی محدود و بزرگ‌تر از صفر باشد.")
         target = None
@@ -247,7 +284,7 @@ class Document:
         if target_id is not None:
             target = self._resolve_solid_target(target_id, include_imported=True)
         self._checkpoint()
-        if sketch.kind == "sketch_polygon":
+        if sketch.kind in ("sketch_polygon", "sketch_ellipse"):
             profile = list(sketch.profile or [])
             w = h = 0.0
         else:
@@ -684,7 +721,7 @@ class Document:
                     dependent.parameters["center_y"] = float(sketch.parameters.get("center_y", 0.0))
                 if dependent.kind == "loft" and feature_id in dependent.parameters.get("section_ids", []):
                     self._refresh_loft(dependent)
-        elif sketch.kind == "sketch_polygon":
+        elif sketch.kind in ("sketch_polygon", "sketch_ellipse"):
             # Polygon profiles are supported by Pad/Extrude; preserve the exact
             # vertex topology while propagating translated coordinates downstream.
             profile = [(float(x), float(y)) for x, y in (sketch.profile or [])]
@@ -908,7 +945,7 @@ class Document:
     def translate_sketch(self, feature_id: str, delta_x: float, delta_y: float) -> None:
         """Move a sketch entity in its own 2D plane and refresh dependent features."""
         feature = self.get_feature(feature_id)
-        if feature.kind not in {"sketch_rectangle", "sketch_circle", "sketch_polygon",
+        if feature.kind not in {"sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_ellipse",
                                 "sketch_arc", "sketch_line", "sketch_polyline"}:
             raise ValueError("فقط هندسه اسکچ قابل جابه‌جایی است.")
         try:
@@ -923,10 +960,10 @@ class Document:
             raise ValueError("این اسکچ دارای قید مبدأ است؛ برای حفظ قید، ابتدا آن را حذف کنید.")
         self._checkpoint()
         params = feature.parameters
-        if feature.kind in {"sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_arc"}:
+        if feature.kind in {"sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_ellipse", "sketch_arc"}:
             params["center_x"] = float(params.get("center_x", 0.0)) + dx
             params["center_y"] = float(params.get("center_y", 0.0)) + dy
-            if feature.kind in {"sketch_polygon", "sketch_arc"}:
+            if feature.kind in {"sketch_polygon", "sketch_ellipse", "sketch_arc"}:
                 feature.profile = [(x + dx, y + dy) for x, y in (feature.profile or [])]
         elif feature.kind == "sketch_line":
             for key, delta in (("start_x", dx), ("end_x", dx), ("start_y", dy), ("end_y", dy)):
@@ -1006,7 +1043,7 @@ class Document:
         issues: list[dict[str, str]] = []
         seen: dict[str, Feature] = {}
         known_kinds = {
-            "box", "sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_line", "sketch_polyline", "sketch_arc", "imported_step",
+            "box", "sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_ellipse", "sketch_line", "sketch_polyline", "sketch_arc", "imported_step",
             "extrude", "revolve", "loft", "pocket", "hole", "fillet",
             "chamfer", "linear_pattern", "circular_pattern",
             "rectangular_pattern", "mirror",
@@ -1104,7 +1141,7 @@ class Document:
                 source = seen.get(source_id) if source_id else None
                 if source is None:
                     add(feature, "missing_sketch", "اسکچ مرجع وجود ندارد یا پیش از این ویژگی تعریف نشده است.")
-                elif source.kind not in ("sketch_rectangle", "sketch_circle", "sketch_polygon"):
+                elif source.kind not in ("sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_ellipse"):
                     add(feature, "invalid_sketch", "مرجع این عملیات باید یک اسکچ معتبر باشد.")
             if kind == "loft":
                 section_ids = parameters.get("section_ids", [])

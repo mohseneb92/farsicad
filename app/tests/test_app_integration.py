@@ -13,6 +13,33 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
+    def test_ellipse_sketch_ui_draws_profile_and_pads_to_valid_solid(self):
+        window = MainWindow()
+        try:
+            with patch("farsicad.main.QInputDialog.getDouble",
+                       side_effect=[(18.0, True), (9.0, True), (2.0, True),
+                                    (-3.0, True), (25.0, True), (4.0, True)]), \
+                 patch("farsicad.main.QInputDialog.getItem", return_value=("XZ", True)):
+                window.add_ellipse_sketch()
+            ellipse = window.doc.features[0]
+            self.assertEqual(ellipse.kind, "sketch_ellipse")
+            self.assertEqual(len(ellipse.profile), 96)
+            self.assertEqual(window.tree.topLevelItem(0).childCount(), 1)
+            world_points = window.viewport._sketch_polyline_world_points(ellipse)
+            self.assertEqual(len(world_points), 96)
+            self.assertTrue(all(abs(point[1] - 4.0) < 1e-8 for point in world_points))
+            window.selected_id = ellipse.id
+            window.spin["z"].setValue(12.0)
+            window.add_extrude()
+            self.assertEqual(window.doc.features[-1].kind, "extrude")
+            self.assertEqual(len(window.viewport._solid_shapes), 1)
+            self.assertTrue(window.doc.undo())
+            self.assertEqual(len(window.doc.features), 1)
+        finally:
+            window.close()
+            window.deleteLater()
+            self.app.processEvents()
+
     def test_polygon_sketch_ui_draws_closed_profile_and_pads_to_valid_solid(self):
         window = MainWindow()
         try:

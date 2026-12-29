@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+import math
 from pathlib import Path
 from farsicad.model import Document, box_mesh, extrude_mesh
 
@@ -414,6 +415,38 @@ class DocumentTests(unittest.TestCase):
 
     def test_invalid_dimensions(self):
         with self.assertRaises(ValueError): Document().add_box(0,2,3)
+    def test_ellipse_sketch_profile_validation_translation_and_history(self):
+        doc = Document()
+        ellipse = doc.add_sketch_ellipse(20, 10, center_x=3, center_y=-4,
+                                         rotation_degrees=30, plane="XZ", elevation=7)
+        self.assertEqual(ellipse.kind, "sketch_ellipse")
+        self.assertEqual(len(ellipse.profile), 96)
+        self.assertAlmostEqual(ellipse.profile[0][0], 3 + 20 * math.cos(math.radians(30)))
+        self.assertEqual(doc.validate_history()["issue_count"], 0)
+        with self.assertRaises(ValueError):
+            doc.add_sketch_ellipse(0, 10)
+        with self.assertRaises(ValueError):
+            doc.add_sketch_ellipse(10, float("inf"))
+        doc.translate_sketch(ellipse.id, 5, 6)
+        self.assertAlmostEqual(ellipse.parameters["center_x"], 8)
+        self.assertAlmostEqual(ellipse.parameters["center_y"], 2)
+        self.assertAlmostEqual(ellipse.profile[0][0],
+                               8 + 20 * math.cos(math.radians(30)))
+        self.assertTrue(doc.undo())
+        self.assertAlmostEqual(doc.get_feature(ellipse.id).parameters["center_x"], 3)
+        self.assertTrue(doc.redo())
+        self.assertAlmostEqual(doc.get_feature(ellipse.id).parameters["center_x"], 8)
+
+    def test_ellipse_profile_can_drive_pad_and_refresh_after_move(self):
+        doc = Document()
+        ellipse = doc.add_sketch_ellipse(15, 8, plane="XY")
+        pad = doc.add_extrude(ellipse.id, 12)
+        self.assertEqual(pad.profile, ellipse.profile)
+        doc.translate_sketch(ellipse.id, 4, -3)
+        self.assertEqual(pad.profile, ellipse.profile)
+        self.assertAlmostEqual(pad.profile[0][0], 19)
+        self.assertEqual(doc.validate_history()["issue_count"], 0)
+
     def test_sketch_pad_and_dependency(self):
         doc=Document(); sketch=doc.add_sketch_rectangle(40,20); pad=doc.add_extrude(sketch.id,15)
         doc.update_feature(sketch.id,{"x":60,"y":30,"z":0})
