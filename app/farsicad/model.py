@@ -197,6 +197,40 @@ class Document:
         self.features.append(feature)
         return feature
 
+    def add_sketch_spline(self, points, plane: str = "XY", elevation: float = 0.0) -> Feature:
+        """Create a smooth open Catmull-Rom spline through three or more control points."""
+        if plane not in ("XY", "XZ", "YZ"):
+            raise ValueError("صفحه منحنی باید XY، XZ یا YZ باشد.")
+        try:
+            controls = [(float(point[0]), float(point[1])) for point in points]
+            level = float(elevation)
+        except (TypeError, ValueError, IndexError, OverflowError) as exc:
+            raise ValueError("نقاط منحنی باید زوج مختصات عددی معتبر باشند.") from exc
+        if len(controls) < 3 or len(controls) > 64:
+            raise ValueError("منحنی باید بین ۳ تا ۶۴ نقطه کنترل داشته باشد.")
+        if not math.isfinite(level) or not all(math.isfinite(v) for p in controls for v in p):
+            raise ValueError("مختصات منحنی باید متناهی باشند.")
+        if any(math.hypot(b[0]-a[0], b[1]-a[1]) <= 1e-9 for a,b in zip(controls, controls[1:])):
+            raise ValueError("نقاط متوالی منحنی نباید یکسان باشند.")
+        padded = [controls[0], *controls, controls[-1]]
+        profile = []
+        for segment in range(1, len(padded)-2):
+            p0,p1,p2,p3 = padded[segment-1:segment+3]
+            for step in range(16):
+                t=step/16.0; t2=t*t; t3=t2*t
+                x=0.5*((2*p1[0])+(-p0[0]+p2[0])*t+(2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t2+(-p0[0]+3*p1[0]-3*p2[0]+p3[0])*t3)
+                y=0.5*((2*p1[1])+(-p0[1]+p2[1])*t+(2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2+(-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3)
+                profile.append((x,y))
+        profile.append(controls[-1])
+        self._checkpoint()
+        number = sum(f.kind.startswith("sketch") for f in self.features) + 1
+        feature = Feature(f"feature-{uuid.uuid4().hex[:12]}", "sketch_spline",
+                          f"منحنی آزاد {number}",
+                          {"points": [[x,y] for x,y in controls], "plane": plane, "elevation": level},
+                          True, None, profile)
+        self.features.append(feature)
+        return feature
+
     def add_sketch_line(self, start_x: float, start_y: float, end_x: float, end_y: float,
                         plane: str = "XY", elevation: float = 0.0) -> Feature:
         """Create a finite, non-zero-length line segment in a principal sketch plane."""
@@ -946,7 +980,7 @@ class Document:
         """Move a sketch entity in its own 2D plane and refresh dependent features."""
         feature = self.get_feature(feature_id)
         if feature.kind not in {"sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_ellipse",
-                                "sketch_arc", "sketch_line", "sketch_polyline"}:
+                                "sketch_arc", "sketch_line", "sketch_polyline", "sketch_spline"}:
             raise ValueError("فقط هندسه اسکچ قابل جابه‌جایی است.")
         try:
             dx, dy = float(delta_x), float(delta_y)
@@ -1043,7 +1077,7 @@ class Document:
         issues: list[dict[str, str]] = []
         seen: dict[str, Feature] = {}
         known_kinds = {
-            "box", "sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_ellipse", "sketch_line", "sketch_polyline", "sketch_arc", "imported_step",
+            "box", "sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_ellipse", "sketch_line", "sketch_polyline", "sketch_spline", "sketch_arc", "imported_step",
             "extrude", "revolve", "loft", "pocket", "hole", "fillet",
             "chamfer", "linear_pattern", "circular_pattern",
             "rectangular_pattern", "mirror",

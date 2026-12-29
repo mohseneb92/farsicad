@@ -84,6 +84,24 @@ class DocumentTests(unittest.TestCase):
         self.assertFalse(report["is_valid"])
         self.assertGreaterEqual(codes.count("non_finite_parameter"), 3)
 
+    def test_spline_interpolates_control_points_and_supports_undo_redo_and_translation(self):
+        doc = Document("Spline")
+        controls = [(0, 0), (10, 15), (20, -5), (30, 0)]
+        spline = doc.add_sketch_spline(controls, plane="XZ", elevation=7)
+        self.assertEqual(spline.kind, "sketch_spline")
+        self.assertEqual(spline.profile[0], controls[0])
+        self.assertEqual(spline.profile[-1], controls[-1])
+        self.assertGreater(len(spline.profile), len(controls))
+        self.assertTrue(all(math.isfinite(v) for p in spline.profile for v in p))
+        doc.translate_sketch(spline.id, 4, -2)
+        self.assertEqual(spline.profile[0], (4.0, -2.0))
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(spline.id).profile[0], controls[0])
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(spline.id).profile[0], (4.0, -2.0))
+        with self.assertRaises(ValueError):
+            doc.add_sketch_spline([(0, 0), (0, 0), (2, 2)])
+
     def test_add_undo_redo(self):
         doc=Document(); doc.add_box(10,20,30)
         self.assertEqual(len(doc.features),1); self.assertTrue(doc.undo()); self.assertEqual(len(doc.features),0)

@@ -13,6 +13,25 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
+    def test_spline_sketch_ui_creates_open_smooth_curve_and_viewport_path(self):
+        from farsicad.model import Document
+        from farsicad.viewport import Viewport
+        doc = Document("Spline UI integration")
+        spline = doc.add_sketch_spline([(0, 0), (10, 15), (20, -5), (30, 0)], plane="YZ", elevation=6)
+        viewport = Viewport()
+        try:
+            viewport.set_document(doc)
+            points = viewport._sketch_polyline_world_points(spline)
+            self.assertEqual(len(points), len(spline.profile))
+            self.assertGreater(len(points), 40)
+            self.assertTrue(all(abs(point[0] - 6.0) < 1e-9 for point in points))
+            self.assertEqual(points[0], (6.0, 0.0, 0.0))
+            self.assertEqual(points[-1], (6.0, 30.0, 0.0))
+        finally:
+            viewport.close()
+            viewport.deleteLater()
+            self.app.processEvents()
+
     def test_ellipse_sketch_ui_draws_profile_and_pads_to_valid_solid(self):
         window = MainWindow()
         try:

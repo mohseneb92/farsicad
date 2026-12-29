@@ -53,7 +53,7 @@ class MainWindow(QMainWindow):
         for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("Hole",self.add_hole),("Revolve",self.add_revolve),("Loft",self.add_loft),("Fillet",self.add_fillet),("Chamfer",self.add_chamfer),("الگوی خطی",self.add_linear_pattern),("قرینه‌سازی",self.add_mirror),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
             b=QPushButton(label); b.clicked.connect(fn); row.addWidget(b)
         tabs.addTab(home,"مدل‌سازی")
-        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); line=QPushButton("خط مستقیم"); line.clicked.connect(self.add_line_sketch); arc=QPushButton("کمان"); arc.clicked.connect(self.add_arc_sketch); polyline=QPushButton("چندخطی"); polyline.clicked.connect(self.add_polyline_sketch); polygon=QPushButton("چندضلعی"); polygon.clicked.connect(self.add_polygon_sketch); ellipse=QPushButton("بیضی"); ellipse.clicked.connect(self.add_ellipse_sketch); sl.addWidget(ellipse); sl.addWidget(polygon); sl.addWidget(arc); sl.addWidget(polyline); sl.addWidget(line); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("ابزارهای ترسیم دوبعدی")); tabs.addTab(sketch,"اسکچ")
+        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); line=QPushButton("خط مستقیم"); line.clicked.connect(self.add_line_sketch); arc=QPushButton("کمان"); arc.clicked.connect(self.add_arc_sketch); polyline=QPushButton("چندخطی"); polyline.clicked.connect(self.add_polyline_sketch); spline=QPushButton("Spline"); spline.clicked.connect(self.add_spline_sketch); polygon=QPushButton("چندضلعی"); polygon.clicked.connect(self.add_polygon_sketch); ellipse=QPushButton("بیضی"); ellipse.clicked.connect(self.add_ellipse_sketch); sl.addWidget(ellipse); sl.addWidget(spline); sl.addWidget(polygon); sl.addWidget(arc); sl.addWidget(polyline); sl.addWidget(line); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("ابزارهای ترسیم دوبعدی")); tabs.addTab(sketch,"اسکچ")
         view=QWidget(); vl=QHBoxLayout(view); vl.addWidget(QLabel("حالت انتخاب:"))
         edge=QPushButton("انتخاب لبه"); edge.setCheckable(True); edge.setChecked(True)
         face=QPushButton("انتخاب سطح"); face.setCheckable(True)
@@ -306,6 +306,40 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"{feature.name} ساخته شد", 4000)
         except Exception as error:
             QMessageBox.warning(self, "خطای ترسیم چندخطی", str(error))
+
+    def add_spline_sketch(self):
+        try:
+            count, accepted = QInputDialog.getInt(
+                self, "ترسیم منحنی آزاد", "تعداد نقاط کنترل (۳ تا ۶۴):", 4, 3, 64)
+            if not accepted:
+                return
+            points = []
+            for index in range(count):
+                x, ok = QInputDialog.getDouble(
+                    self, "ترسیم منحنی آزاد", f"نقطه {index+1} - X (میلی‌متر):",
+                    0.0, -100000.0, 100000.0, 2)
+                if not ok:
+                    return
+                y, ok = QInputDialog.getDouble(
+                    self, "ترسیم منحنی آزاد", f"نقطه {index+1} - Y (میلی‌متر):",
+                    0.0, -100000.0, 100000.0, 2)
+                if not ok:
+                    return
+                points.append((x, y))
+            plane, ok = QInputDialog.getItem(
+                self, "صفحه اسکچ", "صفحه مرجع:", ["XY", "XZ", "YZ"], 0, False)
+            if not ok:
+                return
+            elevation, ok = QInputDialog.getDouble(
+                self, "ارتفاع صفحه اسکچ", "ارتفاع صفحه (میلی‌متر):",
+                0.0, -100000.0, 100000.0, 2)
+            if not ok:
+                return
+            feature = self.doc.add_sketch_spline(points, plane=plane, elevation=elevation)
+            self._refresh_tree()
+            self.statusBar().showMessage(f"{feature.name} ساخته شد", 4000)
+        except Exception as error:
+            QMessageBox.warning(self, "خطای ترسیم منحنی آزاد", str(error))
 
     def add_ellipse_sketch(self):
         try:

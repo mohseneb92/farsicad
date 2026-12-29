@@ -143,7 +143,7 @@ class Viewport(QWidget):
         sketch_features = [feature for feature in
                            (self.document.features if self.document else [])
                            if feature.visible and feature.kind in (
-                               "sketch_line", "sketch_polyline", "sketch_arc",
+                               "sketch_line", "sketch_polyline", "sketch_spline", "sketch_arc",
                                "sketch_polygon", "sketch_ellipse", "sketch_rectangle", "sketch_circle")]
         cursor = (float(event.position().x()), float(event.position().y()))
         sketch_hits = []
@@ -410,7 +410,7 @@ class Viewport(QWidget):
         elif feature.kind == "sketch_ellipse":
             coordinates = feature.profile or []
         else:
-            coordinates = (feature.profile or []) if feature.kind in ("sketch_arc", "sketch_polygon") else parameters.get("points", [])
+            coordinates = (feature.profile or []) if feature.kind in ("sketch_arc", "sketch_polygon", "sketch_spline") else parameters.get("points", [])
         return [mapper(float(point[0]), float(point[1])) for point in coordinates]
 
     def _draw_sketch_lines(self, painter):
