@@ -574,6 +574,28 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
                 viewport.deleteLater()
                 self.app.processEvents()
 
+    def test_parallel_and_perpendicular_constraint_controls_use_two_selected_lines(self):
+        window = MainWindow()
+        try:
+            first = window.doc.add_sketch_line(0, 0, 4, 3)
+            second = window.doc.add_sketch_line(0, 5, 8, 5)
+            window._refresh_tree()
+            window.selected_ids = [first.id, second.id]
+            window.constrain_selected_lines("parallel")
+            p = window.doc.get_feature(first.id).parameters
+            self.assertAlmostEqual(p["end_y"], p["start_y"])
+            third = window.doc.add_sketch_line(2, 2, 2, 9)
+            window.selected_ids = [first.id, third.id]
+            window.constrain_selected_lines("perpendicular")
+            p = window.doc.get_feature(first.id).parameters
+            q = window.doc.get_feature(third.id).parameters
+            dot = (p["end_x"]-p["start_x"])*(q["end_x"]-q["start_x"]) + (p["end_y"]-p["start_y"])*(q["end_y"]-q["start_y"])
+            self.assertAlmostEqual(dot, 0.0, places=7)
+        finally:
+            window.close()
+            window.deleteLater()
+            self.app.processEvents()
+
 if __name__ == "__main__":
     unittest.main()
 
