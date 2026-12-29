@@ -738,8 +738,9 @@ class Document:
             w, h = float(sketch.parameters["x"]), float(sketch.parameters["y"])
             cx = float(sketch.parameters.get("center_x", 0.0))
             cy = float(sketch.parameters.get("center_y", 0.0))
-            profile = [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
-                       (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
+            profile = (list(sketch.profile) if sketch.profile else
+                       [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
+                        (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)])
             for dependent in self.features:
                 if dependent.source_id == feature_id and dependent.kind in ("extrude", "revolve", "pocket"):
                     dependent.parameters["x"], dependent.parameters["y"] = w, h
@@ -1130,14 +1131,15 @@ class Document:
             p["points"] = [list(point) for point in points]
             feature.profile = list(points)
         else:
-            center = rotate_point((p.get("center_x", 0.0), p.get("center_y", 0.0)))
-            p["center_x"], p["center_y"] = center
+            original_center = (float(p.get("center_x", 0.0)), float(p.get("center_y", 0.0)))
+            center = rotate_point(original_center)
             if feature.kind == "sketch_rectangle" and not feature.profile:
                 width, height = float(p["x"]), float(p["y"])
-                feature.profile = [(p["center_x"]-width/2, p["center_y"]-height/2),
-                                   (p["center_x"]+width/2, p["center_y"]-height/2),
-                                   (p["center_x"]+width/2, p["center_y"]+height/2),
-                                   (p["center_x"]-width/2, p["center_y"]+height/2)]
+                feature.profile = [(original_center[0]-width/2, original_center[1]-height/2),
+                                   (original_center[0]+width/2, original_center[1]-height/2),
+                                   (original_center[0]+width/2, original_center[1]+height/2),
+                                   (original_center[0]-width/2, original_center[1]+height/2)]
+            p["center_x"], p["center_y"] = center
             if feature.kind in {"sketch_polygon", "sketch_ellipse", "sketch_rectangle"}:
                 p["rotation_degrees"] = float(p.get("rotation_degrees", 0.0)) + angle
             if feature.kind == "sketch_arc":

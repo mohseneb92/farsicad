@@ -180,16 +180,16 @@ class DocumentTests(unittest.TestCase):
 
     def test_rotate_rectangle_preserves_rotated_profile_for_pad_and_move(self):
         doc = Document("Rotate rectangle")
-        rectangle = doc.add_sketch_rectangle(20, 10)
+        rectangle = doc.add_sketch_rectangle(20, 10, center_x=10, center_y=5)
         doc.rotate_sketch(rectangle.id, 90)
         rotated = doc.get_feature(rectangle.id)
-        self.assertAlmostEqual(rotated.profile[0][0], 5.0, places=7)
-        self.assertAlmostEqual(rotated.profile[0][1], -10.0, places=7)
+        self.assertAlmostEqual(rotated.profile[0][0], 15.0, places=7)
+        self.assertAlmostEqual(rotated.profile[0][1], -5.0, places=7)
         pad = doc.add_extrude(rectangle.id, 5)
         self.assertEqual(pad.profile, rotated.profile)
         doc.translate_sketch(rectangle.id, 3, 4)
-        self.assertAlmostEqual(doc.get_feature(rectangle.id).profile[0][0], 8.0, places=7)
-        self.assertAlmostEqual(doc.get_feature(pad.id).profile[0][0], 8.0, places=7)
+        self.assertAlmostEqual(doc.get_feature(rectangle.id).profile[0][0], 18.0, places=7)
+        self.assertAlmostEqual(doc.get_feature(pad.id).profile[0][0], 18.0, places=7)
 
     def test_rotate_arc_updates_angle_parameters_and_profile(self):
         doc = Document("Rotate arc")
@@ -215,7 +215,7 @@ class DocumentTests(unittest.TestCase):
         clone.parameters["x"] = 99
         self.assertEqual(source.parameters["x"], 20.0)
         self.assertTrue(doc.undo())
-        with self.assertRaises(KeyError):
+        with self.assertRaises(ValueError):
             doc.get_feature(clone.id)
 
     def test_add_undo_redo(self):
