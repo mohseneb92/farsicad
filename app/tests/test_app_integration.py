@@ -104,6 +104,76 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
             window.deleteLater()
             self.app.processEvents()
 
+    def test_viewport_click_selects_sketch_on_all_principal_planes(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QMouseEvent
+
+        for plane in ("XY", "XZ", "YZ"):
+            with self.subTest(plane=plane):
+                window = MainWindow()
+                try:
+                    feature = window.doc.add_sketch_rectangle(40.0, 20.0, plane=plane)
+                    window._refresh_tree()
+                    window.show()
+                    self.app.processEvents()
+                    point = window.viewport._screen_point(
+                        window.viewport._sketch_polyline_world_points(feature)[0])
+                    event = QMouseEvent(
+                        QMouseEvent.Type.MouseButtonPress, point,
+                        Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+                        Qt.KeyboardModifier.NoModifier)
+                    self.app.sendEvent(window.viewport, event)
+                    self.app.processEvents()
+                    self.assertEqual(window.selected_id, feature.id)
+                    self.assertEqual(window.viewport.selected_sketch_id, feature.id)
+                    self.assertIsNotNone(window.viewport._sketch_drag)
+                finally:
+                    window.close()
+                    window.deleteLater()
+                    self.app.processEvents()
+
+    def test_sketch_drag_release_outside_viewport_commits_and_clears_state(self):
+        from PySide6.QtCore import Qt, QPointF
+        from PySide6.QtGui import QMouseEvent
+
+        window = MainWindow()
+        try:
+            feature = window.doc.add_sketch_rectangle(40.0, 20.0)
+            window._refresh_tree()
+            window.show()
+            self.app.processEvents()
+            point = window.viewport._screen_point(
+                window.viewport._sketch_polyline_world_points(feature)[0])
+            start = QPointF(point)
+            outside = QPointF(-20.0, -18.0)
+            press = QMouseEvent(
+                QMouseEvent.Type.MouseButtonPress, start,
+                Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.NoModifier)
+            release = QMouseEvent(
+                QMouseEvent.Type.MouseButtonRelease, outside,
+                Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton,
+                Qt.KeyboardModifier.NoModifier)
+            self.app.sendEvent(window.viewport, press)
+            self.app.sendEvent(window.viewport, release)
+            self.app.processEvents()
+
+            moved = window.doc.get_feature(feature.id)
+            self.assertNotEqual(
+                (moved.parameters["center_x"], moved.parameters["center_y"]),
+                (0.0, 0.0))
+            self.assertIsNone(window.viewport._sketch_drag)
+            self.assertEqual(len(window.doc._undo), 2)
+            self.assertTrue(window.doc.undo())
+            restored = window.doc.get_feature(feature.id)
+            self.assertEqual(
+                (restored.parameters["center_x"], restored.parameters["center_y"]),
+                (0.0, 0.0))
+        finally:
+            window.close()
+            window.deleteLater()
+            self.app.processEvents()
+
     def test_dragging_sketch_moves_model_and_is_undoable(self):
         from PySide6.QtCore import Qt, QPointF
         from PySide6.QtGui import QMouseEvent
