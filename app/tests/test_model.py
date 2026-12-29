@@ -1254,5 +1254,48 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(doc.get_feature(sketch.id).parameters["center_y"], 0.0)
         self.assertEqual(doc.get_feature(pad.id).profile, before_pad_profile)
 
+
+    def test_offset_rectangle_creates_independent_closed_profile_and_supports_undo_redo(self):
+        doc = Document()
+        source = doc.add_sketch_rectangle(40.0, 20.0)
+        offset = doc.offset_sketch(source.id, 5.0)
+        self.assertEqual(offset.kind, "sketch_polygon")
+        self.assertEqual(len(offset.profile), 4)
+        self.assertAlmostEqual(max(p[0] for p in offset.profile)-min(p[0] for p in offset.profile), 50.0)
+        self.assertAlmostEqual(max(p[1] for p in offset.profile)-min(p[1] for p in offset.profile), 30.0)
+        self.assertIsNone(offset.source_id)
+        self.assertTrue(doc.undo())
+        with self.assertRaises(KeyError):
+            doc.get_feature(offset.id)
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(offset.id).profile, offset.profile)
+
+    def test_offset_circle_and_polygon_geometry(self):
+        doc = Document()
+        circle = doc.add_sketch_circle(10.0)
+        expanded = doc.offset_sketch(circle.id, 2.5)
+        self.assertAlmostEqual(expanded.parameters["x"], 12.5)
+        polygon = doc.add_sketch_polygon(6, 20.0)
+        inward = doc.offset_sketch(polygon.id, -2.0)
+        self.assertEqual(len(inward.profile), 6)
+        original_area = abs(sum(polygon.profile[i][0]*polygon.profile[(i+1)%6][1] -
+                                polygon.profile[(i+1)%6][0]*polygon.profile[i][1] for i in range(6)))
+        offset_area = abs(sum(inward.profile[i][0]*inward.profile[(i+1)%6][1] -
+                              inward.profile[(i+1)%6][0]*inward.profile[i][1] for i in range(6)))
+        self.assertLess(offset_area, original_area)
+
+    def test_offset_rejects_open_sketch_zero_distance_and_collapsed_circle(self):
+        doc = Document()
+        line = doc.add_sketch_line(0.0, 0.0, 10.0, 0.0)
+        circle = doc.add_sketch_circle(3.0)
+        before = len(doc.features)
+        with self.assertRaises(ValueError):
+            doc.offset_sketch(line.id, 2.0)
+        with self.assertRaises(ValueError):
+            doc.offset_sketch(circle.id, 0.0)
+        with self.assertRaises(ValueError):
+            doc.offset_sketch(circle.id, -4.0)
+        self.assertEqual(len(doc.features), before)
+
 if __name__ == "__main__":
     unittest.main()

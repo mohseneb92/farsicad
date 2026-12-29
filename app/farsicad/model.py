@@ -1150,6 +1150,83 @@ class Document:
                 feature.profile = [rotate_point(point) for point in feature.profile]
         self._refresh_sketch_dependents(feature)
 
+
+    def offset_sketch(self, feature_id: str, distance: float) -> Feature:
+        """Create an independent parallel offset of a closed planar sketch."""
+        source = self.get_feature(feature_id)
+        if source.kind not in {"sketch_rectangle", "sketch_polygon",
+                               "sketch_ellipse", "sketch_circle"}:
+            raise ValueError("Offset فقط برای پروفایل بسته مستطیل، چندضلعی، بیضی یا دایره پشتیبانی می‌شود.")
+        try:
+            amount = float(distance)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("فاصله Offset باید عددی معتبر باشد.") from exc
+        if not math.isfinite(amount) or abs(amount) <= 1e-12:
+            raise ValueError("فاصله Offset باید متناهی و غیرصفر باشد.")
+        params = json.loads(json.dumps(source.parameters))
+        profile = None
+        kind = source.kind
+        if source.kind == "sketch_circle":
+            radius = float(params["x"]) + amount
+            if radius <= 1e-9:
+                raise ValueError("Offset داخلی از شعاع دایره بزرگ‌تر است.")
+            params["x"] = radius
+        else:
+            if source.kind == "sketch_rectangle":
+                cx, cy = float(params.get("center_x", 0.0)), float(params.get("center_y", 0.0))
+                width, height = float(params["x"]), float(params["y"])
+                points = [(cx-width/2, cy-height/2), (cx+width/2, cy-height/2),
+                          (cx+width/2, cy+height/2), (cx-width/2, cy+height/2)]
+                kind = "sketch_polygon"
+                params = {"sides": 4, "plane": params.get("plane", "XY"),
+                          "elevation": float(params.get("elevation", 0.0)),
+                          "center_x": cx, "center_y": cy, "radius": 0.0}
+            else:
+                points = [(float(x), float(y)) for x, y in (source.profile or [])]
+            if len(points) < 3:
+                raise ValueError("پروفایل بسته برای Offset معتبر نیست.")
+            area2 = sum(points[i][0]*points[(i+1)%len(points)][1] -
+                        points[(i+1)%len(points)][0]*points[i][1]
+                        for i in range(len(points)))
+            if abs(area2) <= 1e-9:
+                raise ValueError("مساحت پروفایل برای Offset کافی نیست.")
+            orientation = 1.0 if area2 > 0 else -1.0
+            shifted = []
+            for index, vertex in enumerate(points):
+                previous = points[index-1]
+                following = points[(index+1) % len(points)]
+                incoming = (vertex[0]-previous[0], vertex[1]-previous[1])
+                outgoing = (following[0]-vertex[0], following[1]-vertex[1])
+                lengths = (math.hypot(*incoming), math.hypot(*outgoing))
+                if min(lengths) <= 1e-9:
+                    raise ValueError("پروفایل دارای ضلع با طول صفر است.")
+                normals = [(orientation*edge[1]/length, -orientation*edge[0]/length)
+                           for edge, length in zip((incoming, outgoing), lengths)]
+                p1 = (vertex[0]+amount*normals[0][0], vertex[1]+amount*normals[0][1])
+                p2 = (vertex[0]+amount*normals[1][0], vertex[1]+amount*normals[1][1])
+                cross = incoming[0]*outgoing[1]-incoming[1]*outgoing[0]
+                if abs(cross) <= 1e-10:
+                    raise ValueError("Offset در رأس‌های هم‌خط یا موازی پایدار نیست.")
+                delta = (p2[0]-p1[0], p2[1]-p1[1])
+                factor = (delta[0]*outgoing[1]-delta[1]*outgoing[0])/cross
+                shifted.append((p1[0]+factor*incoming[0], p1[1]+factor*incoming[1]))
+            new_area2 = sum(shifted[i][0]*shifted[(i+1)%len(shifted)][1] -
+                            shifted[(i+1)%len(shifted)][0]*shifted[i][1]
+                            for i in range(len(shifted)))
+            if abs(new_area2) <= 1e-8 or new_area2*area2 <= 0:
+                raise ValueError("فاصله Offset پروفایل را فرو می‌ریزد یا جهت آن را معکوس می‌کند.")
+            profile = shifted
+            if kind == "sketch_polygon":
+                params["sides"] = len(profile)
+                params["center_x"] = sum(p[0] for p in profile)/len(profile)
+                params["center_y"] = sum(p[1] for p in profile)/len(profile)
+        clone = Feature(f"feature-{uuid.uuid4().hex[:12]}", kind,
+                        f"{source.name} - Offset", params,
+                        visible=True, profile=profile, constraints=[])
+        self._checkpoint()
+        self.features.insert(self.features.index(source)+1, clone)
+        return clone
+
     def duplicate_sketch(self, feature_id: str, delta_x: float = 0.0,
                          delta_y: float = 0.0) -> Feature:
         """Create an independent translated copy of a sketch entity."""
