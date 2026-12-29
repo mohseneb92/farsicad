@@ -116,7 +116,7 @@ class Viewport(QWidget):
         x, y, z = point
         ox, oy, oz = center
         x, y, z = x - ox, y - oy, z - oz
-        return QPointF(cx + (x-y)*0.866*scale, cy + (x+y)*0.5*scale-z*scale)
+        return QPointF(cx + (x-y)*0.8660254037844386*scale, cy + (x+y)*0.5*scale-z*scale)
 
     def _update_view_transform(self, points):
         if not points:
