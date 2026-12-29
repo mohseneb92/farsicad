@@ -163,6 +163,10 @@ class ConstraintWorkstreamTests(unittest.TestCase):
             equal.parameters["end_y"]-equal.parameters["start_y"]), 12.0, places=7)
         self.assertAlmostEqual(equal.parameters["end_x"], 14.0, places=7)
         self.assertAlmostEqual(equal.parameters["end_y"], 1.0, places=7)
+        self.assertTrue(doc.undo())
+        self.assertEqual((equal.parameters["end_x"], equal.parameters["end_y"]), (4.0, 1.0))
+        self.assertTrue(doc.redo())
+        self.assertAlmostEqual(equal.parameters["end_x"], 14.0, places=7)
 
     def test_solver_rejects_conflicting_equal_line_and_length_constraints(self):
         doc = Document("Equal line conflict")
