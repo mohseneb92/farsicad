@@ -1026,6 +1026,7 @@ class Document:
             original_dy = float(p["end_y"])-original_sy
             sx, sy = original_sx, original_sy
             fixed_end = None
+            start_is_coincident = False
             for item in constraints:
                 if item.get("kind") != "coincident":
                     continue
@@ -1048,12 +1049,15 @@ class Document:
                             not math.isclose(sy, target_point[1], abs_tol=1e-9)):
                         raise ValueError("قیود اتصال مبدأ خط با یکدیگر تعارض دارند.")
                     sx, sy = target_point
+                    start_is_coincident = True
                 else:
                     if fixed_end is not None and (
                             not math.isclose(fixed_end[0], target_point[0], abs_tol=1e-9) or
                             not math.isclose(fixed_end[1], target_point[1], abs_tol=1e-9)):
                         raise ValueError("قیود اتصال انتهای خط با یکدیگر تعارض دارند.")
                     fixed_end = target_point
+            if start_is_coincident and fixed_end is None:
+                fixed_end = (float(p["end_x"]), float(p["end_y"]))
             if fixed_end is not None:
                 dx, dy = fixed_end[0]-sx, fixed_end[1]-sy
             else:
