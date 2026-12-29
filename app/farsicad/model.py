@@ -976,6 +976,87 @@ class Document:
                 body_materials.pop(body_key, None)
             feature.parameters["body_materials"] = body_materials
 
+
+    def trim_sketch_line(self, feature_id: str, click_x: float, click_y: float) -> list[str]:
+        """Trim a sketch line at intersections with other coplanar sketch lines.
+
+        The click selects the interval to remove. The retained pieces become
+        independent sketch-line features; the original ID is kept for the
+        first retained piece to preserve stable selection where possible.
+        """
+        feature = self.get_feature(feature_id)
+        if feature.kind != "sketch_line":
+            raise ValueError("برای Trim فعلاً یک خط مستقیم اسکچ را انتخاب کنید.")
+        try:
+            cx, cy = float(click_x), float(click_y)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("مختصات نقطه Trim معتبر نیست.") from exc
+        if not math.isfinite(cx) or not math.isfinite(cy):
+            raise ValueError("مختصات نقطه Trim باید متناهی باشد.")
+        p = feature.parameters
+        ax, ay = float(p["start_x"]), float(p["start_y"])
+        bx, by = float(p["end_x"]), float(p["end_y"])
+        dx, dy = bx - ax, by - ay
+        length2 = dx * dx + dy * dy
+        click_t = ((cx - ax) * dx + (cy - ay) * dy) / length2
+        projected = (ax + click_t * dx, ay + click_t * dy)
+        if click_t < -1e-8 or click_t > 1.0 + 1e-8 or math.hypot(projected[0]-cx, projected[1]-cy) > max(1.0, math.sqrt(length2)*0.02):
+            raise ValueError("نقطه انتخاب‌شده روی خط یا نزدیک آن نیست.")
+        plane = p.get("plane", "XY")
+        elevation = float(p.get("elevation", 0.0))
+        intersections = []
+        for other in self.features:
+            if other.id == feature.id or not other.visible or other.kind != "sketch_line":
+                continue
+            q = other.parameters
+            if q.get("plane", "XY") != plane or abs(float(q.get("elevation", 0.0))-elevation) > 1e-8:
+                continue
+            c = (float(q["start_x"]), float(q["start_y"]))
+            d = (float(q["end_x"]), float(q["end_y"]))
+            ex, ey = d[0]-c[0], d[1]-c[1]
+            denominator = dx*ey-dy*ex
+            if abs(denominator) <= 1e-10:
+                continue
+            t = ((c[0]-ax)*ey-(c[1]-ay)*ex)/denominator
+            u = ((c[0]-ax)*dy-(c[1]-ay)*dx)/denominator
+            if 1e-8 < t < 1.0-1e-8 and -1e-8 <= u <= 1.0+1e-8:
+                intersections.append(t)
+        cuts = [0.0] + sorted(set(round(value, 12) for value in intersections)) + [1.0]
+        if len(cuts) <= 2:
+            raise ValueError("هیچ تقاطع داخلی برای برش این خط پیدا نشد.")
+        interval = next((i for i in range(len(cuts)-1)
+                         if cuts[i]-1e-8 <= click_t <= cuts[i+1]+1e-8), None)
+        if interval is None:
+            raise ValueError("بخش انتخاب‌شده برای Trim مشخص نشد.")
+        retained = []
+        if interval > 0:
+            retained.append((cuts[0], cuts[interval]))
+        if interval < len(cuts)-2:
+            retained.append((cuts[interval+1], cuts[-1]))
+        self._checkpoint()
+        self.features.remove(feature)
+        created_ids = []
+        for index, (t0, t1) in enumerate(retained):
+            start = (ax+t0*dx, ay+t0*dy)
+            end = (ax+t1*dx, ay+t1*dy)
+            if math.hypot(end[0]-start[0], end[1]-start[1]) <= 1e-9:
+                continue
+            if index == 0:
+                feature.parameters.update({"start_x": start[0], "start_y": start[1],
+                                           "end_x": end[0], "end_y": end[1]})
+                self.features.append(feature)
+                created_ids.append(feature.id)
+            else:
+                new_feature = Feature(
+                    f"feature-{uuid.uuid4().hex[:12]}", "sketch_line",
+                    f"خط Trim شده {sum(f.kind == 'sketch_line' for f in self.features)+1}",
+                    {"start_x": start[0], "start_y": start[1],
+                     "end_x": end[0], "end_y": end[1],
+                     "plane": plane, "elevation": elevation})
+                self.features.append(new_feature)
+                created_ids.append(new_feature.id)
+        return created_ids
+
     def translate_sketch(self, feature_id: str, delta_x: float, delta_y: float) -> None:
         """Move a sketch entity in its own 2D plane and refresh dependent features."""
         feature = self.get_feature(feature_id)

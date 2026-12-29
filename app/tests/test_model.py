@@ -102,6 +102,43 @@ class DocumentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             doc.add_sketch_spline([(0, 0), (0, 0), (2, 2)])
 
+
+    def test_trim_sketch_line_removes_clicked_interval_and_is_undoable(self):
+        doc = Document("Trim")
+        target = doc.add_sketch_line(0, 0, 20, 0)
+        doc.add_sketch_line(5, -5, 5, 5)
+        doc.add_sketch_line(15, -5, 15, 5)
+        retained = doc.trim_sketch_line(target.id, 10, 0)
+        self.assertEqual(len(retained), 2)
+        pieces = [doc.get_feature(item) for item in retained]
+        spans = sorted((min(f.parameters["start_x"], f.parameters["end_x"]),
+                        max(f.parameters["start_x"], f.parameters["end_x"]))
+                       for f in pieces)
+        self.assertEqual(spans, [(0.0, 5.0), (15.0, 20.0)])
+        self.assertTrue(doc.undo())
+        restored = doc.get_feature(target.id)
+        self.assertEqual((restored.parameters["start_x"], restored.parameters["end_x"]), (0.0, 20.0))
+        self.assertTrue(doc.redo())
+        self.assertEqual(len([f for f in doc.features if f.kind == "sketch_line"]), 4)
+
+    def test_trim_sketch_line_rejects_non_coplanar_and_parallel_lines(self):
+        doc = Document("Trim validation")
+        target = doc.add_sketch_line(0, 0, 20, 0)
+        doc.add_sketch_line(5, -5, 5, 5, plane="XZ")
+        doc.add_sketch_line(0, 2, 20, 2)
+        with self.assertRaises(ValueError):
+            doc.trim_sketch_line(target.id, 10, 0)
+        with self.assertRaises(ValueError):
+            doc.trim_sketch_line(target.id, 10, 4)
+        self.assertEqual((doc.get_feature(target.id).parameters["start_x"],
+                          doc.get_feature(target.id).parameters["end_x"]), (0.0, 20.0))
+
+    def test_trim_sketch_line_rejects_non_line_feature(self):
+        doc = Document("Trim validation")
+        circle = doc.add_sketch_circle(5)
+        with self.assertRaises(ValueError):
+            doc.trim_sketch_line(circle.id, 0, 0)
+
     def test_add_undo_redo(self):
         doc=Document(); doc.add_box(10,20,30)
         self.assertEqual(len(doc.features),1); self.assertTrue(doc.undo()); self.assertEqual(len(doc.features),0)
