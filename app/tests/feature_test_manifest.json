@@ -22,5 +22,14 @@
   "FC-A030": [
     "test_model:DocumentTests.test_perpendicular_relation_and_invalid_pair_validation",
     "test_app_integration:MainWindowKernelIntegrationTests.test_parallel_and_perpendicular_constraint_controls_use_two_selected_lines"
+  ],
+  "FC-052": [
+    "test_model:DocumentTests.test_tangent_circle_relation_and_validation"
+  ],
+  "FC-053": [
+    "test_model:DocumentTests.test_concentric_circle_relation_preserves_radii_and_supports_undo_redo"
+  ],
+  "FC-054": [
+    "test_model:DocumentTests.test_equal_relation_supports_lines_and_circles"
   ]
 }

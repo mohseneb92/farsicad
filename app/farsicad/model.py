@@ -766,6 +766,67 @@ class Document:
         first.constraints.append(constraint)
         return constraint
 
+    def add_sketch_relation_constraint(self, first_id: str, second_id: str, relation: str) -> dict[str, Any]:
+        """Apply tangent, concentric or equal relations to compatible sketch entities."""
+        first, second = self.get_feature(first_id), self.get_feature(second_id)
+        if first_id == second_id:
+            raise ValueError("برای قید رابطه‌ای باید دو جزء متفاوت انتخاب شوند.")
+        if relation not in ("tangent", "concentric", "equal"):
+            raise ValueError("نوع قید رابطه‌ای پشتیبانی نمی‌شود.")
+        if first.kind != second.kind or first.kind not in ("sketch_circle", "sketch_line"):
+            raise ValueError("این قید فقط بین دو دایره یا دو خط هم‌نوع پشتیبانی می‌شود.")
+        p, q = first.parameters, second.parameters
+        if p.get("plane", "XY") != q.get("plane", "XY") or not math.isclose(
+                float(p.get("elevation", 0.0)), float(q.get("elevation", 0.0)),
+                rel_tol=0.0, abs_tol=1e-9):
+            raise ValueError("دو جزء باید روی یک صفحه و در یک ارتفاع باشند.")
+        if relation == "tangent" and first.kind != "sketch_circle":
+            raise ValueError("قید مماس فعلاً فقط بین دو دایره پشتیبانی می‌شود.")
+        if relation == "concentric" and first.kind != "sketch_circle":
+            raise ValueError("قید هم‌مرکز فقط بین دو دایره پشتیبانی می‌شود.")
+        if any(item.get("kind") == relation and item.get("target_id") == second_id
+               for item in first.constraints):
+            raise ValueError("این قید بین دو جزء از قبل ثبت شده است.")
+        if first.kind == "sketch_circle":
+            ax, ay = float(p.get("center_x", 0.0)), float(p.get("center_y", 0.0))
+            bx, by = float(q.get("center_x", 0.0)), float(q.get("center_y", 0.0))
+            ra, rb = float(p["x"]), float(q["x"])
+            if min(ra, rb) <= 0:
+                raise ValueError("شعاع هر دو دایره باید مثبت باشد.")
+            if relation == "concentric":
+                new_x, new_y = bx, by
+            elif relation == "equal":
+                new_x, new_y = ax, ay
+            else:
+                dx, dy = ax-bx, ay-by
+                distance = math.hypot(dx, dy)
+                if distance <= 1e-9:
+                    dx, dy, distance = 1.0, 0.0, 1.0
+                new_x, new_y = bx + dx/distance*(ra+rb), by + dy/distance*(ra+rb)
+        else:
+            ax, ay = float(p["end_x"])-float(p["start_x"]), float(p["end_y"])-float(p["start_y"])
+            bx, by = float(q["end_x"])-float(q["start_x"]), float(q["end_y"])-float(q["start_y"])
+            la, lb = math.hypot(ax, ay), math.hypot(bx, by)
+            if min(la, lb) <= 1e-9:
+                raise ValueError("طول هر دو خط باید مثبت باشد.")
+            if relation == "equal":
+                new_x = float(p["start_x"]) + bx/lb*la
+                new_y = float(p["start_y"]) + by/lb*la
+            else:
+                raise ValueError("قید مماس و هم‌مرکز برای خطوط مستقیم تعریف نشده است.")
+        self._checkpoint()
+        if first.kind == "sketch_circle":
+            if relation != "equal":
+                p["center_x"], p["center_y"] = new_x, new_y
+            if relation == "equal":
+                p["x"] = rb
+        else:
+            p["end_x"], p["end_y"] = new_x, new_y
+        constraint = {"id": f"constraint-{uuid.uuid4().hex[:12]}",
+                      "kind": relation, "target_id": second_id}
+        first.constraints.append(constraint)
+        return constraint
+
     def remove_sketch_constraint(self, sketch_id: str, constraint_id: str) -> bool:
         sketch = self.get_feature(sketch_id)
         index = next((i for i, item in enumerate(sketch.constraints)

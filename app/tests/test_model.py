@@ -1344,6 +1344,51 @@ class DocumentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "دو خط"):
             doc.add_line_relation_constraint(first.id, non_line.id, "parallel")
 
+    def test_concentric_circle_relation_preserves_radii_and_supports_undo_redo(self):
+        doc = Document()
+        first = doc.add_sketch_circle(3.0, center_x=1.0, center_y=2.0)
+        second = doc.add_sketch_circle(5.0, center_x=8.0, center_y=-4.0)
+        constraint = doc.add_sketch_relation_constraint(first.id, second.id, "concentric")
+        p = doc.get_feature(first.id).parameters
+        self.assertEqual((p["center_x"], p["center_y"]), (8.0, -4.0))
+        self.assertEqual(p["x"], 3.0)
+        self.assertEqual(constraint["target_id"], second.id)
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(first.id).parameters["center_x"], 1.0)
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(first.id).constraints[-1]["id"], constraint["id"])
+
+    def test_equal_relation_supports_lines_and_circles(self):
+        doc = Document()
+        first = doc.add_sketch_line(0, 0, 3, 4)
+        second = doc.add_sketch_line(10, 10, 10, 18)
+        doc.add_sketch_relation_constraint(first.id, second.id, "equal")
+        p = doc.get_feature(first.id).parameters
+        self.assertAlmostEqual(math.hypot(p["end_x"]-p["start_x"], p["end_y"]-p["start_y"]), 5.0)
+        a = doc.add_sketch_circle(2.0, center_x=1.0)
+        b = doc.add_sketch_circle(6.0, center_x=9.0)
+        doc.add_sketch_relation_constraint(a.id, b.id, "equal")
+        self.assertEqual(doc.get_feature(a.id).parameters["x"], 6.0)
+        with self.assertRaisesRegex(ValueError, "از قبل"):
+            doc.add_sketch_relation_constraint(a.id, b.id, "equal")
+
+    def test_tangent_circle_relation_and_validation(self):
+        doc = Document()
+        first = doc.add_sketch_circle(2.0, center_x=1.0, center_y=0.0)
+        second = doc.add_sketch_circle(3.0, center_x=10.0, center_y=0.0)
+        constraint = doc.add_sketch_relation_constraint(first.id, second.id, "tangent")
+        p = doc.get_feature(first.id).parameters
+        self.assertAlmostEqual(math.hypot(p["center_x"]-10.0, p["center_y"]), 5.0)
+        self.assertEqual(constraint["kind"], "tangent")
+        with self.assertRaises(ValueError):
+            doc.add_sketch_relation_constraint(first.id, first.id, "tangent")
+        line = doc.add_sketch_line(0, 0, 4, 0)
+        with self.assertRaisesRegex(ValueError, "فقط بین دو دایره"):
+            doc.add_sketch_relation_constraint(line.id, second.id, "tangent")
+        other = doc.add_sketch_circle(1.0, plane="XZ")
+        with self.assertRaisesRegex(ValueError, "یک صفحه"):
+            doc.add_sketch_relation_constraint(first.id, other.id, "concentric")
+
     def test_horizontal_line_constraint_updates_geometry_and_undo_redo(self):
         doc = Document()
         line = doc.add_sketch_line(1.0, 2.0, 8.0, 9.0)
