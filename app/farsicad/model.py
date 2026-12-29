@@ -1005,6 +1005,45 @@ class Document:
         sketch.constraints.pop(index)
         return True
 
+    def solve_sketch_constraints(self, sketch_id: str) -> dict[str, Any]:
+        """Re-evaluate supported driving dimensions and origin constraints deterministically.
+
+        Solver v1 is deliberately limited to rectangle and circle scalar dimensions;
+        relational constraints and general nonlinear systems require later solver work.
+        """
+        sketch = self.get_feature(sketch_id)
+        mapping = self._SKETCH_DIMENSIONS.get(sketch.kind)
+        if mapping is None:
+            raise ValueError("حل‌گر نسخه اول فقط برای اسکچ مستطیلی و دایره‌ای پشتیبانی می‌شود.")
+        status = self.sketch_constraint_status(sketch_id)
+        if status["over_constrained"]:
+            raise ValueError("اسکچ دارای قیود متناقض است و قابل حل نیست.")
+        values = {}
+        for item in sketch.constraints:
+            dimension = item.get("dimension")
+            if dimension not in mapping:
+                continue
+            canonical = "radius" if dimension == "diameter" else dimension
+            value = float(item["value"])
+            if canonical in values and not math.isclose(values[canonical], value,
+                                                        rel_tol=0.0, abs_tol=1e-9):
+                raise ValueError(f"قیود {canonical} با یکدیگر تعارض دارند.")
+            values[canonical] = value / 2.0 if dimension == "diameter" else value
+        parameters = {}
+        for dimension, value in values.items():
+            parameters[mapping[dimension]] = value
+        if any(item.get("kind") == "coincident_origin" for item in sketch.constraints):
+            parameters["center_x"] = 0.0
+            parameters["center_y"] = 0.0
+        if parameters:
+            self._checkpoint()
+            sketch.parameters.update(parameters)
+            self._refresh_sketch_dependents(sketch)
+        return {"solved": True, "applied_dimensions": sorted(values),
+                "origin_locked": any(item.get("kind") == "coincident_origin"
+                                      for item in sketch.constraints),
+                "status": self.sketch_constraint_status(sketch_id)}
+
     def sketch_constraint_status(self, sketch_id: str) -> dict[str, Any]:
         sketch = self.get_feature(sketch_id)
         dimensions = self._SKETCH_DIMENSIONS.get(sketch.kind)

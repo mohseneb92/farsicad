@@ -743,6 +743,35 @@ class DocumentTests(unittest.TestCase):
         self.assertTrue(doc.undo())
         self.assertFalse(doc.sketch_constraint_status(sketch.id)["fully_constrained"])
 
+    def test_constraint_solver_reapplies_dimensions_and_origin_with_undo_redo(self):
+        doc = Document()
+        circle = doc.add_sketch_circle(3, center_x=8, center_y=9)
+        doc.add_dimension_constraint(circle.id, "diameter", 10)
+        doc.add_origin_constraint(circle.id)
+        # Simulate stale in-memory geometry; the solver restores driving values.
+        doc.get_feature(circle.id).parameters.update({"x": 2.0, "center_x": 5.0, "center_y": 6.0})
+        result = doc.solve_sketch_constraints(circle.id)
+        p = doc.get_feature(circle.id).parameters
+        self.assertEqual((p["x"], p["center_x"], p["center_y"]), (5.0, 0.0, 0.0))
+        self.assertTrue(result["solved"])
+        self.assertEqual(result["applied_dimensions"], ["radius"])
+        self.assertTrue(result["origin_locked"])
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(circle.id).parameters["x"], 2.0)
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(circle.id).parameters["x"], 5.0)
+
+    def test_constraint_solver_rejects_conflicting_or_unsupported_sketches(self):
+        doc = Document()
+        circle = doc.add_sketch_circle(3)
+        doc.add_origin_constraint(circle.id)
+        doc.add_dimension_constraint(circle.id, "center_x", 2)
+        with self.assertRaisesRegex(ValueError, "متناقض"):
+            doc.solve_sketch_constraints(circle.id)
+        line = doc.add_sketch_line(0, 0, 2, 0)
+        with self.assertRaisesRegex(ValueError, "فقط"):
+            doc.solve_sketch_constraints(line.id)
+
     def test_over_constrained_status_detects_origin_dimension_conflict(self):
         doc = Document()
         circle = doc.add_sketch_circle(5)

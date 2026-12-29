@@ -61,5 +61,9 @@
   ],
   "FC-064": [
     "test_model:DocumentTests.test_free_move_preserves_shape_and_respects_locked_coordinates"
+  ],
+  "FC-060": [
+    "test_model:DocumentTests.test_constraint_solver_reapplies_dimensions_and_origin_with_undo_redo",
+    "test_model:DocumentTests.test_constraint_solver_rejects_conflicting_or_unsupported_sketches"
   ]
 }
