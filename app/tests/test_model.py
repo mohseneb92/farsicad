@@ -139,6 +139,60 @@ class DocumentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             doc.trim_sketch_line(circle.id, 0, 0)
 
+    def test_extend_sketch_line_to_target_and_undo(self):
+        doc = Document("Extend")
+        line = doc.add_sketch_line(0, 0, 10, 0)
+        target = doc.add_sketch_line(15, -5, 15, 5)
+        t = doc.extend_sketch_line(line.id, "end", target.id)
+        self.assertAlmostEqual(t, 1.5)
+        self.assertEqual(doc.get_feature(line.id).parameters["end_x"], 15.0)
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(line.id).parameters["end_x"], 10.0)
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(line.id).parameters["end_x"], 15.0)
+
+    def test_extend_rejects_wrong_side_parallel_and_non_coplanar(self):
+        doc = Document("Extend validation")
+        line = doc.add_sketch_line(0, 0, 10, 0)
+        wrong_side = doc.add_sketch_line(5, -2, 5, 2)
+        parallel = doc.add_sketch_line(0, 4, 10, 4)
+        other_plane = doc.add_sketch_line(15, -2, 15, 2, plane="XZ")
+        with self.assertRaises(ValueError):
+            doc.extend_sketch_line(line.id, "start", wrong_side.id)
+        with self.assertRaises(ValueError):
+            doc.extend_sketch_line(line.id, "end", parallel.id)
+        with self.assertRaises(ValueError):
+            doc.extend_sketch_line(line.id, "end", other_plane.id)
+
+    def test_rotate_sketch_line_and_polyline_with_undo(self):
+        doc = Document("Rotate")
+        line = doc.add_sketch_line(1, 0, 2, 0)
+        doc.rotate_sketch(line.id, 90)
+        self.assertAlmostEqual(doc.get_feature(line.id).parameters["start_x"], 0.0, places=8)
+        self.assertAlmostEqual(doc.get_feature(line.id).parameters["start_y"], 1.0, places=8)
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(line.id).parameters["start_x"], 1.0)
+        self.assertTrue(doc.redo())
+        self.assertAlmostEqual(doc.get_feature(line.id).parameters["start_y"], 1.0, places=8)
+        polyline = doc.add_sketch_polyline([(0, 0), (1, 0), (1, 1)])
+        doc.rotate_sketch(polyline.id, 90)
+        self.assertAlmostEqual(doc.get_feature(polyline.id).parameters["points"][1][1], 1.0, places=8)
+
+    def test_duplicate_sketch_is_independent_and_undoable(self):
+        doc = Document("Duplicate")
+        source = doc.add_sketch_rectangle(20, 10)
+        clone = doc.duplicate_sketch(source.id, 30, -5)
+        self.assertNotEqual(source.id, clone.id)
+        self.assertEqual(clone.kind, source.kind)
+        self.assertEqual(clone.parameters["center_x"], 30.0)
+        self.assertEqual(clone.parameters["center_y"], -5.0)
+        self.assertEqual(source.parameters["center_x"], 0.0)
+        clone.parameters["x"] = 99
+        self.assertEqual(source.parameters["x"], 20.0)
+        self.assertTrue(doc.undo())
+        with self.assertRaises(KeyError):
+            doc.get_feature(clone.id)
+
     def test_add_undo_redo(self):
         doc=Document(); doc.add_box(10,20,30)
         self.assertEqual(len(doc.features),1); self.assertTrue(doc.undo()); self.assertEqual(len(doc.features),0)

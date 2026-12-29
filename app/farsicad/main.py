@@ -53,7 +53,7 @@ class MainWindow(QMainWindow):
         for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("Hole",self.add_hole),("Revolve",self.add_revolve),("Loft",self.add_loft),("Fillet",self.add_fillet),("Chamfer",self.add_chamfer),("الگوی خطی",self.add_linear_pattern),("قرینه‌سازی",self.add_mirror),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
             b=QPushButton(label); b.clicked.connect(fn); row.addWidget(b)
         tabs.addTab(home,"مدل‌سازی")
-        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); line=QPushButton("خط مستقیم"); line.clicked.connect(self.add_line_sketch); trim=QPushButton("Trim"); trim.clicked.connect(self.trim_selected_sketch); arc=QPushButton("کمان"); arc.clicked.connect(self.add_arc_sketch); polyline=QPushButton("چندخطی"); polyline.clicked.connect(self.add_polyline_sketch); spline=QPushButton("Spline"); spline.clicked.connect(self.add_spline_sketch); polygon=QPushButton("چندضلعی"); polygon.clicked.connect(self.add_polygon_sketch); ellipse=QPushButton("بیضی"); ellipse.clicked.connect(self.add_ellipse_sketch); sl.addWidget(ellipse); sl.addWidget(spline); sl.addWidget(polygon); sl.addWidget(arc); sl.addWidget(polyline); sl.addWidget(trim); sl.addWidget(line); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("ابزارهای ترسیم دوبعدی")); tabs.addTab(sketch,"اسکچ")
+        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); line=QPushButton("خط مستقیم"); line.clicked.connect(self.add_line_sketch); trim=QPushButton("Trim"); trim.clicked.connect(self.trim_selected_sketch); extend=QPushButton("Extend"); extend.clicked.connect(self.extend_selected_sketch); rotate=QPushButton("Rotate"); rotate.clicked.connect(self.rotate_selected_sketch); duplicate=QPushButton("Copy"); duplicate.clicked.connect(self.duplicate_selected_sketch); arc=QPushButton("کمان"); arc.clicked.connect(self.add_arc_sketch); polyline=QPushButton("چندخطی"); polyline.clicked.connect(self.add_polyline_sketch); spline=QPushButton("Spline"); spline.clicked.connect(self.add_spline_sketch); polygon=QPushButton("چندضلعی"); polygon.clicked.connect(self.add_polygon_sketch); ellipse=QPushButton("بیضی"); ellipse.clicked.connect(self.add_ellipse_sketch); sl.addWidget(ellipse); sl.addWidget(spline); sl.addWidget(polygon); sl.addWidget(arc); sl.addWidget(polyline); sl.addWidget(duplicate); sl.addWidget(rotate); sl.addWidget(extend); sl.addWidget(trim); sl.addWidget(line); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("ابزارهای ترسیم دوبعدی")); tabs.addTab(sketch,"اسکچ")
         view=QWidget(); vl=QHBoxLayout(view); vl.addWidget(QLabel("حالت انتخاب:"))
         edge=QPushButton("انتخاب لبه"); edge.setCheckable(True); edge.setChecked(True)
         face=QPushButton("انتخاب سطح"); face.setCheckable(True)
@@ -335,6 +335,71 @@ class MainWindow(QMainWindow):
                 f"Trim انجام شد؛ {len(retained)} بخش خط باقی ماند", 4000)
         except Exception as error:
             QMessageBox.warning(self, "خطای Trim", str(error))
+
+    def extend_selected_sketch(self):
+        try:
+            if not self.selected_id:
+                raise ValueError("ابتدا خطی را از درخت انتخاب کنید.")
+            line = self.doc.get_feature(self.selected_id)
+            if line.kind != "sketch_line":
+                raise ValueError("برای Extend باید خط مستقیم انتخاب شود.")
+            candidates = [f for f in self.doc.features
+                          if f.kind == "sketch_line" and f.id != line.id
+                          and f.parameters.get("plane", "XY") == line.parameters.get("plane", "XY")
+                          and abs(float(f.parameters.get("elevation", 0.0))-float(line.parameters.get("elevation", 0.0))) <= 1e-8]
+            if not candidates:
+                raise ValueError("خط هدف هم‌صفحه‌ای برای امتداد وجود ندارد.")
+            target, ok = QInputDialog.getItem(
+                self, "Extend", "خط هدف را انتخاب کنید:",
+                [f"{f.name} [{f.id}]" for f in candidates], 0, False)
+            if not ok:
+                return
+            target_feature = candidates[[f"{f.name} [{f.id}]" for f in candidates].index(target)]
+            endpoint, ok = QInputDialog.getItem(
+                self, "Extend", "کدام انتهای خط امتداد یابد؟",
+                ["end", "start"], 0, False)
+            if not ok:
+                return
+            self.doc.extend_sketch_line(line.id, endpoint, target_feature.id)
+            self._refresh_tree()
+            self.statusBar().showMessage("امتداد خط تا محل تقاطع انجام شد", 4000)
+        except Exception as error:
+            QMessageBox.warning(self, "خطای Extend", str(error))
+
+    def rotate_selected_sketch(self):
+        try:
+            if not self.selected_id:
+                raise ValueError("ابتدا یک جزء Sketch را انتخاب کنید.")
+            angle, ok = QInputDialog.getDouble(
+                self, "Rotate", "زاویه چرخش (درجه):", 90.0, -36000.0, 36000.0, 2)
+            if not ok:
+                return
+            self.doc.rotate_sketch(self.selected_id, angle)
+            self._refresh_tree()
+            self.statusBar().showMessage("چرخش Sketch انجام شد", 4000)
+        except Exception as error:
+            QMessageBox.warning(self, "خطای Rotate", str(error))
+
+    def duplicate_selected_sketch(self):
+        try:
+            if not self.selected_id:
+                raise ValueError("ابتدا یک جزء Sketch را انتخاب کنید.")
+            dx, ok = QInputDialog.getDouble(
+                self, "Copy Sketch", "جابجایی نسخه در X (میلی‌متر):",
+                30.0, -100000.0, 100000.0, 2)
+            if not ok:
+                return
+            dy, ok = QInputDialog.getDouble(
+                self, "Copy Sketch", "جابجایی نسخه در Y (میلی‌متر):",
+                0.0, -100000.0, 100000.0, 2)
+            if not ok:
+                return
+            clone = self.doc.duplicate_sketch(self.selected_id, dx, dy)
+            self.selected_id = clone.id
+            self._refresh_tree()
+            self.statusBar().showMessage("نسخه مستقل Sketch ساخته شد", 4000)
+        except Exception as error:
+            QMessageBox.warning(self, "خطای کپی Sketch", str(error))
 
     def add_spline_sketch(self):
         try:

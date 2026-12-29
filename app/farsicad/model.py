@@ -978,12 +978,7 @@ class Document:
 
 
     def trim_sketch_line(self, feature_id: str, click_x: float, click_y: float) -> list[str]:
-        """Trim a sketch line at intersections with other coplanar sketch lines.
-
-        The click selects the interval to remove. The retained pieces become
-        independent sketch-line features; the original ID is kept for the
-        first retained piece to preserve stable selection where possible.
-        """
+        """Remove the clicked interval between intersections with coplanar lines."""
         feature = self.get_feature(feature_id)
         if feature.kind != "sketch_line":
             raise ValueError("برای Trim فعلاً یک خط مستقیم اسکچ را انتخاب کنید.")
@@ -998,6 +993,8 @@ class Document:
         bx, by = float(p["end_x"]), float(p["end_y"])
         dx, dy = bx - ax, by - ay
         length2 = dx * dx + dy * dy
+        if length2 <= 1e-18:
+            raise ValueError("خط انتخاب‌شده طول معتبری ندارد.")
         click_t = ((cx - ax) * dx + (cy - ay) * dy) / length2
         projected = (ax + click_t * dx, ay + click_t * dy)
         if click_t < -1e-8 or click_t > 1.0 + 1e-8 or math.hypot(projected[0]-cx, projected[1]-cy) > max(1.0, math.sqrt(length2)*0.02):
@@ -1033,29 +1030,140 @@ class Document:
             retained.append((cuts[0], cuts[interval]))
         if interval < len(cuts)-2:
             retained.append((cuts[interval+1], cuts[-1]))
+        original_index = self.features.index(feature)
         self._checkpoint()
-        self.features.remove(feature)
+        self.features.pop(original_index)
         created_ids = []
         for index, (t0, t1) in enumerate(retained):
             start = (ax+t0*dx, ay+t0*dy)
             end = (ax+t1*dx, ay+t1*dy)
             if math.hypot(end[0]-start[0], end[1]-start[1]) <= 1e-9:
                 continue
+            params = {"start_x": start[0], "start_y": start[1],
+                      "end_x": end[0], "end_y": end[1],
+                      "plane": plane, "elevation": elevation}
             if index == 0:
-                feature.parameters.update({"start_x": start[0], "start_y": start[1],
-                                           "end_x": end[0], "end_y": end[1]})
-                self.features.append(feature)
-                created_ids.append(feature.id)
+                feature.parameters.update(params)
+                piece = feature
             else:
-                new_feature = Feature(
+                piece = Feature(
                     f"feature-{uuid.uuid4().hex[:12]}", "sketch_line",
                     f"خط Trim شده {sum(f.kind == 'sketch_line' for f in self.features)+1}",
-                    {"start_x": start[0], "start_y": start[1],
-                     "end_x": end[0], "end_y": end[1],
-                     "plane": plane, "elevation": elevation})
-                self.features.append(new_feature)
-                created_ids.append(new_feature.id)
+                    params)
+            self.features.insert(original_index + index, piece)
+            created_ids.append(piece.id)
+        self._refresh_sketch_dependents(feature)
         return created_ids
+
+    def extend_sketch_line(self, feature_id: str, endpoint: str,
+                           target_feature_id: str) -> float:
+        """Extend one endpoint of a sketch line to an intersecting coplanar line segment."""
+        line = self.get_feature(feature_id)
+        target = self.get_feature(target_feature_id)
+        if line.kind != "sketch_line" or target.kind != "sketch_line" or line.id == target.id:
+            raise ValueError("برای Extend باید دو خط مستقیم متفاوت انتخاب شوند.")
+        if endpoint not in ("start", "end"):
+            raise ValueError("انتهای خط باید start یا end باشد.")
+        p, q = line.parameters, target.parameters
+        if p.get("plane", "XY") != q.get("plane", "XY") or abs(float(p.get("elevation", 0.0))-float(q.get("elevation", 0.0))) > 1e-8:
+            raise ValueError("دو خط باید روی یک صفحه و ارتفاع باشند.")
+        ax, ay = float(p["start_x"]), float(p["start_y"])
+        bx, by = float(p["end_x"]), float(p["end_y"])
+        cx, cy = float(q["start_x"]), float(q["start_y"])
+        dx, dy = float(q["end_x"])-cx, float(q["end_y"])-cy
+        vx, vy = bx-ax, by-ay
+        if math.hypot(vx, vy) <= 1e-12 or math.hypot(dx, dy) <= 1e-12:
+            raise ValueError("خط انتخاب‌شده طول معتبر ندارد.")
+        denominator = vx*dy-vy*dx
+        if abs(denominator) <= 1e-10:
+            raise ValueError("خطوط موازی‌اند و نقطه امتداد ندارند.")
+        t = ((cx-ax)*dy-(cy-ay)*dx)/denominator
+        u = ((cx-ax)*vy-(cy-ay)*vx)/denominator
+        if not -1e-8 <= u <= 1.0+1e-8:
+            raise ValueError("امتداد خط به قطعه هدف نمی‌رسد.")
+        if endpoint == "start" and t >= -1e-8:
+            raise ValueError("نقطه تقاطع در سمت امتداد ابتدای خط نیست.")
+        if endpoint == "end" and t <= 1.0+1e-8:
+            raise ValueError("نقطه تقاطع در سمت امتداد انتهای خط نیست.")
+        ix, iy = ax+t*vx, ay+t*vy
+        self._checkpoint()
+        if endpoint == "start":
+            p["start_x"], p["start_y"] = ix, iy
+        else:
+            p["end_x"], p["end_y"] = ix, iy
+        self._refresh_sketch_dependents(line)
+        return t
+
+    def rotate_sketch(self, feature_id: str, angle_degrees: float,
+                      center_x: float = 0.0, center_y: float = 0.0) -> None:
+        """Rotate editable sketch geometry around a supplied 2D pivot."""
+        feature = self.get_feature(feature_id)
+        supported = {"sketch_line", "sketch_polyline", "sketch_spline",
+                     "sketch_polygon", "sketch_ellipse", "sketch_arc", "sketch_circle"}
+        if feature.kind not in supported:
+            raise ValueError("چرخش این نوع اسکچ هنوز پشتیبانی نمی‌شود.")
+        try:
+            angle, ox, oy = float(angle_degrees), float(center_x), float(center_y)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("زاویه و مرکز چرخش باید عددی باشند.") from exc
+        if not all(math.isfinite(v) for v in (angle, ox, oy)):
+            raise ValueError("زاویه و مرکز چرخش باید متناهی باشند.")
+        if abs(angle) <= 1e-12:
+            return
+        if any(item.get("kind") == "coincident_origin" for item in feature.constraints):
+            raise ValueError("این اسکچ دارای قید مبدأ است؛ ابتدا قید را حذف کنید.")
+        radians = math.radians(angle)
+        cosine, sine = math.cos(radians), math.sin(radians)
+        def rotate_point(point):
+            x, y = float(point[0])-ox, float(point[1])-oy
+            return (ox+x*cosine-y*sine, oy+x*sine+y*cosine)
+        p = feature.parameters
+        self._checkpoint()
+        if feature.kind == "sketch_line":
+            start = rotate_point((p["start_x"], p["start_y"]))
+            end = rotate_point((p["end_x"], p["end_y"]))
+            p.update({"start_x": start[0], "start_y": start[1],
+                      "end_x": end[0], "end_y": end[1]})
+        elif feature.kind in {"sketch_polyline", "sketch_spline"}:
+            points = [rotate_point(point) for point in p.get("points", [])]
+            p["points"] = [list(point) for point in points]
+            feature.profile = list(points)
+        else:
+            center = rotate_point((p.get("center_x", 0.0), p.get("center_y", 0.0)))
+            p["center_x"], p["center_y"] = center
+            if feature.kind in {"sketch_polygon", "sketch_ellipse"}:
+                p["rotation_degrees"] = float(p.get("rotation_degrees", 0.0)) + angle
+            if feature.kind == "sketch_arc":
+                p["start_angle"] = float(p.get("start_angle", 0.0)) + angle
+                p["end_angle"] = float(p.get("end_angle", 0.0)) + angle
+            if feature.profile:
+                feature.profile = [rotate_point(point) for point in feature.profile]
+        self._refresh_sketch_dependents(feature)
+
+    def duplicate_sketch(self, feature_id: str, delta_x: float = 0.0,
+                         delta_y: float = 0.0) -> Feature:
+        """Create an independent translated copy of a sketch entity."""
+        source = self.get_feature(feature_id)
+        if not source.kind.startswith("sketch_"):
+            raise ValueError("فقط اجزای Sketch قابل کپی هستند.")
+        try:
+            dx, dy = float(delta_x), float(delta_y)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("فاصله کپی باید عددی باشد.") from exc
+        if not math.isfinite(dx) or not math.isfinite(dy):
+            raise ValueError("فاصله کپی باید متناهی باشد.")
+        if abs(dx) <= 1e-12 and abs(dy) <= 1e-12:
+            raise ValueError("برای جلوگیری از هم‌پوشانی، فاصله کپی نباید صفر باشد.")
+        clone = Feature(
+            f"feature-{uuid.uuid4().hex[:12]}", source.kind,
+            f"{source.name} - کپی",
+            json.loads(json.dumps(source.parameters)),
+            visible=source.visible, profile=list(source.profile) if source.profile is not None else None,
+            constraints=[])
+        self._checkpoint()
+        self.features.insert(self.features.index(source)+1, clone)
+        self.translate_sketch(clone.id, dx, dy)
+        return clone
 
     def translate_sketch(self, feature_id: str, delta_x: float, delta_y: float) -> None:
         """Move a sketch entity in its own 2D plane and refresh dependent features."""
