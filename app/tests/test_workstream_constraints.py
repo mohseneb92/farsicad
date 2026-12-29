@@ -177,4 +177,34 @@ class ConstraintWorkstreamTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "تعارض"):
             doc.solve_sketch_constraints(equal.id)
 
+
+    def test_solver_combines_equal_length_with_parallel_relation_after_target_changes(self):
+        doc = Document("Combined line relations")
+        reference = doc.add_sketch_line(0, 0, 4, 0)
+        moving = doc.add_sketch_line(2, 1, 2, 6)
+        doc.add_line_relation_constraint(moving.id, reference.id, "parallel")
+        doc.add_sketch_relation_constraint(moving.id, reference.id, "equal")
+        reference.parameters.update({"end_x": 0.0, "end_y": 9.0})
+        moving.parameters.update({"end_x": 7.0, "end_y": 2.0})
+        result = doc.solve_sketch_constraints(moving.id)
+        self.assertIn("parallel", result["applied_dimensions"])
+        self.assertIn("equal", result["applied_dimensions"])
+        self.assertAlmostEqual(moving.parameters["end_x"], 2.0, places=7)
+        self.assertAlmostEqual(moving.parameters["end_y"], 10.0, places=7)
+        self.assertAlmostEqual(math.hypot(
+            moving.parameters["end_x"]-moving.parameters["start_x"],
+            moving.parameters["end_y"]-moving.parameters["start_y"]), 9.0, places=7)
+
+    def test_solver_rejects_conflicting_parallel_and_perpendicular_relations_without_mutation(self):
+        doc = Document("Conflicting line directions")
+        horizontal = doc.add_sketch_line(0, 0, 8, 0)
+        vertical = doc.add_sketch_line(0, 0, 0, 8)
+        moving = doc.add_sketch_line(2, 2, 5, 6)
+        doc.add_line_relation_constraint(moving.id, horizontal.id, "parallel")
+        doc.add_line_relation_constraint(moving.id, vertical.id, "perpendicular")
+        before = dict(moving.parameters)
+        with self.assertRaisesRegex(ValueError, "تعارض"):
+            doc.solve_sketch_constraints(moving.id)
+        self.assertEqual(moving.parameters, before)
+
 if __name__ == "__main__": unittest.main()
