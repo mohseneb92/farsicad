@@ -57,6 +57,8 @@ class MainWindow(QMainWindow):
         sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); line=QPushButton("خط مستقیم"); line.clicked.connect(self.add_line_sketch); trim=QPushButton("Trim"); trim.clicked.connect(self.trim_selected_sketch); extend=QPushButton("Extend"); extend.clicked.connect(self.extend_selected_sketch); rotate=QPushButton("Rotate"); rotate.clicked.connect(self.rotate_selected_sketch); duplicate=QPushButton("Copy"); duplicate.clicked.connect(self.duplicate_selected_sketch); offset=QPushButton("Offset"); offset.clicked.connect(self.offset_selected_sketch); arc=QPushButton("کمان"); arc.clicked.connect(self.add_arc_sketch); polyline=QPushButton("چندخطی"); polyline.clicked.connect(self.add_polyline_sketch); spline=QPushButton("Spline"); spline.clicked.connect(self.add_spline_sketch); polygon=QPushButton("چندضلعی"); polygon.clicked.connect(self.add_polygon_sketch); ellipse=QPushButton("بیضی"); ellipse.clicked.connect(self.add_ellipse_sketch); sl.addWidget(ellipse); sl.addWidget(spline); sl.addWidget(polygon); sl.addWidget(arc); sl.addWidget(polyline); sl.addWidget(offset); sl.addWidget(duplicate); sl.addWidget(rotate); sl.addWidget(extend); sl.addWidget(trim); sl.addWidget(line); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("ابزارهای ترسیم دوبعدی")); self.grid_toggle=QCheckBox("نمایش شبکه"); self.grid_toggle.setChecked(True); self.grid_toggle.toggled.connect(self.viewport.set_grid_visible); sl.addWidget(self.grid_toggle)
         self.snap_toggle=QCheckBox("جذب به شبکه"); self.snap_toggle.setChecked(False); self.snap_toggle.toggled.connect(self.viewport.set_snap_enabled); sl.addWidget(self.snap_toggle)
         self.grid_spacing=QDoubleSpinBox(); self.grid_spacing.setRange(0.1,10000.0); self.grid_spacing.setDecimals(1); self.grid_spacing.setValue(10.0); self.grid_spacing.setSuffix(" mm"); self.grid_spacing.setToolTip("فاصله خطوط شبکه و گام جذب"); self.grid_spacing.valueChanged.connect(self.viewport.set_grid_spacing); sl.addWidget(self.grid_spacing)
+        horizontal=QPushButton("قید افقی"); horizontal.clicked.connect(lambda: self.constrain_selected_line("horizontal")); sl.addWidget(horizontal)
+        vertical=QPushButton("قید عمودی"); vertical.clicked.connect(lambda: self.constrain_selected_line("vertical")); sl.addWidget(vertical)
         tabs.addTab(sketch,"اسکچ")
         view=QWidget(); vl=QHBoxLayout(view); vl.addWidget(QLabel("حالت انتخاب:"))
         edge=QPushButton("انتخاب لبه"); edge.setCheckable(True); edge.setChecked(True)
@@ -92,6 +94,18 @@ class MainWindow(QMainWindow):
         ml.addWidget(QLabel("مواد مهندسی، چگالی سفارشی و گزارش وزن"))
         tabs.addTab(materials,"مواد")
         self.addToolBarBreak(); toolbar=QToolBar("CommandManager"); toolbar.addWidget(tabs); self.addToolBar(toolbar)
+    def constrain_selected_line(self, orientation):
+        try:
+            if not self.selected_id:
+                raise ValueError("ابتدا یک خط Sketch را انتخاب کنید.")
+            constraint = self.doc.add_line_orientation_constraint(self.selected_id, orientation)
+            self._refresh_tree()
+            self._sketch_selected(self.selected_id)
+            label = "افقی" if orientation == "horizontal" else "عمودی"
+            self.statusBar().showMessage(f"قید {label} اعمال شد | شناسه: {constraint['id']}", 4000)
+        except Exception as error:
+            QMessageBox.warning(self, "خطای قید هندسی", str(error))
+
     def _build_panels(self):
         self.tree=QTreeWidget(); self.tree.setHeaderLabels(["درخت طراحی"]); self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection); self.tree.itemSelectionChanged.connect(self._tree_selection)
         dock=QDockWidget("FeatureManager | درخت طراحی",self); dock.setWidget(self.tree); dock.setMinimumWidth(210); self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea,dock)

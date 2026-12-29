@@ -576,3 +576,23 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_sketch_orientation_constraint_buttons_apply_constraints_to_selected_line(self):
+        window = MainWindow()
+        try:
+            line = window.doc.add_sketch_line(0.0, 1.0, 10.0, 8.0)
+            window._refresh_tree()
+            window._sketch_selected(line.id)
+            window.constrain_selected_line("horizontal")
+            updated = window.doc.get_feature(line.id)
+            self.assertEqual(updated.parameters["end_y"], 1.0)
+            self.assertEqual(updated.constraints[-1]["kind"], "horizontal")
+            window.constrain_selected_line("vertical")
+            updated = window.doc.get_feature(line.id)
+            self.assertEqual(updated.parameters["end_x"], 0.0)
+            self.assertEqual(updated.constraints[-1]["kind"], "vertical")
+        finally:
+            window.close()
+            window.deleteLater()
+            self.app.processEvents()
+

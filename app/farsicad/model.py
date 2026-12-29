@@ -711,6 +711,26 @@ class Document:
         self._refresh_sketch_dependents(sketch)
         return constraint
 
+    def add_line_orientation_constraint(self, sketch_id: str, orientation: str) -> dict[str, Any]:
+        """Apply a persistent horizontal or vertical constraint to a sketch line."""
+        sketch = self.get_feature(sketch_id)
+        if sketch.kind != "sketch_line":
+            raise ValueError("قید افقی و عمودی فقط برای جزء خط مستقیم پشتیبانی می‌شود.")
+        if orientation not in ("horizontal", "vertical"):
+            raise ValueError("نوع قید باید horizontal یا vertical باشد.")
+        if any(item.get("kind") == orientation for item in sketch.constraints):
+            raise ValueError("این قید از قبل برای خط ثبت شده است.")
+        p = sketch.parameters
+        self._checkpoint()
+        if orientation == "horizontal":
+            p["end_y"] = float(p["start_y"])
+        else:
+            p["end_x"] = float(p["start_x"])
+        constraint = {"id": f"constraint-{uuid.uuid4().hex[:12]}",
+                      "kind": orientation}
+        sketch.constraints.append(constraint)
+        return constraint
+
     def remove_sketch_constraint(self, sketch_id: str, constraint_id: str) -> bool:
         sketch = self.get_feature(sketch_id)
         index = next((i for i, item in enumerate(sketch.constraints)

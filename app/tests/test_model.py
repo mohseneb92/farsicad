@@ -1299,3 +1299,29 @@ class DocumentTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_horizontal_line_constraint_updates_geometry_and_undo_redo(self):
+        doc = Document()
+        line = doc.add_sketch_line(1.0, 2.0, 8.0, 9.0)
+        constraint = doc.add_line_orientation_constraint(line.id, "horizontal")
+        updated = doc.get_feature(line.id)
+        self.assertEqual(updated.parameters["end_y"], 2.0)
+        self.assertEqual(updated.constraints[-1]["kind"], "horizontal")
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(line.id).parameters["end_y"], 9.0)
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(line.id).constraints[-1]["id"], constraint["id"])
+
+    def test_vertical_line_constraint_updates_geometry_and_validates_duplicates(self):
+        doc = Document()
+        line = doc.add_sketch_line(-3.0, 4.0, 7.0, 12.0, plane="XZ")
+        doc.add_line_orientation_constraint(line.id, "vertical")
+        updated = doc.get_feature(line.id)
+        self.assertEqual(updated.parameters["end_x"], -3.0)
+        with self.assertRaisesRegex(ValueError, "از قبل"):
+            doc.add_line_orientation_constraint(line.id, "vertical")
+        with self.assertRaises(ValueError):
+            doc.add_line_orientation_constraint(line.id, "diagonal")
+        with self.assertRaises(ValueError):
+            doc.add_line_orientation_constraint(doc.add_sketch_circle(5).id, "horizontal")
+
