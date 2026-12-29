@@ -1023,7 +1023,7 @@ class Document:
             angle = angles[0] if angles else (0.0 if horizontal else 90.0 if vertical else None)
             if angle is not None and horizontal and not math.isclose(math.sin(math.radians(angle)), 0.0, abs_tol=1e-9):
                 raise ValueError("قید زاویه با قید افقی تعارض دارد.")
-            if angle is not None and vertical and not math.isclose(abs(math.cos(math.radians(angle)), 0.0, abs_tol=1e-9):
+            if angle is not None and vertical and not math.isclose(abs(math.cos(math.radians(angle))), 0.0, abs_tol=1e-9):
                 raise ValueError("قید زاویه با قید عمودی تعارض دارد.")
             p = sketch.parameters
             sx, sy = float(p["start_x"]), float(p["start_y"])
