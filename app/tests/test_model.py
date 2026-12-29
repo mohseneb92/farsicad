@@ -1344,9 +1344,6 @@ class DocumentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "دو خط"):
             doc.add_line_relation_constraint(first.id, non_line.id, "parallel")
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_horizontal_line_constraint_updates_geometry_and_undo_redo(self):
         doc = Document()
         line = doc.add_sketch_line(1.0, 2.0, 8.0, 9.0)
@@ -1372,3 +1369,7 @@ if __name__ == "__main__":
         with self.assertRaises(ValueError):
             doc.add_line_orientation_constraint(doc.add_sketch_circle(5).id, "horizontal")
 
+
+
+if __name__ == "__main__":
+    unittest.main()
