@@ -211,17 +211,22 @@ class ConstraintWorkstreamTests(unittest.TestCase):
         doc = Document("Internal tangent solver")
         outer = doc.add_sketch_circle(5, center_x=0, center_y=0)
         inner = doc.add_sketch_circle(2, center_x=9, center_y=0)
-        constraint = doc.add_sketch_relation_constraint(inner.id, outer.id, "internal_tangent")
+        inner_id, outer_id = inner.id, outer.id
+        constraint = doc.add_sketch_relation_constraint(inner_id, outer_id, "internal_tangent")
         self.assertEqual(constraint["kind"], "internal_tangent")
+        inner, outer = doc.get_feature(inner_id), doc.get_feature(outer_id)
         self.assertAlmostEqual(math.hypot(
             inner.parameters["center_x"]-outer.parameters["center_x"],
             inner.parameters["center_y"]-outer.parameters["center_y"]), 3.0, places=7)
         self.assertTrue(doc.undo())
+        inner = doc.get_feature(inner_id)
         self.assertEqual((inner.parameters["center_x"], inner.parameters["center_y"]), (9.0, 0.0))
         self.assertTrue(doc.redo())
+        inner, outer = doc.get_feature(inner_id), doc.get_feature(outer_id)
         outer.parameters.update({"center_x": 1.0, "center_y": 2.0, "x": 6.0})
         inner.parameters.update({"center_x": 30.0, "center_y": 30.0})
-        doc.solve_sketch_constraints(inner.id)
+        doc.solve_sketch_constraints(inner_id)
+        inner, outer = doc.get_feature(inner_id), doc.get_feature(outer_id)
         self.assertAlmostEqual(math.hypot(
             inner.parameters["center_x"]-outer.parameters["center_x"],
             inner.parameters["center_y"]-outer.parameters["center_y"]), 4.0, places=7)
