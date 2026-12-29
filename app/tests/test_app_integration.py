@@ -184,6 +184,42 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
             window.deleteLater()
             self.app.processEvents()
 
+    def test_sketch_drag_preview_does_not_mutate_model_until_release(self):
+        from PySide6.QtCore import Qt, QPointF
+        from PySide6.QtGui import QMouseEvent
+        window = MainWindow()
+        try:
+            feature = window.doc.add_sketch_rectangle(40.0, 20.0)
+            window._refresh_tree()
+            window.show()
+            self.app.processEvents()
+            point = window.viewport._screen_point(
+                window.viewport._sketch_polyline_world_points(feature)[0])
+            start = QPointF(point)
+            moved = QPointF(point.x() + 14.0, point.y() - 8.0)
+            press = QMouseEvent(QMouseEvent.Type.MouseButtonPress, start,
+                Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            move = QMouseEvent(QMouseEvent.Type.MouseMove, moved,
+                Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            self.app.sendEvent(window.viewport, press)
+            self.app.sendEvent(window.viewport, move)
+            self.app.processEvents()
+            current = window.doc.get_feature(feature.id)
+            self.assertEqual((current.parameters["center_x"], current.parameters["center_y"]), (0.0, 0.0))
+            self.assertIsNotNone(window.viewport._sketch_drag)
+            self.assertEqual(window.viewport._sketch_drag["current"], moved)
+            release = QMouseEvent(QMouseEvent.Type.MouseButtonRelease, moved,
+                Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+            self.app.sendEvent(window.viewport, release)
+            self.app.processEvents()
+            self.assertIsNone(window.viewport._sketch_drag)
+            current = window.doc.get_feature(feature.id)
+            self.assertNotEqual((current.parameters["center_x"], current.parameters["center_y"]), (0.0, 0.0))
+        finally:
+            window.close()
+            window.deleteLater()
+            self.app.processEvents()
+
     def test_screen_delta_inverse_projection_for_all_sketch_planes(self):
         from farsicad.viewport import Viewport
         scale = 2.5

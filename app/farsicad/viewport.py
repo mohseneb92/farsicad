@@ -176,8 +176,10 @@ class Viewport(QWidget):
                 "id": feature_id,
                 "plane": feature.parameters.get("plane", "XY"),
                 "scale": max(float(self._view_scale), 1e-9),
-                "start": event.position(),
+                "start": QPointF(event.position()),
+                "current": QPointF(event.position()),
             }
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
             self.update()
             return
         if not self._solid_shapes:
@@ -236,6 +238,13 @@ class Viewport(QWidget):
         self.selectionChanged.emit(kind, len(selected))
         self.update()
 
+    def mouseMoveEvent(self, event):
+        if self._sketch_drag and event.buttons() & Qt.MouseButton.LeftButton:
+            self._sketch_drag["current"] = QPointF(event.position())
+            self.update()
+            return
+        return super().mouseMoveEvent(event)
+
     @staticmethod
     def _screen_delta_to_sketch_delta(sx: float, sy: float, scale: float, plane: str):
         """Invert the isometric screen projection for a principal sketch plane."""
@@ -256,6 +265,7 @@ class Viewport(QWidget):
         if event.button() == Qt.MouseButton.LeftButton and self._sketch_drag:
             drag = self._sketch_drag
             self._sketch_drag = None
+            self.unsetCursor()
             delta = event.position() - drag["start"]
             sx, sy = float(delta.x()), float(delta.y())
             # A click selects the sketch; only a deliberate pointer movement drags it.
@@ -266,6 +276,7 @@ class Viewport(QWidget):
                 sx, sy, drag["scale"], drag["plane"])
             if abs(dx) + abs(dy) > 1e-6:
                 self.sketchMoved.emit(drag["id"], dx, dy)
+            self.update()
             return
         return super().mouseReleaseEvent(event)
 
@@ -409,9 +420,19 @@ class Viewport(QWidget):
             color = "#ffd166" if feature.id == selected_id else "#f29a52"
             width = 3.4 if feature.id == selected_id else 2.2
             painter.setPen(QPen(QColor(color), width))
-            segments = zip(path, path[1:] + path[:1]) if feature.kind in ("sketch_polygon", "sketch_rectangle", "sketch_circle") else zip(path, path[1:])
+            screen_path = [self._screen_point(point) for point in path]
+            drag = self._sketch_drag
+            if drag and drag["id"] == feature.id:
+                offset = drag["current"] - drag["start"]
+                screen_path = [QPointF(point.x() + offset.x(),
+                                       point.y() + offset.y())
+                               for point in screen_path]
+                painter.setPen(QPen(QColor("#7fd1c8"), width, Qt.PenStyle.DashLine))
+            segments = (zip(screen_path, screen_path[1:] + screen_path[:1])
+                        if feature.kind in ("sketch_polygon", "sketch_rectangle", "sketch_circle")
+                        else zip(screen_path, screen_path[1:]))
             for start, end in segments:
-                painter.drawLine(self._screen_point(start), self._screen_point(end))
+                painter.drawLine(start, end)
         return bool(points)
 
     def paintEvent(self, event):
