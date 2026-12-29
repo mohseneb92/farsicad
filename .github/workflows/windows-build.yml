@@ -36,11 +36,12 @@ jobs:
       - name: Run sketch workstream tests
         working-directory: app
         run: python -m unittest discover -s tests -p 'test_workstream_sketch.py' -v
-      - name: Run desktop-to-kernel integration tests
+      - name: Run desktop-to-kernel integration tests (isolated per test)
         working-directory: app
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m unittest discover -s tests -p 'test_app_integration.py' -v
+          PYTHONUNBUFFERED: '1'
+        run: python -u scripts/run_isolated_integration_tests.py --timeout 90
       - name: Run capability-isolated test groups
         working-directory: app
         env:
