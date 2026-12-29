@@ -827,6 +827,91 @@ class Document:
         first.constraints.append(constraint)
         return constraint
 
+    def add_coincident_constraint(self, first_id: str, first_point: str,
+                                  second_id: str, second_point: str) -> dict[str, Any]:
+        """Coincide selected endpoints of two sketch lines by moving the first endpoint."""
+        first, second = self.get_feature(first_id), self.get_feature(second_id)
+        if first_id == second_id:
+            raise ValueError("برای قید اتصال باید دو خط متفاوت انتخاب شوند.")
+        if first.kind != "sketch_line" or second.kind != "sketch_line":
+            raise ValueError("قید اتصال نقاط فعلاً فقط برای دو خط اسکچ پشتیبانی می‌شود.")
+        if first_point not in ("start", "end") or second_point not in ("start", "end"):
+            raise ValueError("نقطه باید start یا end باشد.")
+        p, q = first.parameters, second.parameters
+        if p.get("plane", "XY") != q.get("plane", "XY") or not math.isclose(
+                float(p.get("elevation", 0.0)), float(q.get("elevation", 0.0)),
+                rel_tol=0.0, abs_tol=1e-9):
+            raise ValueError("دو خط باید روی یک صفحه و در یک ارتفاع باشند.")
+        target_x, target_y = float(q[f"{second_point}_x"]), float(q[f"{second_point}_y"])
+        other = "end" if first_point == "start" else "start"
+        if math.hypot(target_x-float(p[f"{other}_x"]), target_y-float(p[f"{other}_y"])) <= 1e-9:
+            raise ValueError("قید اتصال باعث ایجاد خط با طول صفر می‌شود.")
+        if any(item.get("kind") == "coincident" and item.get("target_id") == second_id
+               and item.get("first_point") == first_point
+               and item.get("second_point") == second_point for item in first.constraints):
+            raise ValueError("این قید اتصال از قبل ثبت شده است.")
+        self._checkpoint()
+        p[f"{first_point}_x"], p[f"{first_point}_y"] = target_x, target_y
+        constraint = {"id": f"constraint-{uuid.uuid4().hex[:12]}",
+                      "kind": "coincident", "target_id": second_id,
+                      "first_point": first_point, "second_point": second_point}
+        first.constraints.append(constraint)
+        return constraint
+
+    def add_line_angle_constraint(self, sketch_id: str, angle_degrees: float) -> dict[str, Any]:
+        """Set a sketch line's directed angle while preserving its length."""
+        sketch = self.get_feature(sketch_id)
+        if sketch.kind != "sketch_line":
+            raise ValueError("قید زاویه فقط برای خط مستقیم اسکچ پشتیبانی می‌شود.")
+        try:
+            angle = float(angle_degrees)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("زاویه باید عددی معتبر باشد.") from exc
+        if not math.isfinite(angle) or not -360.0 <= angle <= 360.0:
+            raise ValueError("زاویه باید عددی متناهی بین ۳۶۰- تا ۳۶۰ درجه باشد.")
+        if any(item.get("kind") == "angle" for item in sketch.constraints):
+            raise ValueError("قید زاویه از قبل برای این خط ثبت شده است.")
+        p = sketch.parameters
+        dx, dy = float(p["end_x"])-float(p["start_x"]), float(p["end_y"])-float(p["start_y"])
+        length = math.hypot(dx, dy)
+        if length <= 1e-9:
+            raise ValueError("طول خط باید مثبت باشد.")
+        radians = math.radians(angle)
+        self._checkpoint()
+        p["end_x"] = float(p["start_x"]) + length*math.cos(radians)
+        p["end_y"] = float(p["start_y"]) + length*math.sin(radians)
+        constraint = {"id": f"constraint-{uuid.uuid4().hex[:12]}",
+                      "kind": "angle", "value_degrees": angle}
+        sketch.constraints.append(constraint)
+        return constraint
+
+    def add_line_length_constraint(self, sketch_id: str, length: float) -> dict[str, Any]:
+        """Set a sketch line length while preserving its current direction."""
+        sketch = self.get_feature(sketch_id)
+        if sketch.kind != "sketch_line":
+            raise ValueError("قید طول فقط برای خط مستقیم اسکچ پشتیبانی می‌شود.")
+        try:
+            target = float(length)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("طول باید عددی معتبر باشد.") from exc
+        if not math.isfinite(target) or target <= 1e-9:
+            raise ValueError("طول خط باید عددی متناهی و بزرگ‌تر از صفر باشد.")
+        if any(item.get("kind") == "length" for item in sketch.constraints):
+            raise ValueError("قید طول از قبل برای این خط ثبت شده است.")
+        p = sketch.parameters
+        dx, dy = float(p["end_x"])-float(p["start_x"]), float(p["end_y"])-float(p["start_y"])
+        current = math.hypot(dx, dy)
+        if current <= 1e-9:
+            raise ValueError("طول فعلی خط باید مثبت باشد.")
+        self._checkpoint()
+        scale = target/current
+        p["end_x"] = float(p["start_x"]) + dx*scale
+        p["end_y"] = float(p["start_y"]) + dy*scale
+        constraint = {"id": f"constraint-{uuid.uuid4().hex[:12]}",
+                      "kind": "length", "value": target}
+        sketch.constraints.append(constraint)
+        return constraint
+
     def remove_sketch_constraint(self, sketch_id: str, constraint_id: str) -> bool:
         sketch = self.get_feature(sketch_id)
         index = next((i for i, item in enumerate(sketch.constraints)

@@ -31,5 +31,15 @@
   ],
   "FC-054": [
     "test_model:DocumentTests.test_equal_relation_supports_lines_and_circles"
+  ],
+  "FC-056": [
+    "test_model:DocumentTests.test_coincident_constraint_joins_selected_line_endpoints_and_undo_redo",
+    "test_model:DocumentTests.test_coincident_constraint_rejects_invalid_or_zero_length_pairs"
+  ],
+  "FC-057": [
+    "test_model:DocumentTests.test_line_angle_constraint_preserves_length_and_supports_undo_redo"
+  ],
+  "FC-058": [
+    "test_model:DocumentTests.test_line_length_constraint_preserves_direction_and_supports_undo_redo"
   ]
 }

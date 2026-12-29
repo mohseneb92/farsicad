@@ -1389,6 +1389,70 @@ class DocumentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "یک صفحه"):
             doc.add_sketch_relation_constraint(first.id, other.id, "concentric")
 
+    def test_coincident_constraint_joins_selected_line_endpoints_and_undo_redo(self):
+        doc = Document()
+        first = doc.add_sketch_line(0, 0, 3, 0)
+        second = doc.add_sketch_line(10, 5, 10, 9)
+        constraint = doc.add_coincident_constraint(first.id, "end", second.id, "start")
+        p = doc.get_feature(first.id).parameters
+        self.assertEqual((p["end_x"], p["end_y"]), (10.0, 5.0))
+        self.assertEqual(constraint["kind"], "coincident")
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(first.id).parameters["end_x"], 3.0)
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(first.id).constraints[-1]["id"], constraint["id"])
+        with self.assertRaisesRegex(ValueError, "از قبل"):
+            doc.add_coincident_constraint(first.id, "end", second.id, "start")
+
+    def test_coincident_constraint_rejects_invalid_or_zero_length_pairs(self):
+        doc = Document()
+        first = doc.add_sketch_line(0, 0, 3, 0)
+        other_plane = doc.add_sketch_line(0, 0, 0, 2, plane="XZ")
+        with self.assertRaisesRegex(ValueError, "یک صفحه"):
+            doc.add_coincident_constraint(first.id, "start", other_plane.id, "start")
+        with self.assertRaises(ValueError):
+            doc.add_coincident_constraint(first.id, "start", first.id, "end")
+        with self.assertRaises(ValueError):
+            doc.add_coincident_constraint(first.id, "middle", other_plane.id, "start")
+        target = doc.add_sketch_line(0, 0, 0, 3)
+        with self.assertRaisesRegex(ValueError, "طول صفر"):
+            doc.add_coincident_constraint(first.id, "start", target.id, "start")
+
+    def test_line_angle_constraint_preserves_length_and_supports_undo_redo(self):
+        doc = Document()
+        line = doc.add_sketch_line(1, 2, 4, 6)
+        constraint = doc.add_line_angle_constraint(line.id, 90)
+        p = doc.get_feature(line.id).parameters
+        self.assertAlmostEqual(math.hypot(p["end_x"]-1, p["end_y"]-2), 5.0)
+        self.assertAlmostEqual(p["end_x"], 1.0)
+        self.assertAlmostEqual(p["end_y"], 7.0)
+        self.assertEqual(constraint["value_degrees"], 90.0)
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(line.id).parameters["end_x"], 4.0)
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(line.id).constraints[-1]["kind"], "angle")
+        with self.assertRaisesRegex(ValueError, "از قبل"):
+            doc.add_line_angle_constraint(line.id, 45)
+        with self.assertRaises(ValueError):
+            doc.add_line_angle_constraint(line.id, float("nan"))
+
+    def test_line_length_constraint_preserves_direction_and_supports_undo_redo(self):
+        doc = Document()
+        line = doc.add_sketch_line(2, 3, 5, 7)
+        constraint = doc.add_line_length_constraint(line.id, 10)
+        p = doc.get_feature(line.id).parameters
+        self.assertAlmostEqual(math.hypot(p["end_x"]-2, p["end_y"]-3), 10.0)
+        self.assertAlmostEqual((p["end_y"]-3)/(p["end_x"]-2), 4/3)
+        self.assertEqual(constraint["value"], 10.0)
+        self.assertTrue(doc.undo())
+        self.assertAlmostEqual(doc.get_feature(line.id).parameters["end_x"], 5.0)
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(line.id).constraints[-1]["kind"], "length")
+        with self.assertRaisesRegex(ValueError, "از قبل"):
+            doc.add_line_length_constraint(line.id, 5)
+        with self.assertRaises(ValueError):
+            doc.add_line_length_constraint(line.id, 0)
+
     def test_horizontal_line_constraint_updates_geometry_and_undo_redo(self):
         doc = Document()
         line = doc.add_sketch_line(1.0, 2.0, 8.0, 9.0)
