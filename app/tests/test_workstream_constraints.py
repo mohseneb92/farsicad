@@ -100,4 +100,30 @@ class ConstraintWorkstreamTests(unittest.TestCase):
         self.assertAlmostEqual(math.hypot(tangent.parameters["center_x"]-4.0,
                                            tangent.parameters["center_y"]-2.0), 5.0, places=7)
 
+
+    def test_solver_reapplies_coincident_start_and_end_points(self):
+        doc = Document("Coincident solver")
+        reference = doc.add_sketch_line(10, 4, 14, 7)
+        moving_start = doc.add_sketch_line(0, 0, 3, 4)
+        doc.add_coincident_constraint(moving_start.id, "start", reference.id, "end")
+        reference.parameters.update({"end_x": 20.0, "end_y": 12.0})
+        doc.solve_sketch_constraints(moving_start.id)
+        self.assertEqual((moving_start.parameters["start_x"], moving_start.parameters["start_y"]), (20.0, 12.0))
+        self.assertAlmostEqual(moving_start.parameters["end_x"], 23.0, places=7)
+        self.assertAlmostEqual(moving_start.parameters["end_y"], 16.0, places=7)
+        moving_end = doc.add_sketch_line(0, 0, 5, 0)
+        doc.add_coincident_constraint(moving_end.id, "end", reference.id, "start")
+        reference.parameters.update({"start_x": -3.0, "start_y": 8.0})
+        doc.solve_sketch_constraints(moving_end.id)
+        self.assertEqual((moving_end.parameters["end_x"], moving_end.parameters["end_y"]), (-3.0, 8.0))
+
+    def test_solver_rejects_conflicting_coincident_and_length_constraints(self):
+        doc = Document("Coincident conflict")
+        reference = doc.add_sketch_line(0, 0, 10, 0)
+        moving = doc.add_sketch_line(0, 0, 3, 0)
+        doc.add_coincident_constraint(moving.id, "end", reference.id, "end")
+        doc.add_line_length_constraint(moving.id, 4)
+        with self.assertRaisesRegex(ValueError, "تعارض"):
+            doc.solve_sketch_constraints(moving.id)
+
 if __name__ == "__main__": unittest.main()

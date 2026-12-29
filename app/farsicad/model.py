@@ -1021,8 +1021,43 @@ class Document:
             if len(angles) > 1 and any(not math.isclose(angles[0], value, rel_tol=0.0, abs_tol=1e-9) for value in angles[1:]):
                 raise ValueError("قیود زاویه خط با یکدیگر تعارض دارند.")
             p = sketch.parameters
-            sx, sy = float(p["start_x"]), float(p["start_y"])
-            dx, dy = float(p["end_x"])-sx, float(p["end_y"])-sy
+            original_sx, original_sy = float(p["start_x"]), float(p["start_y"])
+            original_dx = float(p["end_x"])-original_sx
+            original_dy = float(p["end_y"])-original_sy
+            sx, sy = original_sx, original_sy
+            fixed_end = None
+            for item in constraints:
+                if item.get("kind") != "coincident":
+                    continue
+                target = self.get_feature(item.get("target_id"))
+                if target.kind != "sketch_line":
+                    raise ValueError("هدف قید اتصال باید خط اسکچ باشد.")
+                q = target.parameters
+                if p.get("plane", "XY") != q.get("plane", "XY") or not math.isclose(
+                        float(p.get("elevation", 0.0)), float(q.get("elevation", 0.0)),
+                        rel_tol=0.0, abs_tol=1e-9):
+                    raise ValueError("دو خط قید اتصال باید روی یک صفحه و در یک ارتفاع باشند.")
+                first_point, second_point = item.get("first_point"), item.get("second_point")
+                if first_point not in ("start", "end") or second_point not in ("start", "end"):
+                    raise ValueError("نقطه قید اتصال نامعتبر است.")
+                target_point = (float(q[f"{second_point}_x"]), float(q[f"{second_point}_y"]))
+                if first_point == "start":
+                    if (not math.isclose(sx, original_sx, abs_tol=1e-9) or
+                            not math.isclose(sy, original_sy, abs_tol=1e-9)) and (
+                            not math.isclose(sx, target_point[0], abs_tol=1e-9) or
+                            not math.isclose(sy, target_point[1], abs_tol=1e-9)):
+                        raise ValueError("قیود اتصال مبدأ خط با یکدیگر تعارض دارند.")
+                    sx, sy = target_point
+                else:
+                    if fixed_end is not None and (
+                            not math.isclose(fixed_end[0], target_point[0], abs_tol=1e-9) or
+                            not math.isclose(fixed_end[1], target_point[1], abs_tol=1e-9)):
+                        raise ValueError("قیود اتصال انتهای خط با یکدیگر تعارض دارند.")
+                    fixed_end = target_point
+            if fixed_end is not None:
+                dx, dy = fixed_end[0]-sx, fixed_end[1]-sy
+            else:
+                dx, dy = original_dx, original_dy
             current_length = math.hypot(dx, dy)
             if current_length <= 1e-9:
                 raise ValueError("طول فعلی خط باید مثبت باشد.")
@@ -1067,10 +1102,18 @@ class Document:
             new_end = (sx + target_length*math.cos(radians), sy + target_length*math.sin(radians))
             if not all(math.isfinite(value) for value in new_end):
                 raise ValueError("حل قیود به مختصات نامعتبر منجر شد.")
-            changed = not (math.isclose(float(p["end_x"]), new_end[0], abs_tol=1e-9) and
-                           math.isclose(float(p["end_y"]), new_end[1], abs_tol=1e-9))
+            if fixed_end is not None and (
+                    not math.isclose(new_end[0], fixed_end[0], abs_tol=1e-9) or
+                    not math.isclose(new_end[1], fixed_end[1], abs_tol=1e-9)):
+                raise ValueError("قید اتصال با طول یا جهت خط تعارض دارد.")
+            changed = not (
+                math.isclose(float(p["start_x"]), sx, abs_tol=1e-9) and
+                math.isclose(float(p["start_y"]), sy, abs_tol=1e-9) and
+                math.isclose(float(p["end_x"]), new_end[0], abs_tol=1e-9) and
+                math.isclose(float(p["end_y"]), new_end[1], abs_tol=1e-9))
             if changed:
                 self._checkpoint()
+                p["start_x"], p["start_y"] = sx, sy
                 p["end_x"], p["end_y"] = new_end
             return {"solved": True, "applied_dimensions": sorted(
                         (["length"] if lengths else []) + (["angle"] if angles else []) +
