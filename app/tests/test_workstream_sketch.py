@@ -218,7 +218,7 @@ class SketchWorkstreamTests(unittest.TestCase):
     def test_translation_rejects_origin_constrained_sketch_without_mutation(self):
         doc = Document("Constrained sketch")
         sketch = doc.add_sketch_rectangle(20, 10)
-        doc.add_coincident_origin_constraint(sketch.id)
+        doc.add_origin_constraint(sketch.id)
         before = doc._state()
         with self.assertRaisesRegex(ValueError, "قید مبدأ"):
             doc.translate_sketch(sketch.id, 5, -2)
