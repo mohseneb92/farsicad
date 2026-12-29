@@ -324,8 +324,9 @@ class Document:
         else:
             w, h = sketch.parameters["x"], sketch.parameters["y"]
             cx, cy = sketch.parameters.get("center_x", 0.0), sketch.parameters.get("center_y", 0.0)
-            profile = [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
-                       (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)]
+            profile = (list(sketch.profile) if sketch.profile else
+                       [(cx-w/2, cy-h/2), (cx+w/2, cy-h/2),
+                        (cx+w/2, cy+h/2), (cx-w/2, cy+h/2)])
         parameters = {"x": w, "y": h, "z": float(depth),
                       "plane": sketch.parameters.get("plane", "XY")}
         if target is not None:
@@ -1131,7 +1132,13 @@ class Document:
         else:
             center = rotate_point((p.get("center_x", 0.0), p.get("center_y", 0.0)))
             p["center_x"], p["center_y"] = center
-            if feature.kind in {"sketch_polygon", "sketch_ellipse"}:
+            if feature.kind == "sketch_rectangle" and not feature.profile:
+                width, height = float(p["x"]), float(p["y"])
+                feature.profile = [(p["center_x"]-width/2, p["center_y"]-height/2),
+                                   (p["center_x"]+width/2, p["center_y"]-height/2),
+                                   (p["center_x"]+width/2, p["center_y"]+height/2),
+                                   (p["center_x"]-width/2, p["center_y"]+height/2)]
+            if feature.kind in {"sketch_polygon", "sketch_ellipse", "sketch_rectangle"}:
                 p["rotation_degrees"] = float(p.get("rotation_degrees", 0.0)) + angle
             if feature.kind == "sketch_arc":
                 p["start_angle_degrees"] = float(p.get("start_angle_degrees", 0.0)) + angle
@@ -1199,8 +1206,8 @@ class Document:
         if feature.kind in {"sketch_rectangle", "sketch_circle", "sketch_polygon", "sketch_ellipse", "sketch_arc"}:
             params["center_x"] = float(params.get("center_x", 0.0)) + dx
             params["center_y"] = float(params.get("center_y", 0.0)) + dy
-            if feature.kind in {"sketch_polygon", "sketch_ellipse", "sketch_arc"}:
-                feature.profile = [(x + dx, y + dy) for x, y in (feature.profile or [])]
+            if feature.kind in {"sketch_rectangle", "sketch_polygon", "sketch_ellipse", "sketch_arc"} and feature.profile:
+                feature.profile = [(x + dx, y + dy) for x, y in feature.profile]
         elif feature.kind == "sketch_line":
             for key, delta in (("start_x", dx), ("end_x", dx), ("start_y", dy), ("end_y", dy)):
                 params[key] = float(params[key]) + delta

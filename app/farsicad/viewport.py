@@ -399,8 +399,9 @@ class Viewport(QWidget):
         if feature.kind == "sketch_rectangle":
             cx, cy = float(parameters.get("center_x", 0.0)), float(parameters.get("center_y", 0.0))
             width, height = float(parameters["x"]), float(parameters["y"])
-            coordinates = [(cx-width/2,cy-height/2),(cx+width/2,cy-height/2),
-                           (cx+width/2,cy+height/2),(cx-width/2,cy+height/2)]
+            coordinates = (feature.profile or
+                           [(cx-width/2,cy-height/2),(cx+width/2,cy-height/2),
+                            (cx+width/2,cy+height/2),(cx-width/2,cy+height/2)])
         elif feature.kind == "sketch_circle":
             cx, cy, radius = (float(parameters.get("center_x", 0.0)),
                               float(parameters.get("center_y", 0.0)), float(parameters["x"]))
@@ -416,7 +417,7 @@ class Viewport(QWidget):
     def _draw_sketch_lines(self, painter):
         features = [feature for feature in
                     (self.document.features if self.document else [])
-                    if feature.visible and feature.kind in ("sketch_line", "sketch_polyline", "sketch_arc", "sketch_polygon", "sketch_ellipse", "sketch_rectangle", "sketch_circle")]
+                    if feature.visible and feature.kind in ("sketch_line", "sketch_polyline", "sketch_spline", "sketch_arc", "sketch_polygon", "sketch_ellipse", "sketch_rectangle", "sketch_circle")]
         if not features:
             return False
         paths = []

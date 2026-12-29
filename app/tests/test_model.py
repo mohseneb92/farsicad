@@ -178,6 +178,19 @@ class DocumentTests(unittest.TestCase):
         doc.rotate_sketch(polyline.id, 90)
         self.assertAlmostEqual(doc.get_feature(polyline.id).parameters["points"][1][1], 1.0, places=8)
 
+    def test_rotate_rectangle_preserves_rotated_profile_for_pad_and_move(self):
+        doc = Document("Rotate rectangle")
+        rectangle = doc.add_sketch_rectangle(20, 10)
+        doc.rotate_sketch(rectangle.id, 90)
+        rotated = doc.get_feature(rectangle.id)
+        self.assertAlmostEqual(rotated.profile[0][0], 5.0, places=7)
+        self.assertAlmostEqual(rotated.profile[0][1], -10.0, places=7)
+        pad = doc.add_extrude(rectangle.id, 5)
+        self.assertEqual(pad.profile, rotated.profile)
+        doc.translate_sketch(rectangle.id, 3, 4)
+        self.assertAlmostEqual(doc.get_feature(rectangle.id).profile[0][0], 8.0, places=7)
+        self.assertAlmostEqual(doc.get_feature(pad.id).profile[0][0], 8.0, places=7)
+
     def test_rotate_arc_updates_angle_parameters_and_profile(self):
         doc = Document("Rotate arc")
         arc = doc.add_sketch_arc(0, 0, 10, 0, 90)
