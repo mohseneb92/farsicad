@@ -731,6 +731,41 @@ class Document:
         sketch.constraints.append(constraint)
         return constraint
 
+    def add_line_relation_constraint(self, first_id: str, second_id: str, relation: str) -> dict[str, Any]:
+        """Constrain the first sketch line parallel or perpendicular to the second."""
+        first, second = self.get_feature(first_id), self.get_feature(second_id)
+        if first_id == second_id:
+            raise ValueError("برای قید رابطه‌ای باید دو خط متفاوت انتخاب شوند.")
+        if first.kind != "sketch_line" or second.kind != "sketch_line":
+            raise ValueError("قید موازی و عمود فقط بین دو خط مستقیم اسکچ قابل اعمال است.")
+        if relation not in ("parallel", "perpendicular"):
+            raise ValueError("نوع رابطه باید parallel یا perpendicular باشد.")
+        p, q = first.parameters, second.parameters
+        if p.get("plane", "XY") != q.get("plane", "XY") or not math.isclose(
+                float(p.get("elevation", 0.0)), float(q.get("elevation", 0.0)),
+                rel_tol=0.0, abs_tol=1e-9):
+            raise ValueError("دو خط باید روی یک صفحه و در یک ارتفاع باشند.")
+        if any(item.get("kind") == relation and item.get("target_id") == second_id
+               for item in first.constraints):
+            raise ValueError("این رابطه بین دو خط از قبل ثبت شده است.")
+        ax, ay = float(p["end_x"])-float(p["start_x"]), float(p["end_y"])-float(p["start_y"])
+        bx, by = float(q["end_x"])-float(q["start_x"]), float(q["end_y"])-float(q["start_y"])
+        length_a, length_b = math.hypot(ax, ay), math.hypot(bx, by)
+        if min(length_a, length_b) <= 1e-9:
+            raise ValueError("طول هر دو خط باید مثبت باشد.")
+        ux, uy = bx/length_b, by/length_b
+        if relation == "perpendicular":
+            ux, uy = -uy, ux
+        if ax*ux + ay*uy < 0:
+            ux, uy = -ux, -uy
+        self._checkpoint()
+        p["end_x"] = float(p["start_x"]) + ux*length_a
+        p["end_y"] = float(p["start_y"]) + uy*length_a
+        constraint = {"id": f"constraint-{uuid.uuid4().hex[:12]}",
+                      "kind": relation, "target_id": second_id}
+        first.constraints.append(constraint)
+        return constraint
+
     def remove_sketch_constraint(self, sketch_id: str, constraint_id: str) -> bool:
         sketch = self.get_feature(sketch_id)
         index = next((i for i, item in enumerate(sketch.constraints)
