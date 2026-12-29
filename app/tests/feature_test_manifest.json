@@ -52,5 +52,14 @@
   ],
   "FC-062": [
     "test_model:DocumentTests.test_circle_diameter_constraint_validates_values_and_sketch_status"
+  ],
+  "FC-055": [
+    "test_model:DocumentTests.test_symmetric_circle_constraint_mirrors_center_and_radius"
+  ],
+  "FC-063": [
+    "test_model:DocumentTests.test_over_constrained_status_detects_origin_dimension_conflict"
+  ],
+  "FC-064": [
+    "test_model:DocumentTests.test_free_move_preserves_shape_and_respects_locked_coordinates"
   ]
 }

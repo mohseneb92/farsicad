@@ -914,6 +914,87 @@ class Document:
         sketch.constraints.append(constraint)
         return constraint
 
+    def add_symmetric_constraint(self, first_id: str, second_id: str,
+                                 axis: str = "vertical") -> dict[str, Any]:
+        """Mirror the first circle's center across a principal axis through the origin."""
+        first, second = self.get_feature(first_id), self.get_feature(second_id)
+        if first_id == second_id:
+            raise ValueError("برای تقارن باید دو جزء متفاوت انتخاب شوند.")
+        if first.kind != "sketch_circle" or second.kind != "sketch_circle":
+            raise ValueError("تقارن در این مرحله فقط بین دو دایره اسکچ پشتیبانی می‌شود.")
+        if axis not in ("vertical", "horizontal"):
+            raise ValueError("محور تقارن باید vertical یا horizontal باشد.")
+        p, q = first.parameters, second.parameters
+        if p.get("plane", "XY") != q.get("plane", "XY") or not math.isclose(
+                float(p.get("elevation", 0.0)), float(q.get("elevation", 0.0)),
+                rel_tol=0.0, abs_tol=1e-9):
+            raise ValueError("دو دایره باید روی یک صفحه و در یک ارتفاع باشند.")
+        if any(item.get("kind") == "symmetric" and item.get("target_id") == second_id
+               for item in first.constraints):
+            raise ValueError("قید تقارن بین این دو دایره از قبل ثبت شده است.")
+        cx, cy = float(q.get("center_x", 0.0)), float(q.get("center_y", 0.0))
+        target_x, target_y = (-cx, cy) if axis == "vertical" else (cx, -cy)
+        for item in first.constraints:
+            if item.get("kind") == "coincident_origin":
+                if abs(target_x) > 1e-9 or abs(target_y) > 1e-9:
+                    raise ValueError("قید تقارن با قید مبدأ جزء اول تعارض دارد.")
+            if item.get("dimension") == "center_x" and not math.isclose(
+                    float(item.get("value")), target_x, rel_tol=0.0, abs_tol=1e-9):
+                raise ValueError("قید مختصات مرکز با تقارن تعارض دارد.")
+            if item.get("dimension") == "center_y" and not math.isclose(
+                    float(item.get("value")), target_y, rel_tol=0.0, abs_tol=1e-9):
+                raise ValueError("قید مختصات مرکز با تقارن تعارض دارد.")
+            if item.get("dimension") in ("radius", "diameter"):
+                expected = float(q["x"])
+                if item.get("dimension") == "diameter":
+                    expected *= 2.0
+                if not math.isclose(float(item.get("value")), expected,
+                                    rel_tol=0.0, abs_tol=1e-9):
+                    raise ValueError("قید شعاع/قطر با تقارن تعارض دارد.")
+        self._checkpoint()
+        p["center_x"], p["center_y"], p["x"] = target_x, target_y, float(q["x"])
+        constraint = {"id": f"constraint-{uuid.uuid4().hex[:12]}",
+                      "kind": "symmetric", "target_id": second_id, "axis": axis}
+        first.constraints.append(constraint)
+        self._refresh_sketch_dependents(first)
+        return constraint
+
+    def move_sketch_entity(self, sketch_id: str, dx: float, dy: float) -> None:
+        """Translate an under-constrained sketch entity without changing its shape."""
+        sketch = self.get_feature(sketch_id)
+        if sketch.kind not in ("sketch_line", "sketch_rectangle", "sketch_circle"):
+            raise ValueError("حرکت آزاد فعلاً برای خط، مستطیل و دایره اسکچ پشتیبانی می‌شود.")
+        try:
+            tx, ty = float(dx), float(dy)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("جابجایی باید عددی معتبر باشد.") from exc
+        if not math.isfinite(tx) or not math.isfinite(ty):
+            raise ValueError("جابجایی باید متناهی باشد.")
+        if abs(tx) <= 1e-12 and abs(ty) <= 1e-12:
+            raise ValueError("مقدار جابجایی نباید صفر باشد.")
+        if any(item.get("kind") in ("coincident", "parallel", "perpendicular",
+                                    "tangent", "concentric", "equal", "symmetric")
+               for item in sketch.constraints):
+            raise ValueError("حرکت آزاد این جزء به‌دلیل قید رابطه‌ای نیازمند حل‌گر قیود است.")
+        if any(item.get("kind") == "coincident_origin" for item in sketch.constraints):
+            raise ValueError("جزء دارای قید مبدأ قابل جابجایی آزاد نیست.")
+        locked = {item.get("dimension") for item in sketch.constraints}
+        if ("center_x" in locked and abs(tx) > 1e-9) or (
+                "center_y" in locked and abs(ty) > 1e-9):
+            raise ValueError("جابجایی با قید مختصات مرکز تعارض دارد.")
+        self._checkpoint()
+        p = sketch.parameters
+        if sketch.kind == "sketch_line":
+            for endpoint in ("start", "end"):
+                p[f"{endpoint}_x"] = float(p[f"{endpoint}_x"]) + tx
+                p[f"{endpoint}_y"] = float(p[f"{endpoint}_y"]) + ty
+        else:
+            p["center_x"] = float(p.get("center_x", 0.0)) + tx
+            p["center_y"] = float(p.get("center_y", 0.0)) + ty
+            if sketch.kind == "sketch_rectangle" and sketch.profile:
+                sketch.profile = [(x + tx, y + ty) for x, y in sketch.profile]
+            self._refresh_sketch_dependents(sketch)
+
     def remove_sketch_constraint(self, sketch_id: str, constraint_id: str) -> bool:
         sketch = self.get_feature(sketch_id)
         index = next((i for i, item in enumerate(sketch.constraints)
@@ -936,9 +1017,29 @@ class Document:
         }
         constrained = len(constrained_dimensions)
         remaining = max(0, required - constrained)
+        conflicts = []
+        values_by_dimension = {}
+        for item in sketch.constraints:
+            dimension = item.get("dimension")
+            if dimension in dimensions:
+                canonical = "radius" if dimension == "diameter" else dimension
+                value = float(item.get("value"))
+                if canonical in values_by_dimension and not math.isclose(
+                        values_by_dimension[canonical], value, rel_tol=0.0, abs_tol=1e-9):
+                    conflicts.append(f"قیدهای متناقض برای {canonical}")
+                values_by_dimension[canonical] = value
+        origin_locked = any(item.get("kind") == "coincident_origin"
+                             for item in sketch.constraints)
+        if origin_locked:
+            for axis in ("center_x", "center_y"):
+                if axis in values_by_dimension and abs(values_by_dimension[axis]) > 1e-9:
+                    conflicts.append(f"قید مبدأ با مقدار {axis} تعارض دارد")
+        over_constrained = bool(conflicts)
         return {"constrained": constrained, "required": required,
-                "remaining": remaining, "fully_constrained": remaining == 0,
-                "under_constrained": remaining > 0}
+                "remaining": remaining,
+                "fully_constrained": remaining == 0 and not over_constrained,
+                "under_constrained": remaining > 0 and not over_constrained,
+                "over_constrained": over_constrained, "conflicts": conflicts}
 
     def _refresh_sketch_dependents(self, sketch: Feature) -> None:
         feature_id = sketch.id

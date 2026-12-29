@@ -732,7 +732,8 @@ class DocumentTests(unittest.TestCase):
             doc.add_dimension_constraint(sketch.id, dimension, value)
         self.assertEqual(doc.sketch_constraint_status(sketch.id),
                          {"constrained": 4, "required": 4, "remaining": 0,
-                          "fully_constrained": True, "under_constrained": False})
+                          "fully_constrained": True, "under_constrained": False,
+                          "over_constrained": False, "conflicts": []})
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "constraints.fcd"
             doc.save(path)
@@ -741,6 +742,57 @@ class DocumentTests(unittest.TestCase):
             self.assertTrue(loaded.sketch_constraint_status(sketch.id)["fully_constrained"])
         self.assertTrue(doc.undo())
         self.assertFalse(doc.sketch_constraint_status(sketch.id)["fully_constrained"])
+
+    def test_over_constrained_status_detects_origin_dimension_conflict(self):
+        doc = Document()
+        circle = doc.add_sketch_circle(5)
+        doc.add_origin_constraint(circle.id)
+        doc.add_dimension_constraint(circle.id, "center_x", 4)
+        status = doc.sketch_constraint_status(circle.id)
+        self.assertTrue(status["over_constrained"])
+        self.assertFalse(status["fully_constrained"])
+        self.assertFalse(status["under_constrained"])
+        self.assertTrue(any("تعارض" in item for item in status["conflicts"]))
+        self.assertTrue(doc.undo())
+        self.assertFalse(doc.sketch_constraint_status(circle.id)["over_constrained"])
+
+    def test_free_move_preserves_shape_and_respects_locked_coordinates(self):
+        doc = Document()
+        line = doc.add_sketch_line(1, 2, 4, 6)
+        original_length = math.hypot(3, 4)
+        doc.move_sketch_entity(line.id, 5, -2)
+        moved = doc.get_feature(line.id).parameters
+        self.assertEqual((moved["start_x"], moved["start_y"],
+                          moved["end_x"], moved["end_y"]), (6.0, 0.0, 9.0, 4.0))
+        self.assertAlmostEqual(math.hypot(moved["end_x"]-moved["start_x"],
+                                          moved["end_y"]-moved["start_y"]), original_length)
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(line.id).parameters["start_x"], 1.0)
+
+        circle = doc.add_sketch_circle(3, center_x=2, center_y=4)
+        doc.add_dimension_constraint(circle.id, "center_x", 2)
+        with self.assertRaisesRegex(ValueError, "تعارض"):
+            doc.move_sketch_entity(circle.id, 1, 0)
+        doc.move_sketch_entity(circle.id, 0, 3)
+        self.assertEqual((doc.get_feature(circle.id).parameters["center_x"],
+                          doc.get_feature(circle.id).parameters["center_y"]), (2.0, 7.0))
+
+    def test_symmetric_circle_constraint_mirrors_center_and_radius(self):
+        doc = Document()
+        first = doc.add_sketch_circle(2, center_x=7, center_y=3)
+        second = doc.add_sketch_circle(5, center_x=4, center_y=3)
+        constraint = doc.add_symmetric_constraint(first.id, second.id, "vertical")
+        p = doc.get_feature(first.id).parameters
+        self.assertEqual((p["center_x"], p["center_y"], p["x"]), (-4.0, 3.0, 5.0))
+        self.assertEqual(constraint["kind"], "symmetric")
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(first.id).parameters["center_x"], 7.0)
+        self.assertTrue(doc.redo())
+        self.assertEqual(doc.get_feature(first.id).constraints[-1]["axis"], "vertical")
+        with self.assertRaisesRegex(ValueError, "از قبل"):
+            doc.add_symmetric_constraint(first.id, second.id, "vertical")
+        with self.assertRaises(ValueError):
+            doc.add_symmetric_constraint(first.id, second.id, "diagonal")
 
     def test_circle_diameter_constraint_drives_radius_and_round_trips(self):
         doc = Document()
@@ -769,7 +821,8 @@ class DocumentTests(unittest.TestCase):
         circle = doc.add_sketch_circle(5)
         self.assertEqual(doc.sketch_constraint_status(circle.id),
                          {"constrained": 0, "required": 4, "remaining": 4,
-                          "fully_constrained": False, "under_constrained": True})
+                          "fully_constrained": False, "under_constrained": True,
+                          "over_constrained": False, "conflicts": []})
         for value in (0, -2, float("nan"), float("inf")):
             with self.assertRaises(ValueError):
                 doc.add_dimension_constraint(circle.id, "diameter", value)
