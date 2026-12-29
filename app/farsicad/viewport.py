@@ -34,6 +34,8 @@ class Viewport(QWidget):
         self._view_origin = (0.0, 0.0)
         self.setMinimumSize(420, 320)
         self.setMouseTracking(True)
+        # The viewport owns Escape while a sketch drag is active.
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     @property
     def selected_edge_target(self):
@@ -179,6 +181,7 @@ class Viewport(QWidget):
                 "start": QPointF(event.position()),
                 "current": QPointF(event.position()),
             }
+            self.setFocus(Qt.FocusReason.MouseFocusReason)
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
             self.update()
             return

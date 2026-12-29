@@ -241,6 +241,8 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
             self.app.sendEvent(window.viewport, move)
             self.assertIsNotNone(window.viewport._sketch_drag)
             self.assertEqual(len(window.doc._undo), 1)
+            self.assertEqual(window.viewport.focusPolicy(), Qt.FocusPolicy.StrongFocus)
+            self.assertTrue(window.viewport.hasFocus())
             escape = QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Escape,
                 Qt.KeyboardModifier.NoModifier)
             self.app.sendEvent(window.viewport, escape)
