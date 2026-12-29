@@ -215,7 +215,7 @@ class DocumentTests(unittest.TestCase):
         clone.parameters["x"] = 99
         self.assertEqual(source.parameters["x"], 20.0)
         self.assertTrue(doc.undo())
-        with self.assertRaises(ValueError):
+        with self.assertRaises(KeyError):
             doc.get_feature(clone.id)
 
     def test_add_undo_redo(self):

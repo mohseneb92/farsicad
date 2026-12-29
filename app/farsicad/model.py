@@ -1101,7 +1101,8 @@ class Document:
         """Rotate editable sketch geometry around a supplied 2D pivot."""
         feature = self.get_feature(feature_id)
         supported = {"sketch_line", "sketch_polyline", "sketch_spline",
-                     "sketch_polygon", "sketch_ellipse", "sketch_arc", "sketch_circle"}
+                     "sketch_polygon", "sketch_ellipse", "sketch_arc", "sketch_circle",
+                     "sketch_rectangle"}
         if feature.kind not in supported:
             raise ValueError("چرخش این نوع اسکچ هنوز پشتیبانی نمی‌شود.")
         try:
