@@ -206,4 +206,33 @@ class ConstraintWorkstreamTests(unittest.TestCase):
             doc.solve_sketch_constraints(moving.id)
         self.assertEqual(moving.parameters, before)
 
+
+    def test_internal_tangent_circle_relation_reapplies_and_supports_undo_redo(self):
+        doc = Document("Internal tangent solver")
+        outer = doc.add_sketch_circle(5, center_x=0, center_y=0)
+        inner = doc.add_sketch_circle(2, center_x=9, center_y=0)
+        constraint = doc.add_sketch_relation_constraint(inner.id, outer.id, "internal_tangent")
+        self.assertEqual(constraint["kind"], "internal_tangent")
+        self.assertAlmostEqual(math.hypot(
+            inner.parameters["center_x"]-outer.parameters["center_x"],
+            inner.parameters["center_y"]-outer.parameters["center_y"]), 3.0, places=7)
+        self.assertTrue(doc.undo())
+        self.assertEqual((inner.parameters["center_x"], inner.parameters["center_y"]), (9.0, 0.0))
+        self.assertTrue(doc.redo())
+        outer.parameters.update({"center_x": 1.0, "center_y": 2.0, "x": 6.0})
+        inner.parameters.update({"center_x": 30.0, "center_y": 30.0})
+        doc.solve_sketch_constraints(inner.id)
+        self.assertAlmostEqual(math.hypot(
+            inner.parameters["center_x"]-outer.parameters["center_x"],
+            inner.parameters["center_y"]-outer.parameters["center_y"]), 4.0, places=7)
+
+    def test_internal_tangent_rejects_equal_radii_without_mutation(self):
+        doc = Document("Degenerate internal tangent")
+        first = doc.add_sketch_circle(4, center_x=8, center_y=3)
+        second = doc.add_sketch_circle(4, center_x=0, center_y=0)
+        before = dict(first.parameters)
+        with self.assertRaisesRegex(ValueError, "هم‌شعاع"):
+            doc.add_sketch_relation_constraint(first.id, second.id, "internal_tangent")
+        self.assertEqual(first.parameters, before)
+
 if __name__ == "__main__": unittest.main()

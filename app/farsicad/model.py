@@ -773,7 +773,7 @@ class Document:
         first, second = self.get_feature(first_id), self.get_feature(second_id)
         if first_id == second_id:
             raise ValueError("برای قید رابطه‌ای باید دو جزء متفاوت انتخاب شوند.")
-        if relation not in ("tangent", "concentric", "equal"):
+        if relation not in ("tangent", "internal_tangent", "concentric", "equal"):
             raise ValueError("نوع قید رابطه‌ای پشتیبانی نمی‌شود.")
         if first.kind != second.kind or first.kind not in ("sketch_circle", "sketch_line"):
             raise ValueError("این قید فقط بین دو دایره یا دو خط هم‌نوع پشتیبانی می‌شود.")
@@ -782,7 +782,7 @@ class Document:
                 float(p.get("elevation", 0.0)), float(q.get("elevation", 0.0)),
                 rel_tol=0.0, abs_tol=1e-9):
             raise ValueError("دو جزء باید روی یک صفحه و در یک ارتفاع باشند.")
-        if relation == "tangent" and first.kind != "sketch_circle":
+        if relation in ("tangent", "internal_tangent") and first.kind != "sketch_circle":
             raise ValueError("قید مماس فعلاً فقط بین دو دایره پشتیبانی می‌شود.")
         if relation == "concentric" and first.kind != "sketch_circle":
             raise ValueError("قید هم‌مرکز فقط بین دو دایره پشتیبانی می‌شود.")
@@ -804,7 +804,13 @@ class Document:
                 distance = math.hypot(dx, dy)
                 if distance <= 1e-9:
                     dx, dy, distance = 1.0, 0.0, 1.0
-                new_x, new_y = bx + dx/distance*(ra+rb), by + dy/distance*(ra+rb)
+                if relation == "internal_tangent":
+                    offset = abs(ra-rb)
+                    if offset <= 1e-9:
+                        raise ValueError("مماس داخلی برای دو دایره هم‌شعاع تعریف نمی‌شود.")
+                else:
+                    offset = ra+rb
+                new_x, new_y = bx + dx/distance*offset, by + dy/distance*offset
         else:
             ax, ay = float(p["end_x"])-float(p["start_x"]), float(p["end_y"])-float(p["start_y"])
             bx, by = float(q["end_x"])-float(q["start_x"]), float(q["end_y"])-float(q["start_y"])
@@ -1175,7 +1181,7 @@ class Document:
                 parameters[key] = value
             for item in sketch.constraints:
                 relation = item.get("kind")
-                if relation not in ("symmetric", "concentric", "equal", "tangent"):
+                if relation not in ("symmetric", "concentric", "equal", "tangent", "internal_tangent"):
                     continue
                 target = self.get_feature(item.get("target_id"))
                 if target.kind != "sketch_circle":
@@ -1202,8 +1208,14 @@ class Document:
                     if distance <= 1e-9:
                         ax, ay, distance = 1.0, 0.0, 1.0
                     own_radius = float(parameters.get("x", sketch.parameters["x"]))
-                    assign("center_x", cx + ax/distance*(own_radius+radius))
-                    assign("center_y", cy + ay/distance*(own_radius+radius))
+                    if relation == "internal_tangent":
+                        offset = abs(own_radius-radius)
+                        if offset <= 1e-9:
+                            raise ValueError("مماس داخلی برای دو دایره هم‌شعاع تعریف نمی‌شود.")
+                    else:
+                        offset = own_radius+radius
+                    assign("center_x", cx + ax/distance*offset)
+                    assign("center_y", cy + ay/distance*offset)
         changed = any(not math.isclose(float(sketch.parameters.get(key, 0.0)), value,
                                        rel_tol=0.0, abs_tol=1e-9)
                       for key, value in parameters.items())
