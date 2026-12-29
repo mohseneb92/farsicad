@@ -41,6 +41,11 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -p 'test_app_integration.py' -v
+      - name: Run capability-isolated test groups
+        working-directory: app
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python scripts/run_feature_tests.py --all
 
   measurement-material-tests:
     runs-on: windows-2022
