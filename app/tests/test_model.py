@@ -1315,10 +1315,19 @@ class DocumentTests(unittest.TestCase):
         doc = Document()
         first = doc.add_sketch_line(0, 0, 4, 0)
         second = doc.add_sketch_line(1, 1, 1, 6)
+        original = dict(first.parameters)
         doc.add_line_relation_constraint(first.id, second.id, "perpendicular")
         p = doc.get_feature(first.id).parameters
-        self.assertAlmostEqual((p["end_x"]-p["start_x"])*(6-1) +
-                               (p["end_y"]-p["start_y"])*(1-1), 0.0)
+        dx, dy = p["end_x"]-p["start_x"], p["end_y"]-p["start_y"]
+        second_dx, second_dy = 1-1, 6-1
+        self.assertAlmostEqual(dx*second_dx + dy*second_dy, 0.0)
+        self.assertAlmostEqual(math.hypot(dx, dy), 4.0)
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(first.id).parameters, original)
+        self.assertTrue(doc.redo())
+        p = doc.get_feature(first.id).parameters
+        dx, dy = p["end_x"]-p["start_x"], p["end_y"]-p["start_y"]
+        self.assertAlmostEqual(dx*second_dx + dy*second_dy, 0.0)
         with self.assertRaisesRegex(ValueError, "از قبل"):
             doc.add_line_relation_constraint(first.id, second.id, "perpendicular")
         with self.assertRaises(ValueError):
