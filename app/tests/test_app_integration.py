@@ -220,6 +220,73 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
             window.deleteLater()
             self.app.processEvents()
 
+    def test_escape_cancels_sketch_drag_without_mutating_model(self):
+        from PySide6.QtCore import Qt, QPointF
+        from PySide6.QtGui import QKeyEvent, QMouseEvent
+        window = MainWindow()
+        try:
+            feature = window.doc.add_sketch_rectangle(40.0, 20.0)
+            window._refresh_tree()
+            window.show()
+            self.app.processEvents()
+            point = window.viewport._screen_point(
+                window.viewport._sketch_polyline_world_points(feature)[0])
+            start = QPointF(point)
+            moved = QPointF(point.x() + 16.0, point.y() - 7.0)
+            press = QMouseEvent(QMouseEvent.Type.MouseButtonPress, start,
+                Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            move = QMouseEvent(QMouseEvent.Type.MouseMove, moved,
+                Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            self.app.sendEvent(window.viewport, press)
+            self.app.sendEvent(window.viewport, move)
+            self.assertIsNotNone(window.viewport._sketch_drag)
+            self.assertEqual(len(window.doc._undo), 1)
+            escape = QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Escape,
+                Qt.KeyboardModifier.NoModifier)
+            self.app.sendEvent(window.viewport, escape)
+            self.app.processEvents()
+            self.assertIsNone(window.viewport._sketch_drag)
+            self.assertEqual(window.doc.get_feature(feature.id).parameters["center_x"], 0.0)
+            self.assertEqual(window.doc.get_feature(feature.id).parameters["center_y"], 0.0)
+            self.assertEqual(len(window.doc._undo), 1)
+        finally:
+            window.close()
+            window.deleteLater()
+            self.app.processEvents()
+
+    def test_origin_constrained_sketch_drag_is_rejected_and_preview_cleared(self):
+        from PySide6.QtCore import Qt, QPointF
+        from PySide6.QtGui import QMouseEvent
+        window = MainWindow()
+        try:
+            feature = window.doc.add_sketch_rectangle(40.0, 20.0)
+            window.doc.add_origin_constraint(feature.id)
+            window._refresh_tree()
+            window.show()
+            self.app.processEvents()
+            point = window.viewport._screen_point(
+                window.viewport._sketch_polyline_world_points(feature)[0])
+            start = QPointF(point)
+            end = QPointF(point.x() + 18.0, point.y() + 8.0)
+            press = QMouseEvent(QMouseEvent.Type.MouseButtonPress, start,
+                Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+            release = QMouseEvent(QMouseEvent.Type.MouseButtonRelease, end,
+                Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier)
+            with patch("farsicad.main.QMessageBox.warning") as warning:
+                self.app.sendEvent(window.viewport, press)
+                self.app.sendEvent(window.viewport, release)
+                self.app.processEvents()
+            warning.assert_called_once()
+            self.assertIsNone(window.viewport._sketch_drag)
+            moved = window.doc.get_feature(feature.id)
+            self.assertEqual((moved.parameters["center_x"], moved.parameters["center_y"]), (0.0, 0.0))
+            self.assertEqual(len(window.doc._undo), 2)
+        finally:
+            window.close()
+            window.deleteLater()
+            self.app.processEvents()
+
+
     def test_screen_delta_inverse_projection_for_all_sketch_planes(self):
         from farsicad.viewport import Viewport
         scale = 2.5

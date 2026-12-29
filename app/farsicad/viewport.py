@@ -280,6 +280,16 @@ class Viewport(QWidget):
             return
         return super().mouseReleaseEvent(event)
 
+    def keyPressEvent(self, event):
+        # Escape cancels an in-progress sketch drag without changing the model.
+        if event.key() == Qt.Key.Key_Escape and self._sketch_drag:
+            self._sketch_drag = None
+            self.unsetCursor()
+            self.update()
+            event.accept()
+            return
+        return super().keyPressEvent(event)
+
     def _draw_grid(self, painter):
         painter.setPen(QPen(QColor("#344252"), 1))
         for x in range(0, self.width(), 28):
