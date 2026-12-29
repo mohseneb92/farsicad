@@ -759,9 +759,9 @@ class DocumentTests(unittest.TestCase):
             self.assertEqual(loaded_circle.parameters["x"], 12.0)
             self.assertEqual(loaded_circle.constraints[0]["dimension"], "diameter")
         self.assertTrue(doc.undo())
-        self.assertEqual(circle.parameters["x"], 5.0)
+        self.assertEqual(doc.get_feature(circle.id).parameters["x"], 5.0)
         self.assertTrue(doc.redo())
-        self.assertEqual(circle.parameters["x"], 12.0)
+        self.assertEqual(doc.get_feature(circle.id).parameters["x"], 12.0)
         self.assertEqual(doc.sketch_constraint_status(circle.id)["constrained"], 1)
 
     def test_circle_diameter_constraint_validates_values_and_sketch_status(self):
@@ -773,8 +773,9 @@ class DocumentTests(unittest.TestCase):
         for value in (0, -2, float("nan"), float("inf")):
             with self.assertRaises(ValueError):
                 doc.add_dimension_constraint(circle.id, "diameter", value)
+        doc.add_dimension_constraint(circle.id, "diameter", 10)
         with self.assertRaises(ValueError):
-            doc.add_dimension_constraint(circle.id, "diameter", 10)
+            doc.add_dimension_constraint(circle.id, "radius", 5)
         rectangle = doc.add_sketch_rectangle(10, 8)
         self.assertTrue(doc.sketch_constraint_status(rectangle.id)["under_constrained"])
 
