@@ -1,4 +1,5 @@
 import unittest
+import math
 from farsicad.model import Document
 
 class ConstraintWorkstreamTests(unittest.TestCase):
@@ -50,5 +51,53 @@ class ConstraintWorkstreamTests(unittest.TestCase):
         self.assertEqual(doc.get_feature(sketch.id).constraints, [])
         self.assertTrue(doc.redo())
         self.assertEqual(doc.get_feature(sketch.id).constraints[0]["id"], constraint["id"])
+
+
+    def test_solver_reapplies_parallel_and_perpendicular_line_relations(self):
+        doc = Document("Line relation solver")
+        reference = doc.add_sketch_line(0, 0, 0, 8)
+        parallel = doc.add_sketch_line(2, 1, 8, 1)
+        doc.add_line_relation_constraint(parallel.id, reference.id, "parallel")
+        parallel.parameters["end_x"], parallel.parameters["end_y"] = 7.0, 3.0
+        result = doc.solve_sketch_constraints(parallel.id)
+        self.assertTrue(result["solved"])
+        self.assertAlmostEqual(parallel.parameters["end_x"], 2.0, places=7)
+        self.assertAlmostEqual(parallel.parameters["end_y"], 7.0, places=7)
+        perpendicular = doc.add_sketch_line(3, 0, 9, 0)
+        doc.add_line_relation_constraint(perpendicular.id, reference.id, "perpendicular")
+        perpendicular.parameters["end_x"], perpendicular.parameters["end_y"] = 8.0, 4.0
+        doc.solve_sketch_constraints(perpendicular.id)
+        self.assertAlmostEqual(perpendicular.parameters["end_x"], 3.0, places=7)
+        self.assertAlmostEqual(perpendicular.parameters["end_y"], -6.0, places=7)
+
+    def test_solver_reapplies_circle_symmetric_and_equal_relations(self):
+        doc = Document("Circle relation solver")
+        reference = doc.add_sketch_circle(4, center_x=5, center_y=3)
+        mirrored = doc.add_sketch_circle(2, center_x=-5, center_y=3)
+        doc.add_symmetric_constraint(mirrored.id, reference.id, "vertical")
+        mirrored.parameters.update({"center_x": 12.0, "center_y": -8.0, "x": 9.0})
+        doc.solve_sketch_constraints(mirrored.id)
+        self.assertEqual((mirrored.parameters["center_x"], mirrored.parameters["center_y"]), (-5.0, 3.0))
+        self.assertEqual(mirrored.parameters["x"], 4.0)
+        equal = doc.add_sketch_circle(2, center_x=1, center_y=1)
+        doc.add_sketch_relation_constraint(equal.id, reference.id, "equal")
+        equal.parameters["x"] = 11.0
+        doc.solve_sketch_constraints(equal.id)
+        self.assertEqual(equal.parameters["x"], 4.0)
+
+    def test_solver_reapplies_concentric_and_tangent_circle_relations(self):
+        doc = Document("Circle center solver")
+        reference = doc.add_sketch_circle(3, center_x=4, center_y=2)
+        concentric = doc.add_sketch_circle(1, center_x=4, center_y=2)
+        doc.add_sketch_relation_constraint(concentric.id, reference.id, "concentric")
+        concentric.parameters.update({"center_x": -7.0, "center_y": 9.0})
+        doc.solve_sketch_constraints(concentric.id)
+        self.assertEqual((concentric.parameters["center_x"], concentric.parameters["center_y"]), (4.0, 2.0))
+        tangent = doc.add_sketch_circle(2, center_x=9, center_y=2)
+        doc.add_sketch_relation_constraint(tangent.id, reference.id, "tangent")
+        tangent.parameters.update({"center_x": 0.0, "center_y": 0.0})
+        doc.solve_sketch_constraints(tangent.id)
+        self.assertAlmostEqual(math.hypot(tangent.parameters["center_x"]-4.0,
+                                           tangent.parameters["center_y"]-2.0), 5.0, places=7)
 
 if __name__ == "__main__": unittest.main()

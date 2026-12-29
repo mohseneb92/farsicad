@@ -1006,7 +1006,7 @@ class Document:
         return True
 
     def solve_sketch_constraints(self, sketch_id: str) -> dict[str, Any]:
-        """Reapply supported scalar and line constraints deterministically (solver v2)."""
+        """Reapply supported scalar and relationship constraints deterministically."""
         sketch = self.get_feature(sketch_id)
         if sketch.kind == "sketch_line":
             constraints = sketch.constraints
@@ -1020,22 +1020,50 @@ class Document:
                 raise ValueError("قیود طول خط با یکدیگر تعارض دارند.")
             if len(angles) > 1 and any(not math.isclose(angles[0], value, rel_tol=0.0, abs_tol=1e-9) for value in angles[1:]):
                 raise ValueError("قیود زاویه خط با یکدیگر تعارض دارند.")
-            angle = angles[0] if angles else (0.0 if horizontal else 90.0 if vertical else None)
-            if angle is not None and horizontal and not math.isclose(math.sin(math.radians(angle)), 0.0, abs_tol=1e-9):
-                raise ValueError("قید زاویه با قید افقی تعارض دارد.")
-            if angle is not None and vertical and not math.isclose(abs(math.cos(math.radians(angle))), 0.0, abs_tol=1e-9):
-                raise ValueError("قید زاویه با قید عمودی تعارض دارد.")
             p = sketch.parameters
             sx, sy = float(p["start_x"]), float(p["start_y"])
             dx, dy = float(p["end_x"])-sx, float(p["end_y"])-sy
             current_length = math.hypot(dx, dy)
             if current_length <= 1e-9:
                 raise ValueError("طول فعلی خط باید مثبت باشد.")
-            target_length = lengths[0] if lengths else current_length
-            if angle is None:
+            relation_angles = []
+            for item in constraints:
+                if item.get("kind") not in ("parallel", "perpendicular"):
+                    continue
+                target = self.get_feature(item.get("target_id"))
+                if target.kind != "sketch_line":
+                    raise ValueError("هدف قید رابطه‌ای باید خط اسکچ باشد.")
+                q = target.parameters
+                tx = float(q["end_x"])-float(q["start_x"])
+                ty = float(q["end_y"])-float(q["start_y"])
+                target_length = math.hypot(tx, ty)
+                if target_length <= 1e-9:
+                    raise ValueError("طول خط مرجع قید رابطه‌ای باید مثبت باشد.")
+                target_angle = math.atan2(ty, tx)
+                if item["kind"] == "perpendicular":
+                    target_angle += math.pi / 2.0
+                if math.cos(target_angle)*dx + math.sin(target_angle)*dy < 0:
+                    target_angle += math.pi
+                relation_angles.append(target_angle)
+            if relation_angles and any(
+                    abs(math.atan2(math.sin(value-relation_angles[0]),
+                                   math.cos(value-relation_angles[0]))) > 1e-9
+                    for value in relation_angles[1:]):
+                raise ValueError("قیود موازی/عمود خط با یکدیگر تعارض دارند.")
+            angle = angles[0] if angles else (relation_angles[0] if relation_angles else
+                    0.0 if horizontal else math.pi/2.0 if vertical else None)
+            if angles and relation_angles and abs(math.atan2(
+                    math.sin(math.radians(angles[0])-relation_angles[0]),
+                    math.cos(math.radians(angles[0])-relation_angles[0]))) > 1e-9:
+                raise ValueError("قید زاویه با قید موازی/عمود تعارض دارد.")
+            if angle is not None and horizontal and not math.isclose(math.sin(angle if not angles else math.radians(angle)), 0.0, abs_tol=1e-9):
+                raise ValueError("قید جهت با قید افقی تعارض دارد.")
+            if angle is not None and vertical and not math.isclose(abs(math.cos(angle if not angles else math.radians(angle))), 0.0, abs_tol=1e-9):
+                raise ValueError("قید جهت با قید عمودی تعارض دارد.")
+            radians = math.radians(angle) if angles else angle
+            if radians is None:
                 radians = math.atan2(dy, dx)
-            else:
-                radians = math.radians(angle)
+            target_length = lengths[0] if lengths else current_length
             new_end = (sx + target_length*math.cos(radians), sy + target_length*math.sin(radians))
             if not all(math.isfinite(value) for value in new_end):
                 raise ValueError("حل قیود به مختصات نامعتبر منجر شد.")
@@ -1046,7 +1074,8 @@ class Document:
                 p["end_x"], p["end_y"] = new_end
             return {"solved": True, "applied_dimensions": sorted(
                         (["length"] if lengths else []) + (["angle"] if angles else []) +
-                        (["horizontal"] if horizontal else []) + (["vertical"] if vertical else [])),
+                        (["horizontal"] if horizontal else []) + (["vertical"] if vertical else []) +
+                        [item.get("kind") for item in constraints if item.get("kind") in ("parallel", "perpendicular")]),
                     "origin_locked": False, "status": None}
         mapping = self._SKETCH_DIMENSIONS.get(sketch.kind)
         if mapping is None:
@@ -1069,7 +1098,46 @@ class Document:
         if origin_locked:
             parameters["center_x"] = 0.0
             parameters["center_y"] = 0.0
-        if parameters:
+        if sketch.kind == "sketch_circle":
+            def assign(key: str, value: float) -> None:
+                if key in parameters and not math.isclose(parameters[key], value, rel_tol=0.0, abs_tol=1e-9):
+                    raise ValueError("قیود رابطه‌ای دایره با قیود ابعادی تعارض دارند.")
+                parameters[key] = value
+            for item in sketch.constraints:
+                relation = item.get("kind")
+                if relation not in ("symmetric", "concentric", "equal", "tangent"):
+                    continue
+                target = self.get_feature(item.get("target_id"))
+                if target.kind != "sketch_circle":
+                    raise ValueError("هدف قید رابطه‌ای باید دایره اسکچ باشد.")
+                q = target.parameters
+                cx, cy = float(q.get("center_x", 0.0)), float(q.get("center_y", 0.0))
+                radius = float(q["x"])
+                if relation == "symmetric":
+                    axis = item.get("axis", "vertical")
+                    if axis not in ("vertical", "horizontal"):
+                        raise ValueError("محور قید تقارن نامعتبر است.")
+                    assign("center_x", -cx if axis == "vertical" else cx)
+                    assign("center_y", cy if axis == "vertical" else -cy)
+                    assign("x", radius)
+                elif relation == "concentric":
+                    assign("center_x", cx)
+                    assign("center_y", cy)
+                elif relation == "equal":
+                    assign("x", radius)
+                else:
+                    ax = float(sketch.parameters.get("center_x", 0.0))-cx
+                    ay = float(sketch.parameters.get("center_y", 0.0))-cy
+                    distance = math.hypot(ax, ay)
+                    if distance <= 1e-9:
+                        ax, ay, distance = 1.0, 0.0, 1.0
+                    own_radius = float(parameters.get("x", sketch.parameters["x"]))
+                    assign("center_x", cx + ax/distance*(own_radius+radius))
+                    assign("center_y", cy + ay/distance*(own_radius+radius))
+        changed = any(not math.isclose(float(sketch.parameters.get(key, 0.0)), value,
+                                       rel_tol=0.0, abs_tol=1e-9)
+                      for key, value in parameters.items())
+        if changed:
             self._checkpoint()
             sketch.parameters.update(parameters)
             self._refresh_sketch_dependents(sketch)
