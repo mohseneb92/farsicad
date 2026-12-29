@@ -1450,7 +1450,7 @@ class DocumentTests(unittest.TestCase):
         second = doc.add_sketch_line(2, 2, 8, 2)
         constraint = doc.add_line_relation_constraint(first.id, second.id, "parallel")
         p = doc.get_feature(first.id).parameters
-        self.assertAlmostEqual(math.hypot(p["end_x"]-p["start_x"], p["end_y"]-p["start_y"]), 8.0)
+        self.assertAlmostEqual(math.hypot(p["end_x"]-p["start_x"], p["end_y"]-p["start_y"]), 5.0)
         self.assertAlmostEqual(p["end_y"], p["start_y"])
         self.assertEqual(doc.get_feature(first.id).constraints[-1]["target_id"], second.id)
         self.assertTrue(doc.undo())
@@ -1511,7 +1511,7 @@ class DocumentTests(unittest.TestCase):
         second = doc.add_sketch_line(10, 10, 10, 18)
         doc.add_sketch_relation_constraint(first.id, second.id, "equal")
         p = doc.get_feature(first.id).parameters
-        self.assertAlmostEqual(math.hypot(p["end_x"]-p["start_x"], p["end_y"]-p["start_y"]), 5.0)
+        self.assertAlmostEqual(math.hypot(p["end_x"]-p["start_x"], p["end_y"]-p["start_y"]), 8.0)
         a = doc.add_sketch_circle(2.0, center_x=1.0)
         b = doc.add_sketch_circle(6.0, center_x=9.0)
         doc.add_sketch_relation_constraint(a.id, b.id, "equal")
