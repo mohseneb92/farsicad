@@ -110,11 +110,14 @@ class MainWindow(QMainWindow):
 
     def constrain_selected_line(self, orientation):
         try:
-            if not self.selected_id:
+            # Refreshing the feature tree clears its selection and resets
+            # self.selected_id. Preserve the target before rebuilding the tree.
+            feature_id = self.selected_id
+            if not feature_id:
                 raise ValueError("ابتدا یک خط Sketch را انتخاب کنید.")
-            constraint = self.doc.add_line_orientation_constraint(self.selected_id, orientation)
+            constraint = self.doc.add_line_orientation_constraint(feature_id, orientation)
             self._refresh_tree()
-            self._sketch_selected(self.selected_id)
+            self._sketch_selected(feature_id)
             label = "افقی" if orientation == "horizontal" else "عمودی"
             self.statusBar().showMessage(f"قید {label} اعمال شد | شناسه: {constraint['id']}", 4000)
         except Exception as error:
