@@ -521,5 +521,58 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
             window.deleteLater()
             self.app.processEvents()
 
+    def test_sketch_grid_visibility_spacing_and_snap_controls(self):
+        window = MainWindow()
+        try:
+            self.assertTrue(window.viewport.grid_visible)
+            self.assertFalse(window.viewport.snap_enabled)
+            self.assertEqual(window.viewport.grid_spacing_mm, 10.0)
+            window.grid_toggle.setChecked(False)
+            window.snap_toggle.setChecked(True)
+            window.grid_spacing.setValue(5.0)
+            self.assertFalse(window.viewport.grid_visible)
+            self.assertTrue(window.viewport.snap_enabled)
+            self.assertEqual(window.viewport.grid_spacing_mm, 5.0)
+        finally:
+            window.close()
+            window.deleteLater()
+            self.app.processEvents()
+
+    def test_sketch_drag_snap_rounds_displacement_to_grid(self):
+        from farsicad.viewport import Viewport
+        self.assertEqual(Viewport._snap_sketch_delta(6.2, -4.8, 5.0), (5.0, -5.0))
+        self.assertEqual(Viewport._snap_sketch_delta(-7.6, 12.4, 5.0), (-10.0, 10.0))
+        for spacing in (0.0, -1.0, float("inf")):
+            with self.assertRaises(ValueError):
+                Viewport._snap_sketch_delta(1.0, 1.0, spacing)
+
+    def test_viewport_cursor_coordinates_round_trip_on_principal_planes(self):
+        from farsicad.model import Document
+        from farsicad.viewport import Viewport
+        for plane in ("XY", "XZ", "YZ"):
+            viewport = Viewport()
+            try:
+                doc = Document()
+                feature = doc.add_sketch_rectangle(20.0, 10.0, plane=plane, elevation=7.0)
+                viewport.resize(640, 480)
+                viewport.set_document(doc)
+                viewport.selected_sketch_id = feature.id
+                world = {"XY": (12.5, -8.0, 7.0),
+                         "XZ": (12.5, 7.0, -8.0),
+                         "YZ": (7.0, 12.5, -8.0)}[plane]
+                screen = viewport._screen_point(world)
+                origin = viewport._screen_point({"XY": (0.0, 0.0, 7.0),
+                                                 "XZ": (0.0, 7.0, 0.0),
+                                                 "YZ": (7.0, 0.0, 0.0)}[plane])
+                actual = viewport._screen_delta_to_sketch_delta(
+                    screen.x() - origin.x(), screen.y() - origin.y(),
+                    viewport._view_scale, plane)
+                self.assertAlmostEqual(actual[0], 12.5, places=6)
+                self.assertAlmostEqual(actual[1], -8.0, places=6)
+            finally:
+                viewport.close()
+                viewport.deleteLater()
+                self.app.processEvents()
+
 if __name__ == "__main__":
     unittest.main()

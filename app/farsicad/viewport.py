@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from PySide6.QtCore import Qt, QPointF, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF, QBrush
 from PySide6.QtWidgets import QWidget
@@ -15,6 +17,7 @@ class Viewport(QWidget):
     selectionChanged = Signal(str, int)
     sketchSelected = Signal(str)
     sketchMoved = Signal(str, float, float)
+    sketchCoordinates = Signal(float, float)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -26,6 +29,9 @@ class Viewport(QWidget):
         self.selection_mode = "edge"
         self.selected_sketch_id: str | None = None
         self._sketch_drag = None
+        self.grid_visible = True
+        self.snap_enabled = False
+        self.grid_spacing_mm = 10.0
         self.selected_edges: list[str] = []
         self.selected_faces: list[str] = []
         self._topology_items = {"edge": [], "face": []}
@@ -242,6 +248,7 @@ class Viewport(QWidget):
         self.update()
 
     def mouseMoveEvent(self, event):
+        self._emit_sketch_coordinates(event.position())
         if self._sketch_drag and event.buttons() & Qt.MouseButton.LeftButton:
             self._sketch_drag["current"] = QPointF(event.position())
             self.update()
@@ -264,6 +271,30 @@ class Viewport(QWidget):
             return dx, 0.5 * dx - sy / scale
         raise ValueError("صفحه اسکچ برای جابه‌جایی معتبر نیست.")
 
+    @staticmethod
+    def _snap_sketch_delta(dx: float, dy: float, spacing: float):
+        spacing = float(spacing)
+        if not math.isfinite(spacing) or spacing <= 0:
+            raise ValueError("فاصله شبکه باید عددی مثبت و محدود باشد.")
+        return round(float(dx) / spacing) * spacing, round(float(dy) / spacing) * spacing
+
+    def _emit_sketch_coordinates(self, position):
+        plane, elevation = "XY", 0.0
+        if self.document and self.selected_sketch_id:
+            try:
+                feature = self.document.get_feature(self.selected_sketch_id)
+                plane = feature.parameters.get("plane", "XY")
+                elevation = float(feature.parameters.get("elevation", 0.0))
+            except (KeyError, TypeError, ValueError):
+                pass
+        origin = self._screen_point({"XY": (0.0, 0.0, elevation),
+                                     "XZ": (0.0, elevation, 0.0),
+                                     "YZ": (elevation, 0.0, 0.0)}.get(plane, (0.0, 0.0, elevation)))
+        dx, dy = self._screen_delta_to_sketch_delta(
+            float(position.x() - origin.x()), float(position.y() - origin.y()),
+            self._view_scale, plane)
+        self.sketchCoordinates.emit(dx, dy)
+
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self._sketch_drag:
             drag = self._sketch_drag
@@ -277,6 +308,8 @@ class Viewport(QWidget):
                 return
             dx, dy = self._screen_delta_to_sketch_delta(
                 sx, sy, drag["scale"], drag["plane"])
+            if self.snap_enabled:
+                dx, dy = self._snap_sketch_delta(dx, dy, self.grid_spacing_mm)
             if abs(dx) + abs(dy) > 1e-6:
                 self.sketchMoved.emit(drag["id"], dx, dy)
             self.update()
@@ -293,11 +326,28 @@ class Viewport(QWidget):
             return
         return super().keyPressEvent(event)
 
+    def set_grid_visible(self, visible: bool):
+        self.grid_visible = bool(visible)
+        self.update()
+
+    def set_snap_enabled(self, enabled: bool):
+        self.snap_enabled = bool(enabled)
+
+    def set_grid_spacing(self, spacing_mm: float):
+        spacing = float(spacing_mm)
+        if not math.isfinite(spacing) or not 0.1 <= spacing <= 10000.0:
+            raise ValueError("فاصله شبکه باید بین ۰٫۱ تا ۱۰۰۰۰ میلی‌متر باشد.")
+        self.grid_spacing_mm = spacing
+        self.update()
+
     def _draw_grid(self, painter):
+        if not self.grid_visible:
+            return
         painter.setPen(QPen(QColor("#344252"), 1))
-        for x in range(0, self.width(), 28):
+        step = max(8, min(160, int(self.grid_spacing_mm * max(self._view_scale, 0.01))))
+        for x in range(0, self.width(), step):
             painter.drawLine(x, 0, x, self.height())
-        for y in range(0, self.height(), 28):
+        for y in range(0, self.height(), step):
             painter.drawLine(0, y, self.width(), y)
 
     def _draw_exact_solids(self, painter):

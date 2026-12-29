@@ -4,7 +4,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QFont
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,
     QDockWidget,QTreeWidget,QTreeWidgetItem,QTabWidget,QToolBar,QPushButton,QDoubleSpinBox,
-    QFormLayout,QGroupBox,QFileDialog,QMessageBox,QStatusBar,QSplitter,QInputDialog,QAbstractItemView)
+    QFormLayout,QGroupBox,QFileDialog,QMessageBox,QStatusBar,QSplitter,QInputDialog,QAbstractItemView,QCheckBox)
 from .model import Document
 from .materials import list_materials
 from .measurement import measure_edge, measure_face, measure_center_distance, measure_edge_angle
@@ -37,6 +37,7 @@ class MainWindow(QMainWindow):
         self.viewport.sketchSelected.connect(self._sketch_selected)
         self.viewport.sketchMoved.connect(self._sketch_moved)
         self.setStatusBar(QStatusBar()); self.statusBar().showMessage("آماده | واحد: میلی‌متر")
+        self.viewport.sketchCoordinates.connect(self._show_sketch_coordinates)
         self._refresh_tree()
     def _build_menu(self):
         file_menu=self.menuBar().addMenu("فایل")
@@ -53,7 +54,10 @@ class MainWindow(QMainWindow):
         for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("Hole",self.add_hole),("Revolve",self.add_revolve),("Loft",self.add_loft),("Fillet",self.add_fillet),("Chamfer",self.add_chamfer),("الگوی خطی",self.add_linear_pattern),("قرینه‌سازی",self.add_mirror),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
             b=QPushButton(label); b.clicked.connect(fn); row.addWidget(b)
         tabs.addTab(home,"مدل‌سازی")
-        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); line=QPushButton("خط مستقیم"); line.clicked.connect(self.add_line_sketch); trim=QPushButton("Trim"); trim.clicked.connect(self.trim_selected_sketch); extend=QPushButton("Extend"); extend.clicked.connect(self.extend_selected_sketch); rotate=QPushButton("Rotate"); rotate.clicked.connect(self.rotate_selected_sketch); duplicate=QPushButton("Copy"); duplicate.clicked.connect(self.duplicate_selected_sketch); offset=QPushButton("Offset"); offset.clicked.connect(self.offset_selected_sketch); arc=QPushButton("کمان"); arc.clicked.connect(self.add_arc_sketch); polyline=QPushButton("چندخطی"); polyline.clicked.connect(self.add_polyline_sketch); spline=QPushButton("Spline"); spline.clicked.connect(self.add_spline_sketch); polygon=QPushButton("چندضلعی"); polygon.clicked.connect(self.add_polygon_sketch); ellipse=QPushButton("بیضی"); ellipse.clicked.connect(self.add_ellipse_sketch); sl.addWidget(ellipse); sl.addWidget(spline); sl.addWidget(polygon); sl.addWidget(arc); sl.addWidget(polyline); sl.addWidget(offset); sl.addWidget(duplicate); sl.addWidget(rotate); sl.addWidget(extend); sl.addWidget(trim); sl.addWidget(line); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("ابزارهای ترسیم دوبعدی")); tabs.addTab(sketch,"اسکچ")
+        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); line=QPushButton("خط مستقیم"); line.clicked.connect(self.add_line_sketch); trim=QPushButton("Trim"); trim.clicked.connect(self.trim_selected_sketch); extend=QPushButton("Extend"); extend.clicked.connect(self.extend_selected_sketch); rotate=QPushButton("Rotate"); rotate.clicked.connect(self.rotate_selected_sketch); duplicate=QPushButton("Copy"); duplicate.clicked.connect(self.duplicate_selected_sketch); offset=QPushButton("Offset"); offset.clicked.connect(self.offset_selected_sketch); arc=QPushButton("کمان"); arc.clicked.connect(self.add_arc_sketch); polyline=QPushButton("چندخطی"); polyline.clicked.connect(self.add_polyline_sketch); spline=QPushButton("Spline"); spline.clicked.connect(self.add_spline_sketch); polygon=QPushButton("چندضلعی"); polygon.clicked.connect(self.add_polygon_sketch); ellipse=QPushButton("بیضی"); ellipse.clicked.connect(self.add_ellipse_sketch); sl.addWidget(ellipse); sl.addWidget(spline); sl.addWidget(polygon); sl.addWidget(arc); sl.addWidget(polyline); sl.addWidget(offset); sl.addWidget(duplicate); sl.addWidget(rotate); sl.addWidget(extend); sl.addWidget(trim); sl.addWidget(line); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("ابزارهای ترسیم دوبعدی")); self.grid_toggle=QCheckBox("نمایش شبکه"); self.grid_toggle.setChecked(True); self.grid_toggle.toggled.connect(self.viewport.set_grid_visible); sl.addWidget(self.grid_toggle)
+        self.snap_toggle=QCheckBox("جذب به شبکه"); self.snap_toggle.setChecked(False); self.snap_toggle.toggled.connect(self.viewport.set_snap_enabled); sl.addWidget(self.snap_toggle)
+        self.grid_spacing=QDoubleSpinBox(); self.grid_spacing.setRange(0.1,10000.0); self.grid_spacing.setDecimals(1); self.grid_spacing.setValue(10.0); self.grid_spacing.setSuffix(" mm"); self.grid_spacing.setToolTip("فاصله خطوط شبکه و گام جذب"); self.grid_spacing.valueChanged.connect(self.viewport.set_grid_spacing); sl.addWidget(self.grid_spacing)
+        tabs.addTab(sketch,"اسکچ")
         view=QWidget(); vl=QHBoxLayout(view); vl.addWidget(QLabel("حالت انتخاب:"))
         edge=QPushButton("انتخاب لبه"); edge.setCheckable(True); edge.setChecked(True)
         face=QPushButton("انتخاب سطح"); face.setCheckable(True)
@@ -152,6 +156,16 @@ class MainWindow(QMainWindow):
             self.spin["z"].setValue(10.0)
             self.spin["center_x"].setValue(f.parameters.get("center_x", 0.0))
             self.spin["center_y"].setValue(f.parameters.get("center_y", 0.0))
+    def _show_sketch_coordinates(self, x, y):
+        plane = "XY"
+        if self.selected_id:
+            try:
+                plane = self.doc.get_feature(self.selected_id).parameters.get("plane", "XY")
+            except KeyError:
+                pass
+        self.statusBar().showMessage(
+            f"مختصات {plane}: X={x:.2f} mm | Y={y:.2f} mm")
+
     def _sketch_moved(self, feature_id, delta_x, delta_y):
         try:
             self.doc.translate_sketch(feature_id, delta_x, delta_y)
