@@ -198,10 +198,9 @@ class ConstraintWorkstreamTests(unittest.TestCase):
     def test_solver_rejects_conflicting_parallel_and_perpendicular_relations_without_mutation(self):
         doc = Document("Conflicting line directions")
         horizontal = doc.add_sketch_line(0, 0, 8, 0)
-        vertical = doc.add_sketch_line(0, 0, 0, 8)
         moving = doc.add_sketch_line(2, 2, 5, 6)
         doc.add_line_relation_constraint(moving.id, horizontal.id, "parallel")
-        doc.add_line_relation_constraint(moving.id, vertical.id, "perpendicular")
+        doc.add_line_relation_constraint(moving.id, horizontal.id, "perpendicular")
         before = dict(moving.parameters)
         with self.assertRaisesRegex(ValueError, "تعارض"):
             doc.solve_sketch_constraints(moving.id)
