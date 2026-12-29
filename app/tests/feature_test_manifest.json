@@ -1,26 +1,26 @@
 {
   "FC-048": [
-    "test_model:ModelTests.test_horizontal_line_constraint_updates_geometry_and_undo_redo",
+    "test_model:DocumentTests.test_horizontal_line_constraint_updates_geometry_and_undo_redo",
     "test_app_integration:MainWindowKernelIntegrationTests.test_sketch_orientation_constraint_buttons_apply_constraints_to_selected_line"
   ],
   "FC-049": [
-    "test_model:ModelTests.test_vertical_line_constraint_updates_geometry_and_validates_duplicates",
+    "test_model:DocumentTests.test_vertical_line_constraint_updates_geometry_and_validates_duplicates",
     "test_app_integration:MainWindowKernelIntegrationTests.test_sketch_orientation_constraint_buttons_apply_constraints_to_selected_line"
   ],
   "FC-050": [
-    "test_model:ModelTests.test_parallel_line_relation_preserves_length_and_supports_undo_redo",
+    "test_model:DocumentTests.test_parallel_line_relation_preserves_length_and_supports_undo_redo",
     "test_app_integration:MainWindowKernelIntegrationTests.test_parallel_and_perpendicular_constraint_controls_use_two_selected_lines"
   ],
   "FC-051": [
-    "test_model:ModelTests.test_perpendicular_relation_and_invalid_pair_validation",
+    "test_model:DocumentTests.test_perpendicular_relation_and_invalid_pair_validation",
     "test_app_integration:MainWindowKernelIntegrationTests.test_parallel_and_perpendicular_constraint_controls_use_two_selected_lines"
   ],
   "FC-A029": [
-    "test_model:ModelTests.test_parallel_line_relation_preserves_length_and_supports_undo_redo",
+    "test_model:DocumentTests.test_parallel_line_relation_preserves_length_and_supports_undo_redo",
     "test_app_integration:MainWindowKernelIntegrationTests.test_parallel_and_perpendicular_constraint_controls_use_two_selected_lines"
   ],
   "FC-A030": [
-    "test_model:ModelTests.test_perpendicular_relation_and_invalid_pair_validation",
+    "test_model:DocumentTests.test_perpendicular_relation_and_invalid_pair_validation",
     "test_app_integration:MainWindowKernelIntegrationTests.test_parallel_and_perpendicular_constraint_controls_use_two_selected_lines"
   ]
 }

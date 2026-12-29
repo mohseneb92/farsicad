@@ -27,7 +27,7 @@ def run_feature(feature_id):
     # and accidental shared test fixtures from leaking between feature groups.
     command = [
         sys.executable, str(Path(__file__).resolve()),
-        "--feature", feature_id,
+        "--feature", feature_id, "--child",
     ]
     if "--child" not in sys.argv:
         return subprocess.call(command, cwd=ROOT)
