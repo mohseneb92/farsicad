@@ -125,4 +125,25 @@ class ConstraintWorkstreamTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "تعارض"):
             doc.solve_sketch_constraints(moving.id)
 
+
+    def test_constraint_status_counts_origin_as_two_locked_dimensions(self):
+        doc = Document("Origin degrees of freedom")
+        rectangle = doc.add_sketch_rectangle(20, 10)
+        doc.add_dimension_constraint(rectangle.id, "width", 20)
+        doc.add_dimension_constraint(rectangle.id, "height", 10)
+        doc.add_origin_constraint(rectangle.id)
+        status = doc.sketch_constraint_status(rectangle.id)
+        self.assertEqual(status["constrained"], 4)
+        self.assertEqual(status["remaining"], 1)
+        self.assertTrue(status["under_constrained"])
+        doc.add_dimension_constraint(rectangle.id, "elevation", 0)
+        self.assertTrue(doc.sketch_constraint_status(rectangle.id)["fully_constrained"])
+
+        circle = doc.add_sketch_circle(5)
+        doc.add_dimension_constraint(circle.id, "radius", 5)
+        doc.add_origin_constraint(circle.id)
+        self.assertEqual(doc.sketch_constraint_status(circle.id)["remaining"], 1)
+        doc.add_dimension_constraint(circle.id, "elevation", 0)
+        self.assertTrue(doc.sketch_constraint_status(circle.id)["fully_constrained"])
+
 if __name__ == "__main__": unittest.main()

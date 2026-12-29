@@ -1197,10 +1197,14 @@ class Document:
         if dimensions is None:
             raise ValueError("این ویژگی اسکچ قابل قیدگذاری نیست.")
         required = len(set(dimensions.values()))
+        origin_locked = any(item.get("kind") == "coincident_origin"
+                             for item in sketch.constraints)
         constrained_dimensions = {
             "radius" if item.get("dimension") == "diameter" else item.get("dimension")
             for item in sketch.constraints if item.get("dimension") in dimensions
         }
+        if origin_locked:
+            constrained_dimensions.update(("center_x", "center_y"))
         constrained = len(constrained_dimensions)
         remaining = max(0, required - constrained)
         conflicts = []
@@ -1214,8 +1218,6 @@ class Document:
                         values_by_dimension[canonical], value, rel_tol=0.0, abs_tol=1e-9):
                     conflicts.append(f"قیدهای متناقض برای {canonical}")
                 values_by_dimension[canonical] = value
-        origin_locked = any(item.get("kind") == "coincident_origin"
-                             for item in sketch.constraints)
         if origin_locked:
             for axis in ("center_x", "center_y"):
                 if axis in values_by_dimension and abs(values_by_dimension[axis]) > 1e-9:
