@@ -462,5 +462,64 @@ class MainWindowKernelIntegrationTests(unittest.TestCase):
                 window.deleteLater()
                 self.app.processEvents()
 
+
+    def test_offset_command_creates_profile_and_updates_feature_tree(self):
+        from unittest.mock import patch
+        window = MainWindow()
+        try:
+            source = window.doc.add_sketch_rectangle(40.0, 20.0)
+            window._refresh_tree()
+            window._sketch_selected(source.id)
+            with patch("farsicad.main.QInputDialog.getDouble", return_value=(5.0, True)):
+                window.offset_selected_sketch()
+            self.assertEqual(len(window.doc.features), 2)
+            offset = window.doc.features[1]
+            self.assertEqual(offset.kind, "sketch_polygon")
+            self.assertEqual(window.selected_id, offset.id)
+            self.assertEqual(window.tree.topLevelItem(0).childCount(), 2)
+            self.assertEqual(len(window.viewport._sketch_polyline_world_points(offset)), 4)
+        finally:
+            window.close()
+            window.deleteLater()
+            self.app.processEvents()
+
+    def test_feature_tree_extended_selection_tracks_multiple_features(self):
+        window = MainWindow()
+        try:
+            first = window.doc.add_box(10.0, 10.0, 10.0)
+            second = window.doc.add_box(20.0, 20.0, 20.0)
+            window._refresh_tree()
+            root = window.tree.topLevelItem(0)
+            root.child(0).setSelected(True)
+            root.child(1).setSelected(True)
+            self.app.processEvents()
+            self.assertEqual(set(window.selected_ids), {first.id, second.id})
+            self.assertIsNone(window.selected_id)
+            self.assertIn("2", window.property_title.text())
+        finally:
+            window.close()
+            window.deleteLater()
+            self.app.processEvents()
+
+    def test_delete_selected_removes_all_selected_features_and_clears_selection(self):
+        window = MainWindow()
+        try:
+            first = window.doc.add_box(10.0, 10.0, 10.0)
+            second = window.doc.add_box(20.0, 20.0, 20.0)
+            window._refresh_tree()
+            root = window.tree.topLevelItem(0)
+            root.child(0).setSelected(True)
+            root.child(1).setSelected(True)
+            self.app.processEvents()
+            window.delete_selected()
+            self.assertEqual(window.doc.features, [])
+            self.assertEqual(window.tree.topLevelItem(0).childCount(), 0)
+            self.assertEqual(window.selected_ids, [])
+            self.assertIsNone(window.selected_id)
+        finally:
+            window.close()
+            window.deleteLater()
+            self.app.processEvents()
+
 if __name__ == "__main__":
     unittest.main()

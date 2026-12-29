@@ -4,7 +4,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QFont
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,
     QDockWidget,QTreeWidget,QTreeWidgetItem,QTabWidget,QToolBar,QPushButton,QDoubleSpinBox,
-    QFormLayout,QGroupBox,QFileDialog,QMessageBox,QStatusBar,QSplitter,QInputDialog)
+    QFormLayout,QGroupBox,QFileDialog,QMessageBox,QStatusBar,QSplitter,QInputDialog,QAbstractItemView)
 from .model import Document
 from .materials import list_materials
 from .measurement import measure_edge, measure_face, measure_center_distance, measure_edge_angle
@@ -27,7 +27,7 @@ QTabBar::tab:selected { background:#e47732; color:white; }
 
 class MainWindow(QMainWindow):
     def __init__(self):
-        super().__init__(); self.doc=Document(); self.selected_id=None
+        super().__init__(); self.doc=Document(); self.selected_id=None; self.selected_ids=[]
         self.setWindowTitle("فارسی‌کد | طراحی مکانیکی"); self.resize(1280,820); self.setMinimumSize(900,620)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.viewport=Viewport(); self.viewport.set_document(self.doc)
@@ -53,7 +53,7 @@ class MainWindow(QMainWindow):
         for label,fn in [("مکعب مستطیل",self.add_box),("Pad",self.add_extrude),("Pocket",self.add_pocket),("Hole",self.add_hole),("Revolve",self.add_revolve),("Loft",self.add_loft),("Fillet",self.add_fillet),("Chamfer",self.add_chamfer),("الگوی خطی",self.add_linear_pattern),("قرینه‌سازی",self.add_mirror),("ویرایش ابعاد",self.edit_selected),("حذف ویژگی",self.delete_selected)]:
             b=QPushButton(label); b.clicked.connect(fn); row.addWidget(b)
         tabs.addTab(home,"مدل‌سازی")
-        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); line=QPushButton("خط مستقیم"); line.clicked.connect(self.add_line_sketch); trim=QPushButton("Trim"); trim.clicked.connect(self.trim_selected_sketch); extend=QPushButton("Extend"); extend.clicked.connect(self.extend_selected_sketch); rotate=QPushButton("Rotate"); rotate.clicked.connect(self.rotate_selected_sketch); duplicate=QPushButton("Copy"); duplicate.clicked.connect(self.duplicate_selected_sketch); arc=QPushButton("کمان"); arc.clicked.connect(self.add_arc_sketch); polyline=QPushButton("چندخطی"); polyline.clicked.connect(self.add_polyline_sketch); spline=QPushButton("Spline"); spline.clicked.connect(self.add_spline_sketch); polygon=QPushButton("چندضلعی"); polygon.clicked.connect(self.add_polygon_sketch); ellipse=QPushButton("بیضی"); ellipse.clicked.connect(self.add_ellipse_sketch); sl.addWidget(ellipse); sl.addWidget(spline); sl.addWidget(polygon); sl.addWidget(arc); sl.addWidget(polyline); sl.addWidget(duplicate); sl.addWidget(rotate); sl.addWidget(extend); sl.addWidget(trim); sl.addWidget(line); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("ابزارهای ترسیم دوبعدی")); tabs.addTab(sketch,"اسکچ")
+        sketch=QWidget(); sl=QHBoxLayout(sketch); rect=QPushButton("مستطیل XY"); rect.clicked.connect(self.add_rectangle_sketch); circle=QPushButton("دایره XY"); circle.clicked.connect(self.add_circle_sketch); line=QPushButton("خط مستقیم"); line.clicked.connect(self.add_line_sketch); trim=QPushButton("Trim"); trim.clicked.connect(self.trim_selected_sketch); extend=QPushButton("Extend"); extend.clicked.connect(self.extend_selected_sketch); rotate=QPushButton("Rotate"); rotate.clicked.connect(self.rotate_selected_sketch); duplicate=QPushButton("Copy"); duplicate.clicked.connect(self.duplicate_selected_sketch); offset=QPushButton("Offset"); offset.clicked.connect(self.offset_selected_sketch); arc=QPushButton("کمان"); arc.clicked.connect(self.add_arc_sketch); polyline=QPushButton("چندخطی"); polyline.clicked.connect(self.add_polyline_sketch); spline=QPushButton("Spline"); spline.clicked.connect(self.add_spline_sketch); polygon=QPushButton("چندضلعی"); polygon.clicked.connect(self.add_polygon_sketch); ellipse=QPushButton("بیضی"); ellipse.clicked.connect(self.add_ellipse_sketch); sl.addWidget(ellipse); sl.addWidget(spline); sl.addWidget(polygon); sl.addWidget(arc); sl.addWidget(polyline); sl.addWidget(offset); sl.addWidget(duplicate); sl.addWidget(rotate); sl.addWidget(extend); sl.addWidget(trim); sl.addWidget(line); sl.addWidget(rect); sl.addWidget(circle); sl.addWidget(QLabel("ابزارهای ترسیم دوبعدی")); tabs.addTab(sketch,"اسکچ")
         view=QWidget(); vl=QHBoxLayout(view); vl.addWidget(QLabel("حالت انتخاب:"))
         edge=QPushButton("انتخاب لبه"); edge.setCheckable(True); edge.setChecked(True)
         face=QPushButton("انتخاب سطح"); face.setCheckable(True)
@@ -89,7 +89,7 @@ class MainWindow(QMainWindow):
         tabs.addTab(materials,"مواد")
         self.addToolBarBreak(); toolbar=QToolBar("CommandManager"); toolbar.addWidget(tabs); self.addToolBar(toolbar)
     def _build_panels(self):
-        self.tree=QTreeWidget(); self.tree.setHeaderLabels(["درخت طراحی"]); self.tree.itemSelectionChanged.connect(self._tree_selection)
+        self.tree=QTreeWidget(); self.tree.setHeaderLabels(["درخت طراحی"]); self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection); self.tree.itemSelectionChanged.connect(self._tree_selection)
         dock=QDockWidget("FeatureManager | درخت طراحی",self); dock.setWidget(self.tree); dock.setMinimumWidth(210); self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea,dock)
         self.property_panel=QWidget(); layout=QVBoxLayout(self.property_panel)
         self.property_title=QLabel("ویژگی انتخاب‌شده"); self.property_title.setStyleSheet("font-weight:bold;color:#f08a45;"); layout.addWidget(self.property_title)
@@ -117,23 +117,41 @@ class MainWindow(QMainWindow):
             item=QTreeWidgetItem([label]); item.setData(0,Qt.ItemDataRole.UserRole,f.id); root.addChild(item)
         root.setExpanded(True); self.viewport.set_document(self.doc)
     def _tree_selection(self):
-        items=self.tree.selectedItems()
-        if not items: self.selected_id=None; return
-        self.selected_id=items[0].data(0,Qt.ItemDataRole.UserRole)
-        if self.selected_id:
-            f=self.doc.get_feature(self.selected_id); self.property_title.setText(f.name)
-            self.viewport.selected_sketch_id = (
-                f.id if f.kind in ("sketch_line", "sketch_polyline", "sketch_spline", "sketch_arc",
-                                   "sketch_polygon", "sketch_ellipse", "sketch_rectangle", "sketch_circle")
-                else None)
+        items = self.tree.selectedItems()
+        self.selected_ids = [
+            item.data(0, Qt.ItemDataRole.UserRole)
+            for item in items
+            if item.data(0, Qt.ItemDataRole.UserRole)
+        ]
+        if len(self.selected_ids) > 1:
+            self.selected_id = None
+            self.viewport.selected_sketch_id = None
+            self.property_title.setText(f"{len(self.selected_ids)} ویژگی انتخاب شده")
             self.viewport.update()
-            for k,v in f.parameters.items():
-                if k in self.spin: self.spin[k].setValue(v)
-            if f.kind == "sketch_rectangle": self.spin["z"].setValue(10.0)
-            elif f.kind == "sketch_circle": self.spin["x"].setValue(f.parameters["x"]); self.spin["y"].setValue(0.0); self.spin["z"].setValue(10.0); self.spin["center_x"].setValue(f.parameters.get("center_x",0.0)); self.spin["center_y"].setValue(f.parameters.get("center_y",0.0))
-        else:
+            return
+        self.selected_id = self.selected_ids[0] if self.selected_ids else None
+        if not self.selected_id:
             self.viewport.selected_sketch_id = None
             self.viewport.update()
+            return
+        f = self.doc.get_feature(self.selected_id)
+        self.property_title.setText(f.name)
+        self.viewport.selected_sketch_id = (
+            f.id if f.kind in ("sketch_line", "sketch_polyline", "sketch_spline", "sketch_arc",
+                               "sketch_polygon", "sketch_ellipse", "sketch_rectangle", "sketch_circle")
+            else None)
+        self.viewport.update()
+        for key, value in f.parameters.items():
+            if key in self.spin:
+                self.spin[key].setValue(value)
+        if f.kind == "sketch_rectangle":
+            self.spin["z"].setValue(10.0)
+        elif f.kind == "sketch_circle":
+            self.spin["x"].setValue(f.parameters["x"])
+            self.spin["y"].setValue(0.0)
+            self.spin["z"].setValue(10.0)
+            self.spin["center_x"].setValue(f.parameters.get("center_x", 0.0))
+            self.spin["center_y"].setValue(f.parameters.get("center_y", 0.0))
     def _sketch_moved(self, feature_id, delta_x, delta_y):
         try:
             self.doc.translate_sketch(feature_id, delta_x, delta_y)
@@ -365,6 +383,23 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("امتداد خط تا محل تقاطع انجام شد", 4000)
         except Exception as error:
             QMessageBox.warning(self, "خطای Extend", str(error))
+
+    def offset_selected_sketch(self):
+        try:
+            if not self.selected_id:
+                raise ValueError("برای Offset دقیقاً یک پروفایل بسته را انتخاب کنید.")
+            distance, accepted = QInputDialog.getDouble(
+                self, "Offset Sketch", "فاصله Offset (میلی‌متر):",
+                5.0, -100000.0, 100000.0, 3)
+            if not accepted:
+                return
+            result = self.doc.offset_sketch(self.selected_id, distance)
+            self.selected_id = result.id
+            self._refresh_tree()
+            self._sketch_selected(result.id)
+            self.statusBar().showMessage("پروفایل Offset مستقل ساخته شد", 4000)
+        except Exception as error:
+            QMessageBox.warning(self, "خطای Offset", str(error))
 
     def rotate_selected_sketch(self):
         try:
@@ -897,14 +932,20 @@ class MainWindow(QMainWindow):
             self.doc.update_feature(self.selected_id,{k:v.value() for k,v in self.spin.items()}); self._refresh_tree(); self.statusBar().showMessage("ویژگی بازسازی شد",3000)
         except Exception as e: QMessageBox.warning(self,"خطا",str(e))
     def delete_selected(self):
-        if not self.selected_id:
+        selected = list(self.selected_ids) if len(self.selected_ids) > 1 else (
+            [self.selected_id] if self.selected_id else [])
+        if not selected:
             return
         try:
-            removed = self.doc.delete_feature(self.selected_id)
+            removed_ids = []
+            for feature_id in selected:
+                if any(feature.id == feature_id for feature in self.doc.features):
+                    removed_ids.extend(self.doc.delete_feature(feature_id))
             self.selected_id = None
+            self.selected_ids = []
             self._refresh_tree()
             self.statusBar().showMessage(
-                f"{len(removed)} ویژگی وابسته حذف شد", 3500)
+                f"{len(set(removed_ids))} ویژگی و وابستگی‌های آن حذف شد", 3500)
         except Exception as e:
             QMessageBox.warning(self, "خطای حذف", str(e))
     def undo(self):
