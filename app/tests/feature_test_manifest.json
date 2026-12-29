@@ -64,6 +64,8 @@
   ],
   "FC-060": [
     "test_model:DocumentTests.test_constraint_solver_reapplies_dimensions_and_origin_with_undo_redo",
-    "test_model:DocumentTests.test_constraint_solver_rejects_conflicting_or_unsupported_sketches"
+    "test_model:DocumentTests.test_constraint_solver_rejects_conflicting_or_unsupported_sketches",
+    "test_model:DocumentTests.test_constraint_solver_reapplies_line_angle_length_and_orientation",
+    "test_model:DocumentTests.test_constraint_solver_rejects_conflicting_line_orientation_and_angle"
   ]
 }

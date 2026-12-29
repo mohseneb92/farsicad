@@ -761,6 +761,33 @@ class DocumentTests(unittest.TestCase):
         self.assertTrue(doc.redo())
         self.assertEqual(doc.get_feature(circle.id).parameters["x"], 5.0)
 
+    def test_constraint_solver_reapplies_line_angle_length_and_orientation(self):
+        doc = Document()
+        line = doc.add_sketch_line(1, 2, 4, 6)
+        doc.add_line_length_constraint(line.id, 10)
+        doc.add_line_angle_constraint(line.id, 90)
+        p = doc.get_feature(line.id).parameters
+        p["end_x"], p["end_y"] = 20.0, 30.0
+        result = doc.solve_sketch_constraints(line.id)
+        p = doc.get_feature(line.id).parameters
+        self.assertAlmostEqual(p["end_x"], 1.0, places=8)
+        self.assertAlmostEqual(p["end_y"], 12.0, places=8)
+        self.assertTrue(result["solved"])
+        self.assertEqual(result["applied_dimensions"], ["angle", "length"])
+        self.assertTrue(doc.undo())
+        self.assertEqual(doc.get_feature(line.id).parameters["end_x"], 20.0)
+        self.assertTrue(doc.redo())
+        self.assertAlmostEqual(doc.get_feature(line.id).parameters["end_y"], 12.0, places=8)
+
+    def test_constraint_solver_rejects_conflicting_line_orientation_and_angle(self):
+        doc = Document()
+        line = doc.add_sketch_line(0, 0, 4, 2)
+        doc.add_line_orientation_constraint(line.id, "horizontal")
+        # Simulate a conflicting persisted constraint to verify solver-side validation.
+        line.constraints.append({"id": "conflict", "kind": "angle", "value_degrees": 90.0})
+        with self.assertRaisesRegex(ValueError, "تعارض"):
+            doc.solve_sketch_constraints(line.id)
+
     def test_constraint_solver_rejects_conflicting_or_unsupported_sketches(self):
         doc = Document()
         circle = doc.add_sketch_circle(3)

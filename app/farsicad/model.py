@@ -1006,15 +1006,51 @@ class Document:
         return True
 
     def solve_sketch_constraints(self, sketch_id: str) -> dict[str, Any]:
-        """Re-evaluate supported driving dimensions and origin constraints deterministically.
-
-        Solver v1 is deliberately limited to rectangle and circle scalar dimensions;
-        relational constraints and general nonlinear systems require later solver work.
-        """
+        """Reapply supported scalar and line constraints deterministically (solver v2)."""
         sketch = self.get_feature(sketch_id)
+        if sketch.kind == "sketch_line":
+            constraints = sketch.constraints
+            lengths = [float(item["value"]) for item in constraints if item.get("kind") == "length"]
+            angles = [float(item["value_degrees"]) for item in constraints if item.get("kind") == "angle"]
+            horizontal = any(item.get("kind") == "horizontal" for item in constraints)
+            vertical = any(item.get("kind") == "vertical" for item in constraints)
+            if horizontal and vertical:
+                raise ValueError("قیود افقی و عمودی با یکدیگر تعارض دارند.")
+            if len(lengths) > 1 and any(not math.isclose(lengths[0], value, rel_tol=0.0, abs_tol=1e-9) for value in lengths[1:]):
+                raise ValueError("قیود طول خط با یکدیگر تعارض دارند.")
+            if len(angles) > 1 and any(not math.isclose(angles[0], value, rel_tol=0.0, abs_tol=1e-9) for value in angles[1:]):
+                raise ValueError("قیود زاویه خط با یکدیگر تعارض دارند.")
+            angle = angles[0] if angles else (0.0 if horizontal else 90.0 if vertical else None)
+            if angle is not None and horizontal and not math.isclose(math.sin(math.radians(angle)), 0.0, abs_tol=1e-9):
+                raise ValueError("قید زاویه با قید افقی تعارض دارد.")
+            if angle is not None and vertical and not math.isclose(abs(math.cos(math.radians(angle)), 0.0, abs_tol=1e-9):
+                raise ValueError("قید زاویه با قید عمودی تعارض دارد.")
+            p = sketch.parameters
+            sx, sy = float(p["start_x"]), float(p["start_y"])
+            dx, dy = float(p["end_x"])-sx, float(p["end_y"])-sy
+            current_length = math.hypot(dx, dy)
+            if current_length <= 1e-9:
+                raise ValueError("طول فعلی خط باید مثبت باشد.")
+            target_length = lengths[0] if lengths else current_length
+            if angle is None:
+                radians = math.atan2(dy, dx)
+            else:
+                radians = math.radians(angle)
+            new_end = (sx + target_length*math.cos(radians), sy + target_length*math.sin(radians))
+            if not all(math.isfinite(value) for value in new_end):
+                raise ValueError("حل قیود به مختصات نامعتبر منجر شد.")
+            changed = not (math.isclose(float(p["end_x"]), new_end[0], abs_tol=1e-9) and
+                           math.isclose(float(p["end_y"]), new_end[1], abs_tol=1e-9))
+            if changed:
+                self._checkpoint()
+                p["end_x"], p["end_y"] = new_end
+            return {"solved": True, "applied_dimensions": sorted(
+                        (["length"] if lengths else []) + (["angle"] if angles else []) +
+                        (["horizontal"] if horizontal else []) + (["vertical"] if vertical else [])),
+                    "origin_locked": False, "status": None}
         mapping = self._SKETCH_DIMENSIONS.get(sketch.kind)
         if mapping is None:
-            raise ValueError("حل‌گر نسخه اول فقط برای اسکچ مستطیلی و دایره‌ای پشتیبانی می‌شود.")
+            raise ValueError("حل‌گر برای این نوع اسکچ پشتیبانی نمی‌شود.")
         status = self.sketch_constraint_status(sketch_id)
         if status["over_constrained"]:
             raise ValueError("اسکچ دارای قیود متناقض است و قابل حل نیست.")
@@ -1025,14 +1061,12 @@ class Document:
                 continue
             canonical = "radius" if dimension == "diameter" else dimension
             value = float(item["value"])
-            if canonical in values and not math.isclose(values[canonical], value,
-                                                        rel_tol=0.0, abs_tol=1e-9):
+            if canonical in values and not math.isclose(values[canonical], value, rel_tol=0.0, abs_tol=1e-9):
                 raise ValueError(f"قیود {canonical} با یکدیگر تعارض دارند.")
             values[canonical] = value / 2.0 if dimension == "diameter" else value
-        parameters = {}
-        for dimension, value in values.items():
-            parameters[mapping[dimension]] = value
-        if any(item.get("kind") == "coincident_origin" for item in sketch.constraints):
+        parameters = {mapping[dimension]: value for dimension, value in values.items()}
+        origin_locked = any(item.get("kind") == "coincident_origin" for item in sketch.constraints)
+        if origin_locked:
             parameters["center_x"] = 0.0
             parameters["center_y"] = 0.0
         if parameters:
@@ -1040,9 +1074,7 @@ class Document:
             sketch.parameters.update(parameters)
             self._refresh_sketch_dependents(sketch)
         return {"solved": True, "applied_dimensions": sorted(values),
-                "origin_locked": any(item.get("kind") == "coincident_origin"
-                                      for item in sketch.constraints),
-                "status": self.sketch_constraint_status(sketch_id)}
+                "origin_locked": origin_locked, "status": self.sketch_constraint_status(sketch_id)}
 
     def sketch_constraint_status(self, sketch_id: str) -> dict[str, Any]:
         sketch = self.get_feature(sketch_id)
