@@ -1414,7 +1414,7 @@ class DocumentTests(unittest.TestCase):
             doc.add_coincident_constraint(first.id, "start", first.id, "end")
         with self.assertRaises(ValueError):
             doc.add_coincident_constraint(first.id, "middle", other_plane.id, "start")
-        target = doc.add_sketch_line(0, 0, 0, 3)
+        target = doc.add_sketch_line(3, 0, 3, 3)
         with self.assertRaisesRegex(ValueError, "طول صفر"):
             doc.add_coincident_constraint(first.id, "start", target.id, "start")
 
