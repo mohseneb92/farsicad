@@ -181,7 +181,7 @@ class DocumentTests(unittest.TestCase):
     def test_rotate_rectangle_preserves_rotated_profile_for_pad_and_move(self):
         doc = Document("Rotate rectangle")
         rectangle = doc.add_sketch_rectangle(20, 10, center_x=10, center_y=5)
-        doc.rotate_sketch(rectangle.id, 90)
+        doc.rotate_sketch(rectangle.id, 90, 10, 5)
         rotated = doc.get_feature(rectangle.id)
         self.assertAlmostEqual(rotated.profile[0][0], 15.0, places=7)
         self.assertAlmostEqual(rotated.profile[0][1], -5.0, places=7)
