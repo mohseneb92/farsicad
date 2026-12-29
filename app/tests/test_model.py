@@ -1065,5 +1065,26 @@ class DocumentTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, message):
                         OpenCascadeKernel().document_mass_properties(doc)
 
+
+    def test_origin_constrained_sketch_rejects_drag_without_mutating_model_or_history(self):
+        doc = Document("Origin constrained sketch drag")
+        sketch = doc.add_sketch_rectangle(40.0, 20.0)
+        pad = doc.add_extrude(sketch.id, 12.0)
+        constraint = doc.add_origin_constraint(sketch.id)
+        before_features = [feature.to_dict() for feature in doc.features]
+        before_undo = list(doc._undo)
+        before_redo = list(doc._redo)
+
+        with self.assertRaisesRegex(ValueError, "قید مبدأ"):
+            doc.translate_sketch(sketch.id, 5.0, -3.0)
+
+        self.assertEqual([feature.to_dict() for feature in doc.features], before_features)
+        self.assertEqual(doc._undo, before_undo)
+        self.assertEqual(doc._redo, before_redo)
+        self.assertEqual(doc.get_feature(sketch.id).constraints[0]["id"], constraint["id"])
+        self.assertEqual(doc.get_feature(sketch.id).parameters["center_x"], 0.0)
+        self.assertEqual(doc.get_feature(sketch.id).parameters["center_y"], 0.0)
+        self.assertEqual(doc.get_feature(pad.id).profile, doc.get_feature(sketch.id).profile)
+
 if __name__ == "__main__":
     unittest.main()
