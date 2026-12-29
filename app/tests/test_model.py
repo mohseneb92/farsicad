@@ -795,9 +795,9 @@ class DocumentTests(unittest.TestCase):
         doc.add_dimension_constraint(circle.id, "center_x", 2)
         with self.assertRaisesRegex(ValueError, "متناقض"):
             doc.solve_sketch_constraints(circle.id)
-        line = doc.add_sketch_line(0, 0, 2, 0)
-        with self.assertRaisesRegex(ValueError, "فقط"):
-            doc.solve_sketch_constraints(line.id)
+        spline = doc.add_sketch_spline([(0, 0), (1, 2), (3, 1)])
+        with self.assertRaisesRegex(ValueError, "پشتیبانی"):
+            doc.solve_sketch_constraints(spline.id)
 
     def test_over_constrained_status_detects_origin_dimension_conflict(self):
         doc = Document()
