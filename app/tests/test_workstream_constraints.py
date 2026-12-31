@@ -287,4 +287,45 @@ class ConstraintWorkstreamTests(unittest.TestCase):
                           moving.parameters["y"]), (-7.0, 26.0, 10.0))
         self.assertEqual(pad.profile, moving.profile)
 
+    def test_symmetric_line_constraint_reapplies_on_both_axes_and_undo_redo(self):
+        for axis, expected in (("vertical", (-2.0, 3.0, -8.0, 7.0)), ("horizontal", (2.0, -3.0, 8.0, -7.0))):
+            with self.subTest(axis=axis):
+                doc = Document("Symmetric line solver")
+                reference = doc.add_sketch_line(2, 3, 8, 7)
+                moving = doc.add_sketch_line(0, 0, 1, 1)
+                moving_id = moving.id
+                constraint = doc.add_symmetric_constraint(moving_id, reference.id, axis)
+                self.assertEqual((moving.parameters["start_x"], moving.parameters["start_y"], moving.parameters["end_x"], moving.parameters["end_y"]), expected)
+                self.assertTrue(doc.undo())
+                self.assertFalse(doc.get_feature(moving_id).constraints)
+                self.assertTrue(doc.redo())
+                restored = doc.get_feature(moving_id)
+                restored.parameters.update({"start_x": 50.0, "start_y": 60.0, "end_x": 70.0, "end_y": 80.0})
+                result = doc.solve_sketch_constraints(moving_id)
+                self.assertIn("symmetric", result["applied_dimensions"])
+                self.assertEqual((restored.parameters["start_x"], restored.parameters["start_y"], restored.parameters["end_x"], restored.parameters["end_y"]), expected)
+                self.assertEqual(restored.constraints[0]["id"], constraint["id"])
+
+    def test_symmetric_line_rejects_conflicting_dimension_and_plane_without_mutation(self):
+        doc = Document("Symmetric line validation")
+        reference = doc.add_sketch_line(0, 0, 4, 0)
+        moving = doc.add_sketch_line(0, 2, 4, 2)
+        doc.add_line_length_constraint(moving.id, 5)
+        before = dict(moving.parameters)
+        with self.assertRaisesRegex(ValueError, "تعارض"): doc.add_symmetric_constraint(moving.id, reference.id, "vertical")
+        self.assertEqual(moving.parameters, before)
+        other_plane = doc.add_sketch_line(0, 0, 4, 0, plane="XZ")
+        with self.assertRaisesRegex(ValueError, "یک صفحه"): doc.add_symmetric_constraint(moving.id, other_plane.id, "vertical")
+        self.assertEqual(moving.parameters, before)
+
+    def test_symmetric_line_solver_rejects_unsupported_relation_without_mutation(self):
+        doc = Document("Symmetric line relation conflict")
+        reference = doc.add_sketch_line(0, 0, 4, 0)
+        moving = doc.add_sketch_line(0, 2, 4, 2)
+        doc.add_symmetric_constraint(moving.id, reference.id, "vertical")
+        moving.constraints.append({"id": "manual-conflict", "kind": "parallel", "target_id": reference.id})
+        before = dict(moving.parameters)
+        with self.assertRaisesRegex(ValueError, "رابطه‌ای"): doc.solve_sketch_constraints(moving.id)
+        self.assertEqual(moving.parameters, before)
+
 if __name__ == "__main__": unittest.main()

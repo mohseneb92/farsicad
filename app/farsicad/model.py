@@ -926,7 +926,7 @@ class Document:
         first, second = self.get_feature(first_id), self.get_feature(second_id)
         if first_id == second_id:
             raise ValueError("برای تقارن باید دو جزء متفاوت انتخاب شوند.")
-        if first.kind != second.kind or first.kind not in ("sketch_circle", "sketch_rectangle"):
+        if first.kind != second.kind or first.kind not in ("sketch_circle", "sketch_rectangle", "sketch_line"):
             raise ValueError("قید تقارن فقط بین دو دایره یا دو مستطیل هم‌نوع پشتیبانی می‌شود.")
         if axis not in ("vertical", "horizontal"):
             raise ValueError("محور تقارن باید vertical یا horizontal باشد.")
@@ -938,6 +938,27 @@ class Document:
         if any(item.get("kind") == "symmetric" and item.get("target_id") == second_id
                for item in first.constraints):
             raise ValueError("قید تقارن بین این دو دایره از قبل ثبت شده است.")
+        if first.kind == "sketch_line":
+            if any(item.get("kind") == "symmetric" for item in first.constraints):
+                raise ValueError("قید تقارن برای این خط از قبل ثبت شده است.")
+            mirrored = {"start_x": -float(q["start_x"]) if axis == "vertical" else float(q["start_x"]), "start_y": float(q["start_y"]) if axis == "vertical" else -float(q["start_y"]), "end_x": -float(q["end_x"]) if axis == "vertical" else float(q["end_x"]), "end_y": float(q["end_y"]) if axis == "vertical" else -float(q["end_y"])}
+            dx, dy = mirrored["end_x"]-mirrored["start_x"], mirrored["end_y"]-mirrored["start_y"]
+            length, angle = math.hypot(dx, dy), math.degrees(math.atan2(dy, dx))
+            if length <= 1e-9: raise ValueError("طول خط مرجع تقارن باید مثبت باشد.")
+            for item in first.constraints:
+                kind = item.get("kind")
+                if kind == "length" and not math.isclose(float(item["value"]), length, rel_tol=0.0, abs_tol=1e-9): raise ValueError("قید طول با تقارن خط تعارض دارد.")
+                if kind == "angle":
+                    delta = math.radians(angle-float(item["value_degrees"]))
+                    if not math.isclose(math.sin(delta), 0.0, abs_tol=1e-9) or not math.isclose(math.cos(delta), 1.0, abs_tol=1e-9): raise ValueError("قید زاویه با تقارن خط تعارض دارد.")
+                if kind == "horizontal" and not math.isclose(dy, 0.0, abs_tol=1e-9): raise ValueError("قید افقی با تقارن خط تعارض دارد.")
+                if kind == "vertical" and not math.isclose(dx, 0.0, abs_tol=1e-9): raise ValueError("قید عمودی با تقارن خط تعارض دارد.")
+                if kind not in ("length", "angle", "horizontal", "vertical"): raise ValueError("ترکیب تقارن خط با این قید رابطه‌ای پشتیبانی نمی‌شود.")
+            self._checkpoint()
+            p.update(mirrored)
+            constraint = {"id": f"constraint-{uuid.uuid4().hex[:12]}", "kind": "symmetric", "target_id": second_id, "axis": axis}
+            first.constraints.append(constraint)
+            return constraint
         cx, cy = float(q.get("center_x", 0.0)), float(q.get("center_y", 0.0))
         target_x, target_y = (-cx, cy) if axis == "vertical" else (cx, -cy)
         expected_dimensions = ({"width": float(q["x"]), "height": float(q["y"])}
@@ -1025,7 +1046,35 @@ class Document:
         sketch = self.get_feature(sketch_id)
         if sketch.kind == "sketch_line":
             constraints = sketch.constraints
-            lengths = [float(item["value"]) for item in constraints if item.get("kind") == "length"]
+            symmetric = [item for item in constraints if item.get("kind") == "symmetric"]
+            if symmetric:
+                if len(symmetric) != 1: raise ValueError("برای هر خط فقط یک قید تقارن پشتیبانی می‌شود.")
+                relation = symmetric[0]
+                target = self.get_feature(relation.get("target_id"))
+                if target.kind != "sketch_line": raise ValueError("هدف قید تقارن خط باید خط اسکچ باشد.")
+                p, q = sketch.parameters, target.parameters
+                if p.get("plane", "XY") != q.get("plane", "XY") or not math.isclose(float(p.get("elevation", 0.0)), float(q.get("elevation", 0.0)), rel_tol=0.0, abs_tol=1e-9): raise ValueError("دو خط تقارن باید روی یک صفحه و در یک ارتفاع باشند.")
+                axis = relation.get("axis", "vertical")
+                if axis not in ("vertical", "horizontal"): raise ValueError("محور قید تقارن نامعتبر است.")
+                mirrored = {"start_x": -float(q["start_x"]) if axis == "vertical" else float(q["start_x"]), "start_y": float(q["start_y"]) if axis == "vertical" else -float(q["start_y"]), "end_x": -float(q["end_x"]) if axis == "vertical" else float(q["end_x"]), "end_y": float(q["end_y"]) if axis == "vertical" else -float(q["end_y"])}
+                dx, dy = mirrored["end_x"]-mirrored["start_x"], mirrored["end_y"]-mirrored["start_y"]
+                length, angle = math.hypot(dx, dy), math.atan2(dy, dx)
+                for item in constraints:
+                    kind = item.get("kind")
+                    if kind == "length" and not math.isclose(float(item["value"]), length, rel_tol=0.0, abs_tol=1e-9): raise ValueError("قید طول با تقارن خط تعارض دارد.")
+                    if kind == "angle":
+                        delta = angle-math.radians(float(item["value_degrees"]))
+                        if not math.isclose(math.sin(delta), 0.0, abs_tol=1e-9) or not math.isclose(math.cos(delta), 1.0, abs_tol=1e-9): raise ValueError("قید زاویه با تقارن خط تعارض دارد.")
+                    if kind == "horizontal" and not math.isclose(dy, 0.0, abs_tol=1e-9): raise ValueError("قید افقی با تقارن خط تعارض دارد.")
+                    if kind == "vertical" and not math.isclose(dx, 0.0, abs_tol=1e-9): raise ValueError("قید عمودی با تقارن خط تعارض دارد.")
+                    if kind not in ("symmetric", "length", "angle", "horizontal", "vertical"): raise ValueError("ترکیب تقارن خط با این قید رابطه‌ای پشتیبانی نمی‌شود.")
+                changed = any(not math.isclose(float(p[key]), value, rel_tol=0.0, abs_tol=1e-9) for key, value in mirrored.items())
+                if changed:
+                    self._checkpoint()
+                    p.update(mirrored)
+                applied = ["symmetric"] + [name for name in ("length", "angle", "horizontal", "vertical") if any(item.get("kind") == name for item in constraints)]
+                return {"solved": True, "applied_dimensions": applied, "origin_locked": False, "status": None}
+            lengths = [float(item["value"]) for item in constraints if item.get("kind") == "length"
             equal_lengths = []
             for item in constraints:
                 if item.get("kind") != "equal":
