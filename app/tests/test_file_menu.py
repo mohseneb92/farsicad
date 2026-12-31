@@ -19,7 +19,9 @@ class FileMenuTests(unittest.TestCase):
         self.window = MainWindow()
 
     def tearDown(self):
-        self.window.close()
+        with patch("farsicad.main.QMessageBox.question",
+                   return_value=QMessageBox.StandardButton.Discard):
+            self.window.close()
         self.window.deleteLater()
         self.app.processEvents()
 
