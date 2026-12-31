@@ -1563,6 +1563,24 @@ class OpenCascadeKernel:
                 raise ValueError(f"یکی از حجم‌های فایل IGES نامعتبر است: {details}")
             solids.append(solid)
             explorer.Next()
+
+        # IGES translators may return a closed shell instead of wrapping it
+        # in a Solid. Promote only topologically closed shells; never invent a
+        # volume from open surface geometry.
+        if not solids:
+            from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
+            shells = self._Explorer(imported, self._TopAbsShell)
+            while shells.More():
+                shell = shells.Current()
+                if shell.Closed():
+                    builder = BRepBuilderAPI_MakeSolid(shell)
+                    if builder.IsDone():
+                        solid = builder.Solid()
+                        report = self.validate_shape(solid)
+                        if report["is_valid"] and report["solid_count"] == 1:
+                            solids.append(solid)
+                shells.Next()
+
         if not solids:
             raise ValueError("فایل IGES فاقد حجم بسته قابل واردکردن است.")
         self.shapes.extend(solids)
