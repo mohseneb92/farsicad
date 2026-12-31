@@ -40,8 +40,8 @@ class FileMenuTests(unittest.TestCase):
         self.assertTrue(new_menu.actions()[0].isEnabled())
         self.assertFalse(new_menu.actions()[1].isEnabled())
         self.assertFalse(new_menu.actions()[2].isEnabled())
-        self.assertEqual(self._texts(self.window.file_menu.actions()[9].menu()), ["فایل STEP..."])
-        self.assertEqual(self._texts(self.window.file_menu.actions()[10].menu()),
+        self.assertEqual(self._texts(self.window.import_menu), ["فایل STEP..."])
+        self.assertEqual(self._texts(self.window.export_menu),
                          ["فایل STEP...", "گزارش PDF از نمای فعلی..."])
 
     def test_file_actions_have_standard_shortcuts(self):
