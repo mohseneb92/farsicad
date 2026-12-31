@@ -33,7 +33,7 @@ class FileMenuTests(unittest.TestCase):
         labels = self._texts(self.window.file_menu)
         self.assertEqual(labels, [
             "جدید", "باز کردن...", "اسناد اخیر", "", "بستن سند", "ذخیره",
-            "ذخیره با نام...", "ذخیره همه", "", "وارد کردن", "خروجی گرفتن",
+            "ذخیره با نام...", "ذخیره یک نسخه...", "ذخیره همه", "", "وارد کردن", "خروجی گرفتن",
             "", "چاپ...", "", "خروج"])
         new_menu = self.window.new_menu
         self.assertEqual(self._texts(new_menu), ["قطعه (Part)", "مونتاژ (Assembly)", "نقشه (Drawing)"])
@@ -121,6 +121,66 @@ class FileMenuTests(unittest.TestCase):
         with patch.object(self.window, "_confirm_discard_changes", return_value=False):
             self.assertFalse(self.window.close_document())
         self.assertEqual(len(self.window.doc.features), 1)
+
+    def test_save_existing_document_updates_file_and_clears_dirty_state(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "saved.fcd"
+            self.window.doc.save(path)
+            self.window._mark_document_saved()
+            self.window.doc.add_box(10, 20, 30)
+            self.assertTrue(self.window._is_document_modified())
+            self.assertTrue(self.window.save_document())
+            self.assertFalse(self.window._is_document_modified())
+            loaded = self.window.doc.load(path)
+            self.assertEqual(len(loaded.features), 1)
+
+    def test_save_as_changes_active_path_and_marks_document_saved(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "renamed"
+            with patch("farsicad.main.QFileDialog.getSaveFileName",
+                       return_value=(str(target), "EBRA CAD (*.fcd)")):
+                self.assertTrue(self.window.save_as())
+            self.assertEqual(Path(self.window.doc.file_path), target.with_suffix(".fcd"))
+            self.assertTrue(target.with_suffix(".fcd").is_file())
+            self.assertFalse(self.window._is_document_modified())
+
+    def test_save_copy_does_not_change_active_path_or_clear_dirty_state(self):
+        with tempfile.TemporaryDirectory() as folder:
+            active = Path(folder) / "active.fcd"
+            copy = Path(folder) / "copy.fcd"
+            self.window.doc.save(active)
+            self.window._mark_document_saved()
+            self.window.doc.add_box(5, 6, 7)
+            with patch("farsicad.main.QFileDialog.getSaveFileName",
+                       return_value=(str(copy), "EBRA CAD (*.fcd)")):
+                self.assertTrue(self.window.save_copy())
+            self.assertEqual(Path(self.window.doc.file_path), active)
+            self.assertTrue(copy.is_file())
+            self.assertTrue(self.window._is_document_modified())
+            self.assertEqual(len(self.window.doc.load(copy).features), 1)
+
+    def test_save_copy_cancel_does_not_write_or_change_document(self):
+        with patch("farsicad.main.QFileDialog.getSaveFileName", return_value=("", "")):
+            self.assertFalse(self.window.save_copy())
+        self.assertIsNone(self.window.doc.file_path)
+
+    def test_save_all_routes_through_active_document_until_multi_document_support(self):
+        with patch.object(self.window, "save_document", return_value=True) as save:
+            self.assertTrue(self.window.save_all_documents())
+            save.assert_called_once_with()
+
+    def test_atomic_save_failure_preserves_existing_file_and_document_path(self):
+        from farsicad.model import Document
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "stable.fcd"
+            target.write_text("original", encoding="utf-8")
+            doc = Document()
+            with patch("farsicad.model.os.replace", side_effect=OSError("disk error")):
+                with self.assertRaises(OSError):
+                    doc.save(target)
+            self.assertEqual(target.read_text(encoding="utf-8"), "original")
+            self.assertIsNone(doc.file_path)
+            self.assertEqual(list(Path(folder).glob("*.tmp")), [])
 
 if __name__ == "__main__":
     unittest.main()

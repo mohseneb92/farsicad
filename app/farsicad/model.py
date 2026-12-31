@@ -3,6 +3,8 @@ from __future__ import annotations
 import base64
 import gzip
 import json
+import os
+import tempfile
 import math
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -2132,11 +2134,32 @@ class Document:
         self.name = state["name"]
         self.features = [_feature_from_dict(f) for f in state["features"]]
 
-    def save(self, path: str | Path) -> None:
-        target = Path(path)
+    def save(self, path: str | Path, *, update_file_path: bool = True) -> None:
+        """Atomically write a native project; optionally preserve the active document path."""
+        target = Path(path).expanduser()
         payload = {"format": self.FORMAT, "version": self.VERSION, **self._state()}
-        target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        self.file_path = str(target)
+        serialized = json.dumps(payload, ensure_ascii=False, indent=2)
+        temporary_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", newline="\n",
+                dir=str(target.parent), prefix=f".{target.name}.",
+                suffix=".tmp", delete=False,
+            ) as temporary:
+                temporary_path = Path(temporary.name)
+                temporary.write(serialized)
+                temporary.flush()
+                os.fsync(temporary.fileno())
+            os.replace(temporary_path, target)
+            temporary_path = None
+        finally:
+            if temporary_path is not None:
+                try:
+                    temporary_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        if update_file_path:
+            self.file_path = str(target)
 
     @classmethod
     def load(cls, path: str | Path) -> "Document":

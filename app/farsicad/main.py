@@ -83,8 +83,13 @@ class MainWindow(QMainWindow):
         self.save_as_action.setShortcut("Ctrl+Shift+S")
         self.save_as_action.triggered.connect(self.save_as)
         self.file_menu.addAction(self.save_as_action)
+        self.save_copy_action = QAction("ذخیره یک نسخه...", self)
+        self.save_copy_action.setToolTip("ذخیره یک کپی بدون تغییر مسیر سند فعال")
+        self.save_copy_action.triggered.connect(self.save_copy)
+        self.file_menu.addAction(self.save_copy_action)
         self.save_all_action = QAction("ذخیره همه", self)
-        self.save_all_action.triggered.connect(self.save_document)
+        self.save_all_action.setToolTip("در نسخه فعلی، همه اسناد باز شامل سند فعال هستند.")
+        self.save_all_action.triggered.connect(self.save_all_documents)
         self.file_menu.addAction(self.save_all_action)
         self.file_menu.addSeparator()
         self.import_menu = self.file_menu.addMenu("وارد کردن")
@@ -1217,6 +1222,15 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("قطعه جدید ایجاد شد", 3000)
         return True
 
+    def _choose_project_save_path(self, title):
+        path, _ = QFileDialog.getSaveFileName(
+            self, title, "", "EBRA CAD (*.fcd)")
+        if not path:
+            return None
+        if Path(path).suffix.lower() != ".fcd":
+            path += ".fcd"
+        return str(Path(path).expanduser().resolve())
+
     def save_document(self):
         if not self.doc.file_path:
             return self.save_as()
@@ -1231,21 +1245,35 @@ class MainWindow(QMainWindow):
             return False
 
     def save_as(self):
-        path, _ = QFileDialog.getSaveFileName(
-            self, "ذخیره پروژه EBRA CAD", "", "EBRA CAD (*.fcd)")
+        path = self._choose_project_save_path("ذخیره پروژه EBRA CAD با نام جدید")
         if not path:
             return False
-        if not path.lower().endswith(".fcd"):
-            path += ".fcd"
         try:
             self.doc.save(path)
             record_recent_file(path)
             self._mark_document_saved()
-            self.statusBar().showMessage("پروژه ذخیره شد", 3000)
+            self.statusBar().showMessage("پروژه با نام جدید ذخیره شد", 3000)
             return True
         except Exception as error:
             QMessageBox.critical(self, "خطای ذخیره با نام", str(error))
             return False
+
+    def save_copy(self):
+        path = self._choose_project_save_path("ذخیره یک نسخه از پروژه")
+        if not path:
+            return False
+        try:
+            self.doc.save(path, update_file_path=False)
+            self.statusBar().showMessage("نسخه کپی ذخیره شد؛ سند فعال تغییر نکرد", 3500)
+            return True
+        except Exception as error:
+            QMessageBox.critical(self, "خطای ذخیره نسخه", str(error))
+            return False
+
+    def save_all_documents(self):
+        # The current workspace owns one active document. Keep this command
+        # truthful and ready to expand when multi-document tabs are implemented.
+        return self.save_document()
     def export_step(self):
         path,_=QFileDialog.getSaveFileName(self,"خروجی مدل سه‌بعدی","","STEP (*.step *.stp)")
         if not path: return
