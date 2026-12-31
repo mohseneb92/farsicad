@@ -1576,28 +1576,56 @@ class OpenCascadeKernel:
         return [shape]
 
     def import_stl(self, path: str | Path):
-        """Read ASCII or binary STL through OCCT and retain its faceted topology."""
+        """Read binary or ASCII STL and build a faceted, non-parametric compound."""
+        import struct
+        from math import isfinite
         target = Path(path)
         if not target.is_file() or target.stat().st_size == 0:
             raise ValueError("فایل STL وجود ندارد یا خالی است.")
-        try:
-            from OCP.StlAPI import StlAPI_Reader
-            from OCP.TopoDS import TopoDS_Shape
-            shape = TopoDS_Shape()
-            reader = StlAPI_Reader()
-            if not reader.Read(shape, str(target)) or shape.IsNull():
-                raise ValueError("مبدل OCCT نتوانست مش STL را بخواند.")
-            face_count = 0
-            explorer = self._Explorer(shape, self._TopAbsFace)
-            while explorer.More():
-                face_count += 1
-                explorer.Next()
-            if face_count == 0:
-                raise ValueError("فایل STL فاقد سطوح مثلثی قابل استفاده است.")
-        except Exception as exc:
-            if isinstance(exc, ValueError):
-                raise
-            raise ValueError(f"خواندن مش STL ناموفق بود: {exc}") from exc
+        data = target.read_bytes()
+        vertices, triangles = [], []
+        # Binary STL is identified by its exact record length, not by the
+        # header (which is allowed to begin with the word 'solid').
+        binary_count = struct.unpack("<I", data[80:84])[0] if len(data) >= 84 else -1
+        if binary_count >= 0 and len(data) == 84 + 50 * binary_count:
+            offset = 84
+            for _ in range(binary_count):
+                values = struct.unpack("<12fH", data[offset:offset + 50])
+                points = [tuple(float(v) for v in values[i:i + 3])
+                          for i in (3, 6, 9)]
+                if not all(isfinite(v) for point in points for v in point):
+                    raise ValueError("فایل STL دارای مختصات نامعتبر است.")
+                base = len(vertices)
+                vertices.extend(points)
+                triangles.append((base, base + 1, base + 2))
+                offset += 50
+        else:
+            try:
+                text = data.decode("ascii")
+                current = []
+                for raw in text.splitlines():
+                    fields = raw.strip().split()
+                    if fields and fields[0].lower() == "vertex":
+                        if len(fields) != 4:
+                            raise ValueError("تعریف رأس در فایل STL ناقص است.")
+                        point = tuple(float(v) for v in fields[1:4])
+                        if not all(isfinite(v) for v in point):
+                            raise ValueError("فایل STL دارای مختصات نامعتبر است.")
+                        current.append(point)
+                        if len(current) == 3:
+                            base = len(vertices)
+                            vertices.extend(current)
+                            triangles.append((base, base + 1, base + 2))
+                            current = []
+                if current:
+                    raise ValueError("تعداد رأس‌های یک وجه STL باید سه‌تا باشد.")
+            except (UnicodeError, ValueError) as exc:
+                raise ValueError(f"خواندن فایل STL ناموفق بود: {exc}") from exc
+        if not triangles:
+            raise ValueError("فایل STL فاقد مثلث معتبر قابل واردکردن است.")
+        if len(triangles) > 2_000_000:
+            raise ValueError("تعداد مثلث‌های STL از حد مجاز واردکردن بیشتر است.")
+        shape = self._mesh_triangles_to_compound(vertices, triangles)
         self.shapes.append(shape)
         return [shape]
 
