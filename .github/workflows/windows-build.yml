@@ -32,6 +32,11 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -p 'test_welcome.py' -v
+      - name: Run File menu tests
+        working-directory: app
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p 'test_file_menu.py' -v
       - name: Run core geometry tests
         working-directory: app
         run: python -m unittest discover -s tests -p 'test_kernel.py' -v
