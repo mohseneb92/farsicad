@@ -1603,15 +1603,15 @@ class OpenCascadeKernel:
                              for tri in mesh_triangles)
         if not vertices or not triangles:
             raise ValueError("تبدیل مدل به مش برای خروجی ناموفق بود.")
-        with target.open("w", encoding="ascii", newline="\\n") as output:
+        with target.open("w", encoding="ascii", newline="\n") as output:
             if file_format == "obj":
-                output.write("# EBRA CAD Wavefront OBJ export; units: mm\\n")
+                output.write("# EBRA CAD Wavefront OBJ export; units: mm\n")
                 for x, y, z in vertices:
-                    output.write(f"v {x:.9g} {y:.9g} {z:.9g}\\n")
+                    output.write(f"v {x:.9g} {y:.9g} {z:.9g}\n")
                 for a, b, c in triangles:
-                    output.write(f"f {a+1} {b+1} {c+1}\\n")
+                    output.write(f"f {a+1} {b+1} {c+1}\n")
             elif file_format == "stl":
-                output.write("solid ebra_cad\\n")
+                output.write("solid ebra_cad\n")
                 for a, b, c in triangles:
                     p1, p2, p3 = vertices[a], vertices[b], vertices[c]
                     ux, uy, uz = (p2[i] - p1[i] for i in range(3))
@@ -1620,12 +1620,12 @@ class OpenCascadeKernel:
                     length = (nx*nx + ny*ny + nz*nz) ** 0.5
                     if length:
                         nx, ny, nz = nx/length, ny/length, nz/length
-                    output.write(f" facet normal {nx:.9g} {ny:.9g} {nz:.9g}\\n  outer loop\\n")
+                    output.write(f" facet normal {nx:.9g} {ny:.9g} {nz:.9g}\n  outer loop\n")
                     for index in (a, b, c):
                         x, y, z = vertices[index]
-                        output.write(f"   vertex {x:.9g} {y:.9g} {z:.9g}\\n")
-                    output.write("  endloop\\n endfacet\\n")
-                output.write("endsolid ebra_cad\\n")
+                        output.write(f"   vertex {x:.9g} {y:.9g} {z:.9g}\n")
+                    output.write("  endloop\n endfacet\n")
+                output.write("endsolid ebra_cad\n")
             else:
                 raise ValueError("فرمت مش برای خروجی پشتیبانی نمی‌شود.")
         if not target.is_file() or target.stat().st_size == 0:
