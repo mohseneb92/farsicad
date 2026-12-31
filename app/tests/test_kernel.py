@@ -341,6 +341,28 @@ class KernelAdapterTests(unittest.TestCase):
             self.assertEqual(len(rebuilt), 1)
             self.assertEqual(len(OpenCascadeKernel().tessellate(rebuilt[0])[1]), 1)
 
+    def test_stl_import_reads_ascii_triangle_mesh(self):
+        kernel = OpenCascadeKernel()
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "triangle.stl"
+            target.write_text(
+                "solid triangle\\n"
+                " facet normal 0 0 1\\n"
+                "  outer loop\\n"
+                "   vertex 0 0 0\\n"
+                "   vertex 10 0 0\\n"
+                "   vertex 0 10 0\\n"
+                "  endloop\\n"
+                " endfacet\\n"
+                "endsolid triangle\\n",
+                encoding="ascii",
+            )
+            shapes = kernel.import_stl(target)
+            self.assertEqual(len(shapes), 1)
+            vertices, triangles = kernel.tessellate(shapes[0], 0.1)
+            self.assertEqual(len(triangles), 1)
+            self.assertEqual(len(vertices), 3)
+
     def test_stl_import_rejects_missing_and_empty_files(self):
         kernel = OpenCascadeKernel()
         with tempfile.TemporaryDirectory() as folder:
