@@ -319,21 +319,21 @@ class KernelAdapterTests(unittest.TestCase):
         kernel = OpenCascadeKernel()
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "triangle.obj"
-            target.write_text("v 0 0 0\\nv 10 0 0\\nv 0 10 0\\nf 1 2 3\\n", encoding="utf-8")
+            target.write_text("v 0 0 0\nv 10 0 0\nv 0 10 0\nf 1 2 3\n", encoding="utf-8")
             shapes = kernel.import_obj(target)
             self.assertEqual(len(shapes), 1)
             vertices, triangles = kernel.tessellate(shapes[0], 0.1)
             self.assertEqual(len(triangles), 1)
             self.assertEqual(len(vertices), 3)
             invalid = Path(folder) / "bad.obj"
-            invalid.write_text("v 0 0 0\\nf 1 2 3\\n", encoding="utf-8")
+            invalid.write_text("v 0 0 0\nf 1 2 3\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "خارج از محدوده"):
                 kernel.import_obj(invalid)
 
     def test_embedded_obj_mesh_rebuilds_after_source_is_removed(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "triangle.obj"
-            source.write_text("v 0 0 0\\nv 10 0 0\\nv 0 10 0\\nf 1 2 3\\n", encoding="utf-8")
+            source.write_text("v 0 0 0\nv 10 0 0\nv 0 10 0\nf 1 2 3\n", encoding="utf-8")
             doc = Document("Embedded OBJ mesh")
             doc.add_imported_mesh(source, "obj")
             source.unlink()
