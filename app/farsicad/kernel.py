@@ -1577,8 +1577,7 @@ class OpenCascadeKernel:
         for shape in shapes:
             if not writer.AddShape(shape):
                 raise RuntimeError("افزودن هندسه به خروجی IGES ناموفق بود.")
-        if not writer.ComputeModel():
-            raise RuntimeError("ساخت مدل IGES ناموفق بود.")
+        writer.ComputeModel()
         target = Path(path)
         if not writer.Write(str(target)):
             raise RuntimeError("نوشتن فایل IGES ناموفق بود.")
