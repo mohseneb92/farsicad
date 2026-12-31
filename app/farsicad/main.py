@@ -100,6 +100,12 @@ class MainWindow(QMainWindow):
         self.import_iges_action = QAction("فایل IGES...", self)
         self.import_iges_action.triggered.connect(self.import_iges)
         import_menu.addAction(self.import_iges_action)
+        self.import_stl_action = QAction("فایل STL (مش)...", self)
+        self.import_stl_action.triggered.connect(self.import_stl)
+        import_menu.addAction(self.import_stl_action)
+        self.import_obj_action = QAction("فایل OBJ (مش)...", self)
+        self.import_obj_action.triggered.connect(self.import_obj)
+        import_menu.addAction(self.import_obj_action)
         self.export_menu = self.file_menu.addMenu("خروجی گرفتن")
         export_menu = self.export_menu
         self.export_step_action = QAction("فایل STEP...", self)
@@ -1317,6 +1323,29 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("هندسه IGES وارد شد و داخل پروژه ذخیره می‌شود",5000)
         except Exception as e:
             QMessageBox.critical(self,"خطای ورود IGES",str(e))
+
+    def _import_mesh_with_dialog(self, file_format):
+        label = file_format.upper()
+        path, _ = QFileDialog.getOpenFileName(
+            self, f"واردکردن مش {label}", "",
+            f"{label} (*.{file_format})")
+        if not path:
+            return False
+        try:
+            self.doc.add_imported_mesh(path, file_format)
+            self._refresh_tree()
+            self.statusBar().showMessage(
+                f"مش {label} وارد شد؛ هندسه مش پارامتریک نیست و به حجم Solid تبدیل نشده است.", 7000)
+            return True
+        except Exception as error:
+            QMessageBox.critical(self, f"خطای ورود {label}", str(error))
+            return False
+
+    def import_stl(self):
+        return self._import_mesh_with_dialog("stl")
+
+    def import_obj(self):
+        return self._import_mesh_with_dialog("obj")
 
     def _export_with_dialog(self, title, file_filter, suffix, method, success):
         path,_=QFileDialog.getSaveFileName(self,title,"",file_filter)

@@ -43,6 +43,10 @@ class PreviewMeshKernel:
         raise RuntimeError("برای خروجی STEP، هسته دقیق OCCT لازم است.")
     def import_step(self, path):
         raise RuntimeError("برای ورود فایل STEP، هسته دقیق OCCT لازم است.")
+    def import_stl(self, path):
+        raise RuntimeError("برای ورود فایل STL، هسته دقیق OCCT لازم است.")
+    def import_obj(self, path):
+        raise RuntimeError("برای ورود فایل OBJ، هسته دقیق OCCT لازم است.")
 
 
 class OpenCascadeKernel:
@@ -125,6 +129,10 @@ class OpenCascadeKernel:
         self._StepDone = IFSelect_RetDone
         self._IGESWriter = IGESControl_Writer
         self._IGESReader = IGESControl_Reader
+        from OCP.BRep import BRep_Builder
+        from OCP.TopoDS import TopoDS_Compound
+        self._BRepBuilder = BRep_Builder
+        self._Compound = TopoDS_Compound
         self.shapes = []
         self._shape_cache = {}
 
@@ -133,7 +141,7 @@ class OpenCascadeKernel:
         return KernelCapabilities(
             "Open CASCADE Technology (OCP)", True, True,
             ("exact_box_brep", "exact_polygon_extrusion_brep", "solid_loft",
-             "boolean_pocket", "boolean_hole", "full_revolve", "edge_fillet", "edge_chamfer", "linear_pattern", "circular_pattern", "rectangular_pattern", "mirror", "step_import", "step_export", "iges_import", "iges_export", "stl_export", "obj_export", "shape_validation"),
+             "boolean_pocket", "boolean_hole", "full_revolve", "edge_fillet", "edge_chamfer", "linear_pattern", "circular_pattern", "rectangular_pattern", "mirror", "step_import", "step_export", "iges_import", "iges_export", "stl_import_mesh", "obj_import_mesh", "stl_export", "obj_export", "shape_validation"),
         )
 
     def clear_cache(self):
@@ -1168,6 +1176,25 @@ class OpenCascadeKernel:
                 except Exception as exc:
                     raise ValueError(f"بازیابی بدنه واردشده STEP ناموفق بود: {exc}") from exc
                 by_id[feature.id] = imported_solids
+            if feature.kind == "imported_mesh":
+                try:
+                    compressed = base64.b64decode(feature.parameters["compressed_data"], validate=True)
+                    mesh_bytes = gzip.decompress(compressed)
+                    if not mesh_bytes:
+                        raise ValueError("محتوای فایل مش خالی است.")
+                    suffix = feature.parameters.get("format", "").lower()
+                    if suffix not in ("stl", "obj"):
+                        raise ValueError("قالب مش ذخیره‌شده پشتیبانی نمی‌شود.")
+                    with tempfile.NamedTemporaryFile(suffix="." + suffix, delete=False) as handle:
+                        handle.write(mesh_bytes)
+                        temporary_path = Path(handle.name)
+                    try:
+                        imported_mesh = self.import_stl(temporary_path) if suffix == "stl" else self.import_obj(temporary_path)
+                    finally:
+                        temporary_path.unlink(missing_ok=True)
+                except Exception as exc:
+                    raise ValueError(f"بازیابی مش واردشده ناموفق بود: {exc}") from exc
+                by_id[feature.id] = imported_mesh
             if feature.kind == "imported_iges":
                 try:
                     compressed = base64.b64decode(
@@ -1475,6 +1502,103 @@ class OpenCascadeKernel:
         if not vertices or not triangles:
             raise ValueError("تبدیل حجم دقیق به مش نمایشی ناموفق بود.")
         return vertices, triangles
+
+    def _mesh_triangles_to_compound(self, vertices, triangles):
+        """Build a displayable faceted compound; it is deliberately not a Solid."""
+        from math import isfinite
+        from OCP.BRepBuilderAPI import BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeFace
+        from OCP.gp import gp_Pnt
+        compound = self._Compound()
+        builder = self._BRepBuilder()
+        builder.MakeCompound(compound)
+        added = 0
+        for tri in triangles:
+            points = [vertices[index] for index in tri]
+            ux, uy, uz = (points[1][i] - points[0][i] for i in range(3))
+            vx, vy, vz = (points[2][i] - points[0][i] for i in range(3))
+            cross = (uy*vz-uz*vy, uz*vx-ux*vz, ux*vy-uy*vx)
+            if sum(value*value for value in cross) <= 1.0e-20:
+                continue
+            polygon = BRepBuilderAPI_MakePolygon()
+            for point in points:
+                polygon.Add(gp_Pnt(*point))
+            polygon.Close()
+            if not polygon.IsDone():
+                continue
+            face = BRepBuilderAPI_MakeFace(polygon.Wire())
+            if face.IsDone():
+                builder.Add(compound, face.Face())
+                added += 1
+        if added == 0:
+            raise ValueError("فایل مش فاقد مثلث معتبر قابل نمایش است.")
+        return compound
+
+    def import_obj(self, path: str | Path):
+        """Import Wavefront OBJ vertices/faces as a faceted, non-parametric mesh."""
+        target = Path(path)
+        if not target.is_file() or target.stat().st_size == 0:
+            raise ValueError("فایل OBJ وجود ندارد یا خالی است.")
+        vertices, triangles = [], []
+        try:
+            with target.open("r", encoding="utf-8-sig", errors="strict") as source:
+                for line_number, raw in enumerate(source, 1):
+                    fields = raw.strip().split()
+                    if not fields or fields[0].startswith("#"):
+                        continue
+                    if fields[0] == "v":
+                        if len(fields) < 4:
+                            raise ValueError(f"رأس OBJ در خط {line_number} ناقص است.")
+                        point = tuple(float(value) for value in fields[1:4])
+                        if not all(isfinite(value) for value in point):
+                            raise ValueError(f"مختصات OBJ در خط {line_number} نامعتبر است.")
+                        vertices.append(point)
+                    elif fields[0] == "f":
+                        if len(fields) < 4:
+                            raise ValueError(f"وجه OBJ در خط {line_number} کمتر از سه رأس دارد.")
+                        indices = []
+                        for token in fields[1:]:
+                            raw_index = int(token.split("/")[0])
+                            index = raw_index - 1 if raw_index > 0 else len(vertices) + raw_index
+                            if index < 0 or index >= len(vertices):
+                                raise ValueError(f"ارجاع رأس OBJ در خط {line_number} خارج از محدوده است.")
+                            indices.append(index)
+                        for offset in range(1, len(indices) - 1):
+                            triangles.append((indices[0], indices[offset], indices[offset + 1]))
+                    if len(triangles) > 2_000_000:
+                        raise ValueError("تعداد مثلث‌های OBJ از حد مجاز واردکردن بیشتر است.")
+        except (UnicodeError, OSError, ValueError) as exc:
+            raise ValueError(f"خواندن مش OBJ ناموفق بود: {exc}") from exc
+        if not vertices or not triangles:
+            raise ValueError("فایل OBJ فاقد رأس یا وجه قابل استفاده است.")
+        shape = self._mesh_triangles_to_compound(vertices, triangles)
+        self.shapes.append(shape)
+        return [shape]
+
+    def import_stl(self, path: str | Path):
+        """Read ASCII or binary STL through OCCT and retain its faceted topology."""
+        target = Path(path)
+        if not target.is_file() or target.stat().st_size == 0:
+            raise ValueError("فایل STL وجود ندارد یا خالی است.")
+        try:
+            from OCP.StlAPI import StlAPI_Reader
+            from OCP.TopoDS import TopoDS_Shape
+            shape = TopoDS_Shape()
+            reader = StlAPI_Reader()
+            if not reader.Read(shape, str(target)) or shape.IsNull():
+                raise ValueError("مبدل OCCT نتوانست مش STL را بخواند.")
+            face_count = 0
+            explorer = self._Explorer(shape, self._TopAbsFace)
+            while explorer.More():
+                face_count += 1
+                explorer.Next()
+            if face_count == 0:
+                raise ValueError("فایل STL فاقد سطوح مثلثی قابل استفاده است.")
+        except Exception as exc:
+            if isinstance(exc, ValueError):
+                raise
+            raise ValueError(f"خواندن مش STL ناموفق بود: {exc}") from exc
+        self.shapes.append(shape)
+        return [shape]
 
     def import_step(self, path: str | Path):
         """Read a STEP file and return every valid solid as a separate body."""

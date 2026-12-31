@@ -113,6 +113,29 @@ class Document:
         self.features.append(feature)
         return feature
 
+    def add_imported_mesh(self, path: str | Path, file_format: str) -> Feature:
+        """Embed an STL/OBJ mesh source; imported meshes are not parametric solids."""
+        source = Path(path)
+        file_format = str(file_format).lower().lstrip(".")
+        if file_format not in ("stl", "obj"):
+            raise ValueError("فقط فایل‌های STL و OBJ برای ورود مش پشتیبانی می‌شوند.")
+        if not source.is_file() or source.stat().st_size == 0:
+            raise ValueError(f"فایل {file_format.upper()} وجود ندارد یا خالی است.")
+        try:
+            compressed = gzip.compress(source.read_bytes(), compresslevel=6, mtime=0)
+            encoded = base64.b64encode(compressed).decode("ascii")
+        except OSError as exc:
+            raise ValueError(f"خواندن فایل {file_format.upper()} ناموفق بود: {exc}") from exc
+        self._checkpoint()
+        feature = Feature(
+            f"feature-{uuid.uuid4().hex[:12]}",
+            "imported_mesh",
+            f"واردکردن مش {file_format.upper()}: {source.name}",
+            {"file_name": source.name, "format": file_format, "compressed_data": encoded},
+        )
+        self.features.append(feature)
+        return feature
+
     def add_box(self, x: float, y: float, z: float) -> Feature:
         if min(x, y, z) <= 0:
             raise ValueError("ابعاد باید بزرگ‌تر از صفر باشند.")

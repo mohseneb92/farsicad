@@ -40,7 +40,7 @@ class FileMenuTests(unittest.TestCase):
         self.assertTrue(new_menu.actions()[0].isEnabled())
         self.assertFalse(new_menu.actions()[1].isEnabled())
         self.assertFalse(new_menu.actions()[2].isEnabled())
-        self.assertEqual(self._texts(self.window.import_menu), ["فایل STEP...", "فایل IGES..."])
+        self.assertEqual(self._texts(self.window.import_menu), ["فایل STEP...", "فایل IGES...", "فایل STL (مش)...", "فایل OBJ (مش)..."])
         self.assertEqual(self._texts(self.window.export_menu),
                          ["فایل STEP...", "فایل IGES...", "فایل STL (مش)...",
                           "فایل OBJ (مش)...", "گزارش PDF از نمای فعلی..."])
