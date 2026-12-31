@@ -12,7 +12,8 @@ from .model import Document
 from .materials import list_materials
 from .measurement import measure_edge, measure_face, measure_center_distance, measure_edge_angle
 from .viewport import Viewport
-from .welcome import WelcomeWindow, record_recent_file
+from .welcome import (WelcomeWindow, record_recent_file, stored_recent_files,
+                      remove_recent_file, clear_recent_files)
 
 STYLE = """
 QMainWindow,QWidget { background:#202a36; color:#e5edf5; font-family:'Segoe UI','Tahoma'; font-size:10pt; }
@@ -35,6 +36,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("EBRA CAD | طراحی مکانیکی"); self.resize(1280,820); self.setMinimumSize(900,620)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self._saved_signature = None
+        self.return_to_welcome = None
         self.viewport=Viewport(); self.viewport.set_document(self.doc)
         self._build_menu(); self._build_command_manager(); self._build_panels()
         self.setCentralWidget(self.viewport)
@@ -115,27 +117,56 @@ class MainWindow(QMainWindow):
 
     def _refresh_recent_menu(self):
         self.recent_menu.clear()
-        from .welcome import recent_files
-        paths = recent_files()
+        paths = stored_recent_files()
         if not paths:
             empty = QAction("سندی در فهرست اخیر وجود ندارد", self)
             empty.setEnabled(False)
             self.recent_menu.addAction(empty)
             return
         for path in paths:
-            action = QAction(Path(path).name, self)
+            file_path = Path(path)
+            label = file_path.name or path
+            action = QAction(label, self)
             action.setToolTip(path)
             action.setData(path)
-            action.triggered.connect(lambda checked=False, file_path=path: self._open_recent_file(file_path))
+            action.setEnabled(file_path.is_file())
+            if file_path.is_file():
+                action.triggered.connect(lambda checked=False, value=path: self._open_recent_file(value))
+            else:
+                action.setText(f"{label}  (یافت نشد)")
             self.recent_menu.addAction(action)
+            remove_action = QAction(f"حذف از فهرست: {label}", self)
+            remove_action.setData(path)
+            remove_action.triggered.connect(lambda checked=False, value=path: self._remove_recent_file(value))
+            self.recent_menu.addAction(remove_action)
+        self.recent_menu.addSeparator()
+        clear_action = QAction("پاک‌کردن فهرست اسناد اخیر", self)
+        clear_action.triggered.connect(self._clear_recent_files)
+        self.recent_menu.addAction(clear_action)
+
+    def _remove_recent_file(self, path):
+        remove_recent_file(path)
+        self._refresh_recent_menu()
+        self.statusBar().showMessage("سند از فهرست اخیر حذف شد", 3000)
+
+    def _clear_recent_files(self):
+        clear_recent_files()
+        self._refresh_recent_menu()
+        self.statusBar().showMessage("فهرست اسناد اخیر پاک شد", 3000)
 
     def _open_recent_file(self, path):
+        if not Path(path).is_file():
+            QMessageBox.warning(self, "فایل پیدا نشد", "فایل انتخاب‌شده دیگر در مسیر ثبت‌شده وجود ندارد.")
+            self._refresh_recent_menu()
+            return False
         if not self._confirm_discard_changes():
-            return
+            return False
         try:
             self.load_document_file(path)
+            return True
         except Exception as error:
             QMessageBox.critical(self, "خطای باز کردن", str(error))
+            return False
 
     def _document_signature(self):
         state_getter = getattr(self.doc, "_state", None)
@@ -171,13 +202,19 @@ class MainWindow(QMainWindow):
 
     def close_document(self):
         if not self._confirm_discard_changes():
-            return
+            return False
+        if callable(self.return_to_welcome):
+            self.return_to_welcome()
+            return True
+        # Standalone/test windows without an application shell receive a fresh document.
         self.doc = Document()
         self.selected_id = None
         self.selected_ids = []
+        self.viewport.set_document(self.doc)
         self._refresh_tree()
         self._mark_document_saved()
         self.statusBar().showMessage("سند بسته شد؛ سند خالی جدید آماده است", 3500)
+        return True
 
     def _render_view_to_printer(self, printer):
         painter = QPainter(printer)
@@ -1275,6 +1312,7 @@ def main():
         if window is None:
             window = MainWindow()
             workspace["window"] = window
+            window.return_to_welcome = lambda: (window.hide(), welcome.show(), welcome.raise_(), welcome.activateWindow())
         if file_path:
             try:
                 window.load_document_file(file_path)
@@ -1282,7 +1320,7 @@ def main():
                 QMessageBox.critical(welcome, "خطای باز کردن پروژه", str(error))
                 return
         window.show()
-        welcome.close()
+        welcome.hide()
 
     welcome.newPartRequested.connect(lambda: open_part())
     welcome.openFileRequested.connect(open_part)

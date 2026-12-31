@@ -19,14 +19,34 @@ def _settings() -> QSettings:
     return QSettings(_SETTINGS_ORG, _SETTINGS_APP)
 
 
-def recent_files() -> list[str]:
+def stored_recent_files() -> list[str]:
+    """Return stored paths, including missing files for UI diagnostics."""
     values = _settings().value(_RECENT_KEY, [], type=list)
     result = []
     for value in values:
         path = str(value)
-        if path and Path(path).is_file() and path not in result:
+        if path and path not in result:
             result.append(path)
     return result[:20]
+
+
+def recent_files() -> list[str]:
+    """Return existing recent project files in most-recent-first order."""
+    return [path for path in stored_recent_files() if Path(path).is_file()][:20]
+
+
+def remove_recent_file(path: str) -> None:
+    """Remove one exact path from the recent-project list."""
+    resolved = str(Path(path).expanduser().resolve())
+    _settings().setValue(_RECENT_KEY, [
+        item for item in stored_recent_files()
+        if str(Path(item).expanduser().resolve()) != resolved
+    ])
+
+
+def clear_recent_files() -> None:
+    """Clear the recent-project list."""
+    _settings().remove(_RECENT_KEY)
 
 
 def record_recent_file(path: str) -> None:
