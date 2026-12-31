@@ -35,7 +35,7 @@ class FileMenuTests(unittest.TestCase):
             "جدید", "باز کردن...", "اسناد اخیر", "", "بستن سند", "ذخیره",
             "ذخیره با نام...", "ذخیره همه", "", "وارد کردن", "خروجی گرفتن",
             "", "چاپ...", "", "خروج"])
-        new_menu = self.window.file_menu.actions()[0].menu()
+        new_menu = self.window.new_menu
         self.assertEqual(self._texts(new_menu), ["قطعه (Part)", "مونتاژ (Assembly)", "نقشه (Drawing)"])
         self.assertTrue(new_menu.actions()[0].isEnabled())
         self.assertFalse(new_menu.actions()[1].isEnabled())
@@ -65,7 +65,8 @@ class FileMenuTests(unittest.TestCase):
             with patch.object(self.window, "_confirm_discard_changes", return_value=True), \
                  patch.object(self.window, "load_document_file") as load:
                 actions[0].trigger()
-                load.assert_called_once_with(str(project))
+                load.assert_called_once()
+                self.assertTrue(Path(load.call_args.args[0]).samefile(project))
 
     def test_dirty_document_prompts_before_replacing_and_cancel_preserves_document(self):
         self.window.doc.add_box(10, 10, 10)
