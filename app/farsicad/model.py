@@ -1046,6 +1046,27 @@ class Document:
         sketch = self.get_feature(sketch_id)
         if sketch.kind == "sketch_line":
             constraints = sketch.constraints
+            supported_kinds = {"symmetric", "length", "angle", "horizontal",
+                               "vertical", "equal", "parallel", "perpendicular",
+                               "coincident"}
+            for item in constraints:
+                kind = item.get("kind")
+                if kind not in supported_kinds:
+                    raise ValueError("نوع قید خط پشتیبانی نمی‌شود.")
+                if kind == "length":
+                    try:
+                        value = float(item.get("value"))
+                    except (TypeError, ValueError, OverflowError) as exc:
+                        raise ValueError("قید طول خط باید عددی معتبر باشد.") from exc
+                    if not math.isfinite(value) or value <= 1e-9:
+                        raise ValueError("قید طول خط باید متناهی و بزرگ‌تر از صفر باشد.")
+                if kind == "angle":
+                    try:
+                        value = float(item.get("value_degrees"))
+                    except (TypeError, ValueError, OverflowError) as exc:
+                        raise ValueError("قید زاویه خط باید عددی معتبر باشد.") from exc
+                    if not math.isfinite(value) or not -360.0 <= value <= 360.0:
+                        raise ValueError("قید زاویه خط باید متناهی و بین ۳۶۰- تا ۳۶۰ درجه باشد.")
             symmetric = [item for item in constraints if item.get("kind") == "symmetric"]
             if symmetric:
                 if len(symmetric) != 1: raise ValueError("برای هر خط فقط یک قید تقارن پشتیبانی می‌شود.")

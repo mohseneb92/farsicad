@@ -318,6 +318,24 @@ class ConstraintWorkstreamTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "یک صفحه"): doc.add_symmetric_constraint(moving.id, other_plane.id, "vertical")
         self.assertEqual(moving.parameters, before)
 
+    def test_line_solver_rejects_unknown_and_invalid_persisted_constraints(self):
+        cases = (
+            ({"kind": "unknown_relation"}, "نوع قید"),
+            ({"kind": "length", "value": float("nan")}, "طول خط"),
+            ({"kind": "length", "value": 0.0}, "طول خط"),
+            ({"kind": "angle", "value_degrees": float("inf")}, "زاویه خط"),
+            ({"kind": "angle", "value_degrees": 361.0}, "زاویه خط"),
+        )
+        for constraint, message in cases:
+            with self.subTest(constraint=constraint):
+                doc = Document("Persisted constraint validation")
+                line = doc.add_sketch_line(0, 0, 4, 3)
+                line.constraints.append({"id": "invalid", **constraint})
+                before = dict(line.parameters)
+                with self.assertRaisesRegex(ValueError, message):
+                    doc.solve_sketch_constraints(line.id)
+                self.assertEqual(line.parameters, before)
+
     def test_symmetric_line_solver_rejects_unsupported_relation_without_mutation(self):
         doc = Document("Symmetric line relation conflict")
         reference = doc.add_sketch_line(0, 0, 4, 0)
