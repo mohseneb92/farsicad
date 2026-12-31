@@ -9,6 +9,7 @@ from .model import Document
 from .materials import list_materials
 from .measurement import measure_edge, measure_face, measure_center_distance, measure_edge_angle
 from .viewport import Viewport
+from .welcome import WelcomeWindow, record_recent_file
 
 STYLE = """
 QMainWindow,QWidget { background:#202a36; color:#e5edf5; font-family:'Segoe UI','Tahoma'; font-size:10pt; }
@@ -28,7 +29,7 @@ QTabBar::tab:selected { background:#e47732; color:white; }
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__(); self.doc=Document(); self.selected_id=None; self.selected_ids=[]
-        self.setWindowTitle("فارسی‌کد | طراحی مکانیکی"); self.resize(1280,820); self.setMinimumSize(900,620)
+        self.setWindowTitle("EBRA CAD | طراحی مکانیکی"); self.resize(1280,820); self.setMinimumSize(900,620)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.viewport=Viewport(); self.viewport.set_document(self.doc)
         self._build_menu(); self._build_command_manager(); self._build_panels()
@@ -1000,13 +1001,13 @@ class MainWindow(QMainWindow):
     def new_document(self): self.doc=Document(); self.selected_id=None; self._refresh_tree()
     def save_document(self):
         if not self.doc.file_path: return self.save_as()
-        try: self.doc.save(self.doc.file_path); self.statusBar().showMessage("ذخیره شد",3000)
+        try: self.doc.save(self.doc.file_path); record_recent_file(self.doc.file_path); self.statusBar().showMessage("ذخیره شد",3000)
         except Exception as e: QMessageBox.critical(self,"خطای ذخیره",str(e))
     def save_as(self):
         path,_=QFileDialog.getSaveFileName(self,"ذخیره پروژه","","FarsiCAD (*.fcd)")
         if path:
             if not path.lower().endswith(".fcd"): path += ".fcd"
-            self.doc.save(path); self.statusBar().showMessage("پروژه ذخیره شد",3000)
+            self.doc.save(path); record_recent_file(path); self.statusBar().showMessage("پروژه ذخیره شد",3000)
     def export_step(self):
         path,_=QFileDialog.getSaveFileName(self,"خروجی مدل سه‌بعدی","","STEP (*.step *.stp)")
         if not path: return
@@ -1028,13 +1029,54 @@ class MainWindow(QMainWindow):
         except Exception as e:
             QMessageBox.critical(self,"خطای ورود STEP",str(e))
 
+    def load_document_file(self, path):
+        self.doc = Document.load(path)
+        self.selected_id = None
+        self.selected_ids = []
+        self._refresh_tree()
+        record_recent_file(path)
+        self.statusBar().showMessage("پروژه باز شد", 3000)
+
     def open_document(self):
-        path,_=QFileDialog.getOpenFileName(self,"باز کردن پروژه","","FarsiCAD (*.fcd)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, "باز کردن پروژه", "", "EBRA CAD (*.fcd);;همه فایل‌ها (*.*)")
         if path:
-            try: self.doc=Document.load(path); self.selected_id=None; self._refresh_tree(); self.statusBar().showMessage("پروژه باز شد",3000)
-            except Exception as e: QMessageBox.critical(self,"خطای باز کردن",str(e))
+            try:
+                self.load_document_file(path)
+            except Exception as error:
+                QMessageBox.critical(self, "خطای باز کردن", str(error))
+
 
 def main():
-    app=QApplication(sys.argv); app.setStyle("Fusion"); app.setFont(QFont("Segoe UI",10)); app.setStyleSheet(STYLE)
-    window=MainWindow(); window.show(); return app.exec()
-if __name__=="__main__": raise SystemExit(main())
+    app = QApplication(sys.argv)
+    app.setApplicationName("EBRA CAD")
+    app.setOrganizationName("EBRA CAD")
+    app.setStyle("Fusion")
+    app.setFont(QFont("Segoe UI", 10))
+    app.setStyleSheet(STYLE)
+
+    welcome = WelcomeWindow()
+    workspace = {"window": None}
+
+    def open_part(file_path=None):
+        window = workspace["window"]
+        if window is None:
+            window = MainWindow()
+            workspace["window"] = window
+        if file_path:
+            try:
+                window.load_document_file(file_path)
+            except Exception as error:
+                QMessageBox.critical(welcome, "خطای باز کردن پروژه", str(error))
+                return
+        window.show()
+        welcome.close()
+
+    welcome.newPartRequested.connect(lambda: open_part())
+    welcome.openFileRequested.connect(open_part)
+    welcome.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

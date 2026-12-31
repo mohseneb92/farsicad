@@ -27,6 +27,11 @@ jobs:
           python -m pip install PySide6==6.6.3 "numpy<2" pyinstaller==6.22.3
           python -m pip install --no-deps cadquery-ocp-novtk==8.0.1.2.0
           python -m pip install --no-deps ./app
+      - name: Run Welcome screen tests
+        working-directory: app
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p 'test_welcome.py' -v
       - name: Run core geometry tests
         working-directory: app
         run: python -m unittest discover -s tests -p 'test_kernel.py' -v
