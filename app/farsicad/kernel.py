@@ -1535,6 +1535,7 @@ class OpenCascadeKernel:
 
     def import_obj(self, path: str | Path):
         """Import Wavefront OBJ vertices/faces as a faceted, non-parametric mesh."""
+        from math import isfinite
         target = Path(path)
         if not target.is_file() or target.stat().st_size == 0:
             raise ValueError("فایل OBJ وجود ندارد یا خالی است.")
