@@ -1573,7 +1573,8 @@ class OpenCascadeKernel:
         shapes = self.rebuild_document(document)
         if not shapes:
             raise ValueError("پروژه هیچ حجم قابل خروجی ندارد.")
-        writer = self._IGESWriter("MM", 0)
+        # Mode 1 writes IGES B-Rep entities; mode 0 exports faces only.
+        writer = self._IGESWriter("MM", 1)
         for shape in shapes:
             if not writer.AddShape(shape):
                 raise RuntimeError("افزودن هندسه به خروجی IGES ناموفق بود.")
