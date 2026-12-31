@@ -47,7 +47,8 @@ class MainWindow(QMainWindow):
         self._mark_document_saved()
     def _build_menu(self):
         self.file_menu = self.menuBar().addMenu("فایل")
-        new_menu = self.file_menu.addMenu("جدید")
+        self.new_menu = self.file_menu.addMenu("جدید")
+        new_menu = self.new_menu
         self.new_part_action = QAction("قطعه (Part)", self)
         self.new_part_action.setShortcut("Ctrl+N")
         self.new_part_action.setObjectName("fileNewPart")
@@ -84,11 +85,13 @@ class MainWindow(QMainWindow):
         self.save_all_action.triggered.connect(self.save_document)
         self.file_menu.addAction(self.save_all_action)
         self.file_menu.addSeparator()
-        import_menu = self.file_menu.addMenu("وارد کردن")
+        self.import_menu = self.file_menu.addMenu("وارد کردن")
+        import_menu = self.import_menu
         self.import_step_action = QAction("فایل STEP...", self)
         self.import_step_action.triggered.connect(self.import_step)
         import_menu.addAction(self.import_step_action)
-        export_menu = self.file_menu.addMenu("خروجی گرفتن")
+        self.export_menu = self.file_menu.addMenu("خروجی گرفتن")
+        export_menu = self.export_menu
         self.export_step_action = QAction("فایل STEP...", self)
         self.export_step_action.triggered.connect(self.export_step)
         export_menu.addAction(self.export_step_action)
