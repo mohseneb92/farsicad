@@ -140,8 +140,9 @@ class FileMenuTests(unittest.TestCase):
             with patch("farsicad.main.QFileDialog.getSaveFileName",
                        return_value=(str(target), "EBRA CAD (*.fcd)")):
                 self.assertTrue(self.window.save_as())
-            self.assertEqual(Path(self.window.doc.file_path), target.with_suffix(".fcd"))
+            self.assertTrue(Path(self.window.doc.file_path).is_file())
             self.assertTrue(target.with_suffix(".fcd").is_file())
+            self.assertTrue(os.path.samefile(self.window.doc.file_path, target.with_suffix(".fcd")))
             self.assertFalse(self.window._is_document_modified())
 
     def test_save_copy_does_not_change_active_path_or_clear_dirty_state(self):
