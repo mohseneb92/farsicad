@@ -1,10 +1,13 @@
 from __future__ import annotations
+import json
 import sys
+from pathlib import Path
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QFont
+from PySide6.QtGui import QAction, QFont, QPainter
+from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QVBoxLayout,QHBoxLayout,QLabel,
     QDockWidget,QTreeWidget,QTreeWidgetItem,QTabWidget,QToolBar,QPushButton,QDoubleSpinBox,
-    QFormLayout,QGroupBox,QFileDialog,QMessageBox,QStatusBar,QSplitter,QInputDialog,QAbstractItemView,QCheckBox)
+    QFormLayout,QGroupBox,QFileDialog,QMessageBox,QStatusBar,QSplitter,QInputDialog,QAbstractItemView,QCheckBox,QMenu)
 from .model import Document
 from .materials import list_materials
 from .measurement import measure_edge, measure_face, measure_center_distance, measure_edge_angle
@@ -31,6 +34,7 @@ class MainWindow(QMainWindow):
         super().__init__(); self.doc=Document(); self.selected_id=None; self.selected_ids=[]
         self.setWindowTitle("EBRA CAD | طراحی مکانیکی"); self.resize(1280,820); self.setMinimumSize(900,620)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        self._saved_signature = None
         self.viewport=Viewport(); self.viewport.set_document(self.doc)
         self._build_menu(); self._build_command_manager(); self._build_panels()
         self.setCentralWidget(self.viewport)
@@ -40,15 +44,169 @@ class MainWindow(QMainWindow):
         self.setStatusBar(QStatusBar()); self.statusBar().showMessage("آماده | واحد: میلی‌متر")
         self.viewport.sketchCoordinates.connect(self._show_sketch_coordinates)
         self._refresh_tree()
+        self._mark_document_saved()
     def _build_menu(self):
-        file_menu=self.menuBar().addMenu("فایل")
-        for title,slot in [("سند جدید",self.new_document),("باز کردن",self.open_document),
-                           ("واردکردن STEP",self.import_step),("ذخیره",self.save_document),
-                           ("ذخیره با نام",self.save_as),("خروجی STEP",self.export_step)]:
-            action=QAction(title,self); action.triggered.connect(slot); file_menu.addAction(action)
+        self.file_menu = self.menuBar().addMenu("فایل")
+        new_menu = self.file_menu.addMenu("جدید")
+        self.new_part_action = QAction("قطعه (Part)", self)
+        self.new_part_action.setShortcut("Ctrl+N")
+        self.new_part_action.setObjectName("fileNewPart")
+        self.new_part_action.triggered.connect(self.new_document)
+        new_menu.addAction(self.new_part_action)
+        self.new_assembly_action = QAction("مونتاژ (Assembly)", self)
+        self.new_assembly_action.setEnabled(False)
+        new_menu.addAction(self.new_assembly_action)
+        self.new_drawing_action = QAction("نقشه (Drawing)", self)
+        self.new_drawing_action.setEnabled(False)
+        new_menu.addAction(self.new_drawing_action)
+
+        self.open_action = QAction("باز کردن...", self)
+        self.open_action.setShortcut("Ctrl+O")
+        self.open_action.setObjectName("fileOpen")
+        self.open_action.triggered.connect(self.open_document)
+        self.file_menu.addAction(self.open_action)
+        self.recent_menu = self.file_menu.addMenu("اسناد اخیر")
+        self.recent_menu.aboutToShow.connect(self._refresh_recent_menu)
+        self.file_menu.addSeparator()
+        self.close_document_action = QAction("بستن سند", self)
+        self.close_document_action.setShortcut("Ctrl+W")
+        self.close_document_action.triggered.connect(self.close_document)
+        self.file_menu.addAction(self.close_document_action)
+        self.save_action = QAction("ذخیره", self)
+        self.save_action.setShortcut("Ctrl+S")
+        self.save_action.triggered.connect(self.save_document)
+        self.file_menu.addAction(self.save_action)
+        self.save_as_action = QAction("ذخیره با نام...", self)
+        self.save_as_action.setShortcut("Ctrl+Shift+S")
+        self.save_as_action.triggered.connect(self.save_as)
+        self.file_menu.addAction(self.save_as_action)
+        self.save_all_action = QAction("ذخیره همه", self)
+        self.save_all_action.triggered.connect(self.save_document)
+        self.file_menu.addAction(self.save_all_action)
+        self.file_menu.addSeparator()
+        import_menu = self.file_menu.addMenu("وارد کردن")
+        self.import_step_action = QAction("فایل STEP...", self)
+        self.import_step_action.triggered.connect(self.import_step)
+        import_menu.addAction(self.import_step_action)
+        export_menu = self.file_menu.addMenu("خروجی گرفتن")
+        self.export_step_action = QAction("فایل STEP...", self)
+        self.export_step_action.triggered.connect(self.export_step)
+        export_menu.addAction(self.export_step_action)
+        self.export_pdf_action = QAction("گزارش PDF از نمای فعلی...", self)
+        self.export_pdf_action.triggered.connect(self.export_view_pdf)
+        export_menu.addAction(self.export_pdf_action)
+        self.file_menu.addSeparator()
+        self.print_action = QAction("چاپ...", self)
+        self.print_action.setShortcut("Ctrl+P")
+        self.print_action.triggered.connect(self.print_view)
+        self.file_menu.addAction(self.print_action)
+        self.file_menu.addSeparator()
+        self.exit_action = QAction("خروج", self)
+        self.exit_action.setShortcut("Alt+F4")
+        self.exit_action.triggered.connect(self.close)
+        self.file_menu.addAction(self.exit_action)
+
         edit=self.menuBar().addMenu("ویرایش")
         for title,slot,shortcut in [("واگرد",self.undo,"Ctrl+Z"),("ازنو",self.redo,"Ctrl+Y")]:
             action=QAction(title,self); action.setShortcut(shortcut); action.triggered.connect(slot); edit.addAction(action)
+
+    def _refresh_recent_menu(self):
+        self.recent_menu.clear()
+        from .welcome import recent_files
+        paths = recent_files()
+        if not paths:
+            empty = QAction("سندی در فهرست اخیر وجود ندارد", self)
+            empty.setEnabled(False)
+            self.recent_menu.addAction(empty)
+            return
+        for path in paths:
+            action = QAction(Path(path).name, self)
+            action.setToolTip(path)
+            action.setData(path)
+            action.triggered.connect(lambda checked=False, file_path=path: self._open_recent_file(file_path))
+            self.recent_menu.addAction(action)
+
+    def _open_recent_file(self, path):
+        if not self._confirm_discard_changes():
+            return
+        try:
+            self.load_document_file(path)
+        except Exception as error:
+            QMessageBox.critical(self, "خطای باز کردن", str(error))
+
+    def _document_signature(self):
+        return json.dumps(self.doc._state(), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+    def _mark_document_saved(self):
+        self._saved_signature = self._document_signature()
+
+    def _is_document_modified(self):
+        return self._document_signature() != getattr(self, "_saved_signature", self._document_signature())
+
+    def _confirm_discard_changes(self):
+        if not self._is_document_modified():
+            return True
+        answer = QMessageBox.question(
+            self, "تغییرات ذخیره‌نشده",
+            "این سند تغییرات ذخیره‌نشده دارد. آیا می‌خواهید قبل از ادامه ذخیره کنید؟",
+            QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard |
+            QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Save)
+        if answer == QMessageBox.StandardButton.Save:
+            return self.save_document()
+        return answer == QMessageBox.StandardButton.Discard
+
+    def close_document(self):
+        if not self._confirm_discard_changes():
+            return
+        self.doc = Document()
+        self.selected_id = None
+        self.selected_ids = []
+        self._refresh_tree()
+        self._mark_document_saved()
+        self.statusBar().showMessage("سند بسته شد؛ سند خالی جدید آماده است", 3500)
+
+    def _render_view_to_printer(self, printer):
+        painter = QPainter(printer)
+        if not painter.isActive():
+            return False
+        page = printer.pageRect(QPrinter.Unit.DevicePixel)
+        source = self.viewport.rect()
+        if source.width() <= 0 or source.height() <= 0:
+            painter.end()
+            return False
+        scale = min(page.width() / source.width(), page.height() / source.height())
+        painter.translate(page.x() + (page.width() - source.width() * scale) / 2,
+                          page.y() + (page.height() - source.height() * scale) / 2)
+        painter.scale(scale, scale)
+        self.viewport.render(painter)
+        painter.end()
+        return True
+
+    def print_view(self):
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        dialog = QPrintDialog(printer, self)
+        if dialog.exec() != QPrintDialog.DialogCode.Accepted:
+            return
+        if self._render_view_to_printer(printer):
+            self.statusBar().showMessage("نمای فعلی برای چاپ ارسال شد", 4000)
+        else:
+            QMessageBox.warning(self, "چاپ", "امکان آماده‌سازی نمای فعلی برای چاپ وجود نداشت.")
+
+    def export_view_pdf(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "خروجی PDF از نمای فعلی", "", "PDF (*.pdf)")
+        if not path:
+            return
+        if not path.lower().endswith(".pdf"):
+            path += ".pdf"
+        printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+        printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+        printer.setOutputFileName(path)
+        if self._render_view_to_printer(printer):
+            self.statusBar().showMessage(f"گزارش PDF ذخیره شد: {path}", 5000)
+        else:
+            QMessageBox.warning(self, "خروجی PDF", "امکان تولید PDF وجود نداشت.")
     def _build_command_manager(self):
         tabs=QTabWidget(); tabs.setMaximumHeight(112)
         home=QWidget(); row=QHBoxLayout(home); row.setAlignment(Qt.AlignmentFlag.AlignRight)
@@ -998,16 +1156,46 @@ class MainWindow(QMainWindow):
         if self.doc.undo(): self.selected_id=None; self._refresh_tree(); self.statusBar().showMessage("واگرد انجام شد",2500)
     def redo(self):
         if self.doc.redo(): self.selected_id=None; self._refresh_tree(); self.statusBar().showMessage("ازنو انجام شد",2500)
-    def new_document(self): self.doc=Document(); self.selected_id=None; self._refresh_tree()
+    def new_document(self):
+        if not self._confirm_discard_changes():
+            return False
+        self.doc = Document()
+        self.selected_id = None
+        self.selected_ids = []
+        self._refresh_tree()
+        self._mark_document_saved()
+        self.statusBar().showMessage("قطعه جدید ایجاد شد", 3000)
+        return True
+
     def save_document(self):
-        if not self.doc.file_path: return self.save_as()
-        try: self.doc.save(self.doc.file_path); record_recent_file(self.doc.file_path); self.statusBar().showMessage("ذخیره شد",3000)
-        except Exception as e: QMessageBox.critical(self,"خطای ذخیره",str(e))
+        if not self.doc.file_path:
+            return self.save_as()
+        try:
+            self.doc.save(self.doc.file_path)
+            record_recent_file(self.doc.file_path)
+            self._mark_document_saved()
+            self.statusBar().showMessage("سند ذخیره شد", 3000)
+            return True
+        except Exception as error:
+            QMessageBox.critical(self, "خطای ذخیره", str(error))
+            return False
+
     def save_as(self):
-        path,_=QFileDialog.getSaveFileName(self,"ذخیره پروژه","","FarsiCAD (*.fcd)")
-        if path:
-            if not path.lower().endswith(".fcd"): path += ".fcd"
-            self.doc.save(path); record_recent_file(path); self.statusBar().showMessage("پروژه ذخیره شد",3000)
+        path, _ = QFileDialog.getSaveFileName(
+            self, "ذخیره پروژه EBRA CAD", "", "EBRA CAD (*.fcd)")
+        if not path:
+            return False
+        if not path.lower().endswith(".fcd"):
+            path += ".fcd"
+        try:
+            self.doc.save(path)
+            record_recent_file(path)
+            self._mark_document_saved()
+            self.statusBar().showMessage("پروژه ذخیره شد", 3000)
+            return True
+        except Exception as error:
+            QMessageBox.critical(self, "خطای ذخیره با نام", str(error))
+            return False
     def export_step(self):
         path,_=QFileDialog.getSaveFileName(self,"خروجی مدل سه‌بعدی","","STEP (*.step *.stp)")
         if not path: return
@@ -1035,16 +1223,25 @@ class MainWindow(QMainWindow):
         self.selected_ids = []
         self._refresh_tree()
         record_recent_file(path)
+        self._mark_document_saved()
         self.statusBar().showMessage("پروژه باز شد", 3000)
 
     def open_document(self):
         path, _ = QFileDialog.getOpenFileName(
             self, "باز کردن پروژه", "", "EBRA CAD (*.fcd);;همه فایل‌ها (*.*)")
         if path:
+            if not self._confirm_discard_changes():
+                return
             try:
                 self.load_document_file(path)
             except Exception as error:
                 QMessageBox.critical(self, "خطای باز کردن", str(error))
+
+    def closeEvent(self, event):
+        if self._confirm_discard_changes():
+            event.accept()
+        else:
+            event.ignore()
 
 
 def main():
