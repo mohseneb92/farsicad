@@ -346,15 +346,15 @@ class KernelAdapterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "triangle.stl"
             target.write_text(
-                "solid triangle\\n"
-                " facet normal 0 0 1\\n"
-                "  outer loop\\n"
-                "   vertex 0 0 0\\n"
-                "   vertex 10 0 0\\n"
-                "   vertex 0 10 0\\n"
-                "  endloop\\n"
-                " endfacet\\n"
-                "endsolid triangle\\n",
+                "solid triangle\n"
+                " facet normal 0 0 1\n"
+                "  outer loop\n"
+                "   vertex 0 0 0\n"
+                "   vertex 10 0 0\n"
+                "   vertex 0 10 0\n"
+                "  endloop\n"
+                " endfacet\n"
+                "endsolid triangle\n",
                 encoding="ascii",
             )
             shapes = kernel.import_stl(target)
