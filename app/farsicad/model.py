@@ -1074,7 +1074,7 @@ class Document:
                     p.update(mirrored)
                 applied = ["symmetric"] + [name for name in ("length", "angle", "horizontal", "vertical") if any(item.get("kind") == name for item in constraints)]
                 return {"solved": True, "applied_dimensions": applied, "origin_locked": False, "status": None}
-            lengths = [float(item["value"]) for item in constraints if item.get("kind") == "length"
+            lengths = [float(item["value"]) for item in constraints if item.get("kind") == "length"]
             equal_lengths = []
             for item in constraints:
                 if item.get("kind") != "equal":
