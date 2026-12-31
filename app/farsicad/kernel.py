@@ -72,6 +72,7 @@ class OpenCascadeKernel:
         from OCP.BRepOffsetAPI import BRepOffsetAPI_ThruSections
         from OCP.IFSelect import IFSelect_RetDone
         from OCP.STEPControl import STEPControl_AsIs, STEPControl_Writer, STEPControl_Reader
+        from OCP.IGESControl import IGESControl_Writer, IGESControl_Reader
         from OCP.gp import gp_Pnt, gp_Vec, gp_Trsf, gp_Ax1, gp_Ax2, gp_Dir, gp_Circ
 
         self._MakeFace = BRepBuilderAPI_MakeFace
@@ -122,6 +123,8 @@ class OpenCascadeKernel:
         self._StepReader = STEPControl_Reader
         self._StepAsIs = STEPControl_AsIs
         self._StepDone = IFSelect_RetDone
+        self._IGESWriter = IGESControl_Writer
+        self._IGESReader = IGESControl_Reader
         self.shapes = []
         self._shape_cache = {}
 
@@ -130,7 +133,7 @@ class OpenCascadeKernel:
         return KernelCapabilities(
             "Open CASCADE Technology (OCP)", True, True,
             ("exact_box_brep", "exact_polygon_extrusion_brep", "solid_loft",
-             "boolean_pocket", "boolean_hole", "full_revolve", "edge_fillet", "edge_chamfer", "linear_pattern", "circular_pattern", "rectangular_pattern", "mirror", "step_import", "step_export", "shape_validation"),
+             "boolean_pocket", "boolean_hole", "full_revolve", "edge_fillet", "edge_chamfer", "linear_pattern", "circular_pattern", "rectangular_pattern", "mirror", "step_import", "step_export", "iges_import", "iges_export", "stl_export", "obj_export", "shape_validation"),
         )
 
     def clear_cache(self):
@@ -1165,6 +1168,24 @@ class OpenCascadeKernel:
                 except Exception as exc:
                     raise ValueError(f"بازیابی بدنه واردشده STEP ناموفق بود: {exc}") from exc
                 by_id[feature.id] = imported_solids
+            if feature.kind == "imported_iges":
+                try:
+                    compressed = base64.b64decode(
+                        feature.parameters["compressed_data"], validate=True
+                    )
+                    iges_bytes = gzip.decompress(compressed)
+                    if not iges_bytes:
+                        raise ValueError("محتوای فایل IGES خالی است.")
+                    with tempfile.NamedTemporaryFile(suffix=".iges", delete=False) as handle:
+                        handle.write(iges_bytes)
+                        temporary_path = Path(handle.name)
+                    try:
+                        imported_solids = self.import_iges(temporary_path)
+                    finally:
+                        temporary_path.unlink(missing_ok=True)
+                except Exception as exc:
+                    raise ValueError(f"بازیابی بدنه واردشده IGES ناموفق بود: {exc}") from exc
+                by_id[feature.id] = imported_solids
             if feature.kind == "box":
                 # Material metadata belongs to the document/report layer, not
                 # to the geometric box constructor.
@@ -1511,6 +1532,111 @@ class OpenCascadeKernel:
         if not Path(target).is_file() or Path(target).stat().st_size == 0:
             raise RuntimeError("فایل STEP ساخته نشد یا خالی است.")
         return target
+
+    def import_iges(self, path: str | Path):
+        """Read an IGES file and return each valid solid as a separate body."""
+        target = Path(path)
+        if not target.is_file() or target.stat().st_size == 0:
+            raise ValueError("فایل IGES وجود ندارد یا خالی است.")
+        reader = self._IGESReader()
+        try:
+            status = reader.ReadFile(str(target))
+            if status != self._StepDone:
+                raise ValueError("فایل ورودی قالب IGES معتبر یا قابل خواندن نیست.")
+            transferred = reader.TransferRoots()
+            if transferred <= 0:
+                raise ValueError("هیچ هندسه‌ای از فایل IGES بازیابی نشد.")
+            imported = reader.OneShape()
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError(f"خواندن فایل IGES در هسته OCCT ناموفق بود: {exc}") from exc
+        if imported is None or imported.IsNull():
+            raise ValueError("فایل IGES هندسه قابل استفاده‌ای ندارد.")
+        solids = []
+        explorer = self._Explorer(imported, self._TopAbsSolid)
+        while explorer.More():
+            solid = explorer.Current()
+            report = self.validate_shape(solid)
+            if not report["is_valid"] or report["solid_count"] != 1:
+                details = " ".join(report["issues"]) or "حجم واردشده معتبر نیست."
+                raise ValueError(f"یکی از حجم‌های فایل IGES نامعتبر است: {details}")
+            solids.append(solid)
+            explorer.Next()
+        if not solids:
+            raise ValueError("فایل IGES فاقد حجم بسته قابل واردکردن است.")
+        self.shapes.extend(solids)
+        return solids
+
+    def export_iges(self, document, path: str | Path):
+        """Export exact rebuilt B-Rep solids to the neutral IGES format."""
+        shapes = self.rebuild_document(document)
+        if not shapes:
+            raise ValueError("پروژه هیچ حجم قابل خروجی ندارد.")
+        writer = self._IGESWriter("MM", 0)
+        for shape in shapes:
+            if not writer.AddShape(shape):
+                raise RuntimeError("افزودن هندسه به خروجی IGES ناموفق بود.")
+        if not writer.ComputeModel():
+            raise RuntimeError("ساخت مدل IGES ناموفق بود.")
+        target = Path(path)
+        if not writer.Write(str(target)):
+            raise RuntimeError("نوشتن فایل IGES ناموفق بود.")
+        if not target.is_file() or target.stat().st_size == 0:
+            raise RuntimeError("فایل IGES ساخته نشد یا خالی است.")
+        return str(target)
+
+    def _export_faceted_mesh(self, document, path: str | Path, file_format: str):
+        """Export a triangulated representation to ASCII STL or Wavefront OBJ."""
+        shapes = self.rebuild_document(document)
+        if not shapes:
+            raise ValueError("پروژه هیچ حجم قابل خروجی ندارد.")
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        vertices = []
+        triangles = []
+        for shape in shapes:
+            mesh_vertices, mesh_triangles = self.tessellate(shape, 0.25)
+            offset = len(vertices)
+            vertices.extend(mesh_vertices)
+            triangles.extend(tuple(offset + int(index) for index in tri)
+                             for tri in mesh_triangles)
+        if not vertices or not triangles:
+            raise ValueError("تبدیل مدل به مش برای خروجی ناموفق بود.")
+        with target.open("w", encoding="ascii", newline="\\n") as output:
+            if file_format == "obj":
+                output.write("# EBRA CAD Wavefront OBJ export; units: mm\\n")
+                for x, y, z in vertices:
+                    output.write(f"v {x:.9g} {y:.9g} {z:.9g}\\n")
+                for a, b, c in triangles:
+                    output.write(f"f {a+1} {b+1} {c+1}\\n")
+            elif file_format == "stl":
+                output.write("solid ebra_cad\\n")
+                for a, b, c in triangles:
+                    p1, p2, p3 = vertices[a], vertices[b], vertices[c]
+                    ux, uy, uz = (p2[i] - p1[i] for i in range(3))
+                    vx, vy, vz = (p3[i] - p1[i] for i in range(3))
+                    nx, ny, nz = (uy*vz-uz*vy, uz*vx-ux*vz, ux*vy-uy*vx)
+                    length = (nx*nx + ny*ny + nz*nz) ** 0.5
+                    if length:
+                        nx, ny, nz = nx/length, ny/length, nz/length
+                    output.write(f" facet normal {nx:.9g} {ny:.9g} {nz:.9g}\\n  outer loop\\n")
+                    for index in (a, b, c):
+                        x, y, z = vertices[index]
+                        output.write(f"   vertex {x:.9g} {y:.9g} {z:.9g}\\n")
+                    output.write("  endloop\\n endfacet\\n")
+                output.write("endsolid ebra_cad\\n")
+            else:
+                raise ValueError("فرمت مش برای خروجی پشتیبانی نمی‌شود.")
+        if not target.is_file() or target.stat().st_size == 0:
+            raise RuntimeError(f"فایل {file_format.upper()} ساخته نشد یا خالی است.")
+        return str(target)
+
+    def export_stl(self, document, path: str | Path):
+        return self._export_faceted_mesh(document, path, "stl")
+
+    def export_obj(self, document, path: str | Path):
+        return self._export_faceted_mesh(document, path, "obj")
 
 
 def create_kernel() -> GeometryKernel:

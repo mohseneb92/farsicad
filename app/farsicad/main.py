@@ -97,11 +97,23 @@ class MainWindow(QMainWindow):
         self.import_step_action = QAction("فایل STEP...", self)
         self.import_step_action.triggered.connect(self.import_step)
         import_menu.addAction(self.import_step_action)
+        self.import_iges_action = QAction("فایل IGES...", self)
+        self.import_iges_action.triggered.connect(self.import_iges)
+        import_menu.addAction(self.import_iges_action)
         self.export_menu = self.file_menu.addMenu("خروجی گرفتن")
         export_menu = self.export_menu
         self.export_step_action = QAction("فایل STEP...", self)
         self.export_step_action.triggered.connect(self.export_step)
         export_menu.addAction(self.export_step_action)
+        self.export_iges_action = QAction("فایل IGES...", self)
+        self.export_iges_action.triggered.connect(self.export_iges)
+        export_menu.addAction(self.export_iges_action)
+        self.export_stl_action = QAction("فایل STL (مش)...", self)
+        self.export_stl_action.triggered.connect(self.export_stl)
+        export_menu.addAction(self.export_stl_action)
+        self.export_obj_action = QAction("فایل OBJ (مش)...", self)
+        self.export_obj_action.triggered.connect(self.export_obj)
+        export_menu.addAction(self.export_obj_action)
         self.export_pdf_action = QAction("گزارش PDF از نمای فعلی...", self)
         self.export_pdf_action.triggered.connect(self.export_view_pdf)
         export_menu.addAction(self.export_pdf_action)
@@ -1294,6 +1306,42 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("هندسه STEP وارد شد و داخل پروژه ذخیره می‌شود",5000)
         except Exception as e:
             QMessageBox.critical(self,"خطای ورود STEP",str(e))
+
+    def import_iges(self):
+        path,_=QFileDialog.getOpenFileName(self,"واردکردن مدل IGES","","IGES (*.iges *.igs)")
+        if not path:
+            return
+        try:
+            self.doc.add_imported_iges(path)
+            self._refresh_tree()
+            self.statusBar().showMessage("هندسه IGES وارد شد و داخل پروژه ذخیره می‌شود",5000)
+        except Exception as e:
+            QMessageBox.critical(self,"خطای ورود IGES",str(e))
+
+    def _export_with_dialog(self, title, file_filter, suffix, method, success):
+        path,_=QFileDialog.getSaveFileName(self,title,"",file_filter)
+        if not path:
+            return False
+        if Path(path).suffix.lower() not in suffix:
+            path += suffix[0]
+        try:
+            method(self.doc,path)
+            self.statusBar().showMessage(success,5000)
+            QMessageBox.information(self,title,success)
+            return True
+        except Exception as e:
+            QMessageBox.critical(self,"خطای خروجی",str(e))
+            return False
+
+    def export_iges(self):
+        return self._export_with_dialog("خروجی IGES","IGES (*.iges *.igs)",(".iges",".igs"),
+                                        self.viewport.kernel.export_iges,"فایل IGES با موفقیت ساخته شد.")
+    def export_stl(self):
+        return self._export_with_dialog("خروجی STL","STL (*.stl)",(".stl",),
+                                        self.viewport.kernel.export_stl,"فایل STL با موفقیت ساخته شد.")
+    def export_obj(self):
+        return self._export_with_dialog("خروجی OBJ","Wavefront OBJ (*.obj)",(".obj",),
+                                        self.viewport.kernel.export_obj,"فایل OBJ با موفقیت ساخته شد.")
 
     def load_document_file(self, path):
         self.doc = Document.load(path)

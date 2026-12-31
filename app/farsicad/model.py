@@ -93,6 +93,26 @@ class Document:
         self.features.append(feature)
         return feature
 
+    def add_imported_iges(self, path: str | Path) -> Feature:
+        """Embed an IGES source in the document so imported bodies remain portable."""
+        source = Path(path)
+        if not source.is_file() or source.stat().st_size == 0:
+            raise ValueError("فایل IGES وجود ندارد یا خالی است.")
+        try:
+            compressed = gzip.compress(source.read_bytes(), compresslevel=6, mtime=0)
+            encoded = base64.b64encode(compressed).decode("ascii")
+        except OSError as exc:
+            raise ValueError(f"خواندن فایل IGES ناموفق بود: {exc}") from exc
+        self._checkpoint()
+        feature = Feature(
+            f"feature-{uuid.uuid4().hex[:12]}",
+            "imported_iges",
+            f"واردکردن IGES: {source.name}",
+            {"file_name": source.name, "compressed_data": encoded},
+        )
+        self.features.append(feature)
+        return feature
+
     def add_box(self, x: float, y: float, z: float) -> Feature:
         if min(x, y, z) <= 0:
             raise ValueError("ابعاد باید بزرگ‌تر از صفر باشند.")

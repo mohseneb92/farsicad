@@ -283,6 +283,49 @@ class KernelAdapterTests(unittest.TestCase):
                 delta=1.0e-5,
             )
 
+    def test_iges_export_and_import_round_trip_preserves_valid_solid(self):
+        doc = Document("IGES export/import test")
+        doc.add_box(10.0, 20.0, 30.0)
+        kernel = OpenCascadeKernel()
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "part.iges"
+            result = kernel.export_iges(doc, target)
+            self.assertEqual(result, str(target))
+            self.assertTrue(target.is_file())
+            self.assertGreater(target.stat().st_size, 100)
+            imported = OpenCascadeKernel().import_iges(target)
+            self.assertEqual(len(imported), 1)
+            report = OpenCascadeKernel().validate_shape(imported[0])
+            self.assertTrue(report["is_valid"])
+            self.assertAlmostEqual(report["volume"], 6000.0, delta=1e-5)
+
+    def test_stl_and_obj_exports_write_faceted_geometry(self):
+        doc = Document("Mesh export test")
+        doc.add_box(10.0, 20.0, 30.0)
+        kernel = OpenCascadeKernel()
+        with tempfile.TemporaryDirectory() as folder:
+            stl = Path(folder) / "part.stl"
+            obj = Path(folder) / "part.obj"
+            self.assertEqual(kernel.export_stl(doc, stl), str(stl))
+            self.assertEqual(kernel.export_obj(doc, obj), str(obj))
+            stl_text = stl.read_text(encoding="ascii")
+            obj_text = obj.read_text(encoding="ascii")
+            self.assertIn("solid ebra_cad", stl_text)
+            self.assertIn("facet normal", stl_text)
+            self.assertIn("v ", obj_text)
+            self.assertIn("f ", obj_text)
+
+    def test_iges_import_rejects_missing_and_empty_files(self):
+        kernel = OpenCascadeKernel()
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with self.assertRaisesRegex(ValueError, "وجود ندارد یا خالی"):
+                kernel.import_iges(root / "missing.iges")
+            empty = root / "empty.iges"
+            empty.write_bytes(b"")
+            with self.assertRaisesRegex(ValueError, "وجود ندارد یا خالی"):
+                kernel.import_iges(empty)
+
     def test_step_import_rejects_missing_empty_and_invalid_files(self):
         kernel = OpenCascadeKernel()
         with tempfile.TemporaryDirectory() as folder:
