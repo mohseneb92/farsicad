@@ -926,8 +926,8 @@ class Document:
         first, second = self.get_feature(first_id), self.get_feature(second_id)
         if first_id == second_id:
             raise ValueError("برای تقارن باید دو جزء متفاوت انتخاب شوند.")
-        if first.kind != "sketch_circle" or second.kind != "sketch_circle":
-            raise ValueError("تقارن در این مرحله فقط بین دو دایره اسکچ پشتیبانی می‌شود.")
+        if first.kind != second.kind or first.kind not in ("sketch_circle", "sketch_rectangle"):
+            raise ValueError("قید تقارن فقط بین دو دایره یا دو مستطیل هم‌نوع پشتیبانی می‌شود.")
         if axis not in ("vertical", "horizontal"):
             raise ValueError("محور تقارن باید vertical یا horizontal باشد.")
         p, q = first.parameters, second.parameters
@@ -940,25 +940,34 @@ class Document:
             raise ValueError("قید تقارن بین این دو دایره از قبل ثبت شده است.")
         cx, cy = float(q.get("center_x", 0.0)), float(q.get("center_y", 0.0))
         target_x, target_y = (-cx, cy) if axis == "vertical" else (cx, -cy)
+        expected_dimensions = ({"width": float(q["x"]), "height": float(q["y"])}
+                               if first.kind == "sketch_rectangle"
+                               else {"radius": float(q["x"])})
         for item in first.constraints:
             if item.get("kind") == "coincident_origin":
                 if abs(target_x) > 1e-9 or abs(target_y) > 1e-9:
                     raise ValueError("قید تقارن با قید مبدأ جزء اول تعارض دارد.")
-            if item.get("dimension") == "center_x" and not math.isclose(
-                    float(item.get("value")), target_x, rel_tol=0.0, abs_tol=1e-9):
-                raise ValueError("قید مختصات مرکز با تقارن تعارض دارد.")
-            if item.get("dimension") == "center_y" and not math.isclose(
-                    float(item.get("value")), target_y, rel_tol=0.0, abs_tol=1e-9):
-                raise ValueError("قید مختصات مرکز با تقارن تعارض دارد.")
-            if item.get("dimension") in ("radius", "diameter"):
-                expected = float(q["x"])
-                if item.get("dimension") == "diameter":
-                    expected *= 2.0
+            dimension = item.get("dimension")
+            if dimension in ("center_x", "center_y"):
+                expected = target_x if dimension == "center_x" else target_y
                 if not math.isclose(float(item.get("value")), expected,
                                     rel_tol=0.0, abs_tol=1e-9):
-                    raise ValueError("قید شعاع/قطر با تقارن تعارض دارد.")
+                    raise ValueError("قید مختصات مرکز با تقارن تعارض دارد.")
+            if dimension in ("radius", "diameter", "width", "height"):
+                canonical = "radius" if dimension in ("radius", "diameter") else dimension
+                expected = expected_dimensions.get(canonical)
+                if expected is not None:
+                    if dimension == "diameter":
+                        expected *= 2.0
+                    if not math.isclose(float(item.get("value")), expected,
+                                        rel_tol=0.0, abs_tol=1e-9):
+                        raise ValueError("قید اندازه با تقارن تعارض دارد.")
         self._checkpoint()
-        p["center_x"], p["center_y"], p["x"] = target_x, target_y, float(q["x"])
+        p["center_x"], p["center_y"] = target_x, target_y
+        if first.kind == "sketch_rectangle":
+            p["x"], p["y"] = float(q["x"]), float(q["y"])
+        else:
+            p["x"] = float(q["x"])
         constraint = {"id": f"constraint-{uuid.uuid4().hex[:12]}",
                       "kind": "symmetric", "target_id": second_id, "axis": axis}
         first.constraints.append(constraint)
@@ -1174,48 +1183,53 @@ class Document:
         if origin_locked:
             parameters["center_x"] = 0.0
             parameters["center_y"] = 0.0
-        if sketch.kind == "sketch_circle":
+        if sketch.kind in ("sketch_circle", "sketch_rectangle"):
             def assign(key: str, value: float) -> None:
                 if key in parameters and not math.isclose(parameters[key], value, rel_tol=0.0, abs_tol=1e-9):
                     raise ValueError("قیود رابطه‌ای دایره با قیود ابعادی تعارض دارند.")
                 parameters[key] = value
             for item in sketch.constraints:
                 relation = item.get("kind")
+                if relation != "symmetric" and sketch.kind != "sketch_circle":
+                    continue
                 if relation not in ("symmetric", "concentric", "equal", "tangent", "internal_tangent"):
                     continue
                 target = self.get_feature(item.get("target_id"))
-                if target.kind != "sketch_circle":
-                    raise ValueError("هدف قید رابطه‌ای باید دایره اسکچ باشد.")
+                if target.kind != sketch.kind:
+                    raise ValueError("هدف قید رابطه‌ای باید از نوع همان اسکچ باشد.")
                 q = target.parameters
                 cx, cy = float(q.get("center_x", 0.0)), float(q.get("center_y", 0.0))
-                radius = float(q["x"])
                 if relation == "symmetric":
                     axis = item.get("axis", "vertical")
                     if axis not in ("vertical", "horizontal"):
                         raise ValueError("محور قید تقارن نامعتبر است.")
                     assign("center_x", -cx if axis == "vertical" else cx)
                     assign("center_y", cy if axis == "vertical" else -cy)
-                    assign("x", radius)
-                elif relation == "concentric":
-                    assign("center_x", cx)
-                    assign("center_y", cy)
-                elif relation == "equal":
-                    assign("x", radius)
-                else:
-                    ax = float(sketch.parameters.get("center_x", 0.0))-cx
-                    ay = float(sketch.parameters.get("center_y", 0.0))-cy
-                    distance = math.hypot(ax, ay)
-                    if distance <= 1e-9:
-                        ax, ay, distance = 1.0, 0.0, 1.0
-                    own_radius = float(parameters.get("x", sketch.parameters["x"]))
-                    if relation == "internal_tangent":
-                        offset = abs(own_radius-radius)
-                        if offset <= 1e-9:
-                            raise ValueError("مماس داخلی برای دو دایره هم‌شعاع تعریف نمی‌شود.")
+                    assign("x", float(q["x"]))
+                    if sketch.kind == "sketch_rectangle":
+                        assign("y", float(q["y"]))
+                elif sketch.kind == "sketch_circle":
+                    radius = float(q["x"])
+                    if relation == "concentric":
+                        assign("center_x", cx)
+                        assign("center_y", cy)
+                    elif relation == "equal":
+                        assign("x", radius)
                     else:
-                        offset = own_radius+radius
-                    assign("center_x", cx + ax/distance*offset)
-                    assign("center_y", cy + ay/distance*offset)
+                        ax = float(sketch.parameters.get("center_x", 0.0))-cx
+                        ay = float(sketch.parameters.get("center_y", 0.0))-cy
+                        distance = math.hypot(ax, ay)
+                        if distance <= 1e-9:
+                            ax, ay, distance = 1.0, 0.0, 1.0
+                        own_radius = float(parameters.get("x", sketch.parameters["x"]))
+                        if relation == "internal_tangent":
+                            offset = abs(own_radius-radius)
+                            if offset <= 1e-9:
+                                raise ValueError("مماس داخلی برای دو دایره هم‌شعاع تعریف نمی‌شود.")
+                        else:
+                            offset = own_radius+radius
+                        assign("center_x", cx + ax/distance*offset)
+                        assign("center_y", cy + ay/distance*offset)
         changed = any(not math.isclose(float(sketch.parameters.get(key, 0.0)), value,
                                        rel_tol=0.0, abs_tol=1e-9)
                       for key, value in parameters.items())
@@ -1223,7 +1237,9 @@ class Document:
             self._checkpoint()
             sketch.parameters.update(parameters)
             self._refresh_sketch_dependents(sketch)
-        return {"solved": True, "applied_dimensions": sorted(values),
+        return {"solved": True, "applied_dimensions": sorted(
+                    list(values) + (["symmetric"] if any(
+                        item.get("kind") == "symmetric" for item in sketch.constraints) else [])),
                 "origin_locked": origin_locked, "status": self.sketch_constraint_status(sketch_id)}
 
     def sketch_constraint_status(self, sketch_id: str) -> dict[str, Any]:

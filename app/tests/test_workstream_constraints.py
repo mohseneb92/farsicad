@@ -240,4 +240,51 @@ class ConstraintWorkstreamTests(unittest.TestCase):
             doc.add_sketch_relation_constraint(first.id, second.id, "internal_tangent")
         self.assertEqual(first.parameters, before)
 
+    def test_symmetric_rectangle_constraint_reapplies_on_both_axes(self):
+        for axis, expected_center in (("vertical", (-6.0, 4.0)),
+                                      ("horizontal", (6.0, -4.0))):
+            with self.subTest(axis=axis):
+                doc = Document("Symmetric rectangle solver")
+                reference = doc.add_sketch_rectangle(20, 8, center_x=6, center_y=4)
+                moving = doc.add_sketch_rectangle(5, 3, center_x=0, center_y=0)
+                constraint = doc.add_symmetric_constraint(moving.id, reference.id, axis)
+                self.assertEqual(constraint["axis"], axis)
+                self.assertEqual((moving.parameters["center_x"], moving.parameters["center_y"]),
+                                 expected_center)
+                self.assertEqual((moving.parameters["x"], moving.parameters["y"]), (20.0, 8.0))
+                reference.parameters.update({"center_x": 9.0, "center_y": -2.0,
+                                             "x": 24.0, "y": 12.0})
+                moving.parameters.update({"center_x": 30.0, "center_y": 30.0,
+                                          "x": 2.0, "y": 2.0})
+                result = doc.solve_sketch_constraints(moving.id)
+                self.assertIn("symmetric", result["applied_dimensions"])
+                expected = (-9.0, -2.0) if axis == "vertical" else (9.0, 2.0)
+                self.assertEqual((moving.parameters["center_x"], moving.parameters["center_y"]),
+                                 expected)
+                self.assertEqual((moving.parameters["x"], moving.parameters["y"]), (24.0, 12.0))
+
+    def test_symmetric_rectangle_rejects_conflicting_dimensions_without_mutation(self):
+        doc = Document("Symmetric rectangle conflict")
+        reference = doc.add_sketch_rectangle(20, 8, center_x=5, center_y=2)
+        moving = doc.add_sketch_rectangle(10, 4, center_x=-5, center_y=2)
+        doc.add_dimension_constraint(moving.id, "width", 10)
+        before = dict(moving.parameters)
+        with self.assertRaisesRegex(ValueError, "تعارض"):
+            doc.add_symmetric_constraint(moving.id, reference.id, "vertical")
+        self.assertEqual(moving.parameters, before)
+        self.assertFalse(any(item.get("kind") == "symmetric" for item in moving.constraints))
+
+    def test_symmetric_rectangle_propagates_to_dependent_pad(self):
+        doc = Document("Symmetric rectangle Pad propagation")
+        reference = doc.add_sketch_rectangle(20, 8, center_x=5, center_y=2)
+        moving = doc.add_sketch_rectangle(10, 4, center_x=-5, center_y=2)
+        pad = doc.add_extrude(moving.id, 6)
+        doc.add_symmetric_constraint(moving.id, reference.id, "vertical")
+        self.assertEqual(pad.profile, moving.profile)
+        reference.parameters.update({"center_x": 7.0, "x": 26.0, "y": 10.0})
+        doc.solve_sketch_constraints(moving.id)
+        self.assertEqual((moving.parameters["center_x"], moving.parameters["x"],
+                          moving.parameters["y"]), (-7.0, 26.0, 10.0))
+        self.assertEqual(pad.profile, moving.profile)
+
 if __name__ == "__main__": unittest.main()
